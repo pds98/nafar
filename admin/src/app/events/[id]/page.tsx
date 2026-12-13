@@ -129,6 +129,14 @@ export default function EventDetailPage() {
         <h1>{event.title}</h1>
         <EventStatusBadge status={s} />
       </div>
+      <div className="row">
+        <Link className="btn secondary" href={`/events/${event.id}/dashboard`}>
+          Tableau de bord
+        </Link>
+        <Link className="btn secondary" href={`/events/${event.id}/live`}>
+          Régie du direct
+        </Link>
+      </div>
       {notice && (
         <div className="alert success" role="status">
           {notice}

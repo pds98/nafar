@@ -1,0 +1,120 @@
+"""Live counters in Redis: estimated audience and NAFAR Light.
+
+- Audience: one HyperLogLog per live session and minute, fed by player heartbeats that carry a
+  random viewer id (never a user id). The estimate is the union of the current and previous
+  minute. Per-country counts exist only above a threshold, so a small group is never exposed.
+- Light: one Redis set per event holding the ids of users who lit their light, so a person
+  lights at most one light per event, whatever the device. Only per-minute totals reach
+  PostgreSQL (light_counts); the set expires a week after the last light.
+
+Unlike rate limiting, these do not fail open silently: a Redis outage surfaces as 503 on the
+light button and as "unknown" (None) audience on dashboards.
+"""
+
+import time
+import uuid
+from functools import lru_cache
+
+import redis
+
+from app.config import get_settings
+from app.errors import DomainError
+
+COUNTRY_THRESHOLD = 500
+_MINUTE = 60
+_LIGHT_TTL = 7 * 24 * 3600
+
+
+@lru_cache
+def _client() -> redis.Redis:
+    return redis.Redis.from_url(get_settings().redis_url, socket_timeout=0.5, socket_connect_timeout=0.5)
+
+
+def _minute(now: float | None = None) -> int:
+    return int((now if now is not None else time.time()) // _MINUTE)
+
+
+def _aud_key(session_id: uuid.UUID, minute: int, country: str | None = None) -> str:
+    base = f"nafar:aud:{session_id}:{minute}"
+    return f"{base}:{country}" if country else base
+
+
+def record_heartbeat(session_id: uuid.UUID, viewer_id: uuid.UUID, country: str | None) -> None:
+    m = _minute()
+    try:
+        pipe = _client().pipeline()
+        pipe.pfadd(_aud_key(session_id, m), str(viewer_id))
+        pipe.expire(_aud_key(session_id, m), 3 * _MINUTE)
+        if country:
+            pipe.pfadd(_aud_key(session_id, m, country), str(viewer_id))
+            pipe.expire(_aud_key(session_id, m, country), 3 * _MINUTE)
+            pipe.sadd(f"nafar:audc:{session_id}:{m}", country)
+            pipe.expire(f"nafar:audc:{session_id}:{m}", 3 * _MINUTE)
+        pipe.execute()
+    except redis.RedisError as e:  # pragma: no cover - depends on infra
+        raise DomainError(503, "live_counters_unavailable", "Live counters are temporarily unavailable") from e
+
+
+def audience(session_id: uuid.UUID) -> int | None:
+    """Distinct viewers over the last minute or so; None when Redis is unreachable."""
+    m = _minute()
+    try:
+        return int(_client().pfcount(_aud_key(session_id, m), _aud_key(session_id, m - 1)))
+    except redis.RedisError:  # pragma: no cover
+        return None
+
+
+def audience_by_country(session_id: uuid.UUID) -> dict[str, int]:
+    """Countries with at least COUNTRY_THRESHOLD listeners; smaller groups are not reported."""
+    m = _minute()
+    try:
+        c = _client()
+        countries = {x.decode() for x in c.sunion(f"nafar:audc:{session_id}:{m}", f"nafar:audc:{session_id}:{m - 1}")}
+        out = {}
+        for cc in sorted(countries):
+            n = int(c.pfcount(_aud_key(session_id, m, cc), _aud_key(session_id, m - 1, cc)))
+            if n >= COUNTRY_THRESHOLD:
+                out[cc] = n
+        return out
+    except redis.RedisError:  # pragma: no cover
+        return {}
+
+
+def _lights_key(event_id: uuid.UUID) -> str:
+    return f"nafar:lights:{event_id}"
+
+
+def light(event_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Light this user's light for the event; False if it was already lit."""
+    try:
+        pipe = _client().pipeline()
+        pipe.sadd(_lights_key(event_id), str(user_id))
+        pipe.expire(_lights_key(event_id), _LIGHT_TTL)
+        added, _ = pipe.execute()
+    except redis.RedisError as e:  # pragma: no cover
+        raise DomainError(503, "live_counters_unavailable", "Lights are temporarily unavailable") from e
+    return bool(added)
+
+
+def has_lit(event_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    try:
+        return bool(_client().sismember(_lights_key(event_id), str(user_id)))
+    except redis.RedisError:  # pragma: no cover
+        return False
+
+
+def lights(event_id: uuid.UUID) -> int | None:
+    try:
+        return int(_client().scard(_lights_key(event_id)))
+    except redis.RedisError:  # pragma: no cover
+        return None
+
+
+def public_count(n: int | None) -> int | None:
+    """Rounded down for public display: exact small numbers are never shown."""
+    if n is None:
+        return None
+    if n < 10:
+        return 0
+    step = 10 if n < 1_000 else 100 if n < 100_000 else 1_000
+    return n - n % step

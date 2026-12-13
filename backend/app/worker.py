@@ -1,4 +1,4 @@
-"""Background worker: automatic release of expired offers and SMS dispatch.
+"""Background worker: release of expired offers, SMS dispatch, per-minute Light totals.
 
     python -m app.worker            # loop forever (docker compose service "worker")
     python -m app.worker --once     # one pass, e.g. from an external cron
@@ -12,6 +12,7 @@ import logging
 import time
 
 from app.db import SessionLocal
+from app.services.live import snapshot_lights
 from app.services.notifications import dispatch_outbox
 from app.services.reservations import release_expired
 
@@ -20,7 +21,7 @@ log = logging.getLogger("nafar.worker")
 
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
-    out = {"expired": 0, "sent": 0}
+    out = {"expired": 0, "sent": 0, "lights": 0}
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)
@@ -34,6 +35,13 @@ def run_once() -> dict[str, int]:
         except Exception:
             db.rollback()
             log.exception("dispatch_outbox failed")
+    with SessionLocal() as db:
+        try:
+            out["lights"] = snapshot_lights(db)
+            db.commit()
+        except Exception:
+            db.rollback()
+            log.exception("snapshot_lights failed")
     return out
 
 

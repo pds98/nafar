@@ -181,3 +181,55 @@ synchronisée une seule fois, chaque double admission est signalée, aucun faux 
   agents (saisie du code ou du contenu du QR, entrée/sortie, file de synchronisation, cas signalés).
   Le scan par caméra viendra avec l'appli des agents (dossiers natifs à créer).
 
+
+## 9. Phase 2, incrément 5 — live, centres, premier Hyperlive
+
+Critère de sortie : un direct de test lu en 3G en audio seul ; tableau de l'organisateur à jour en
+moins de 10 s.
+
+- **Scène principale** (`live_sessions`) : programmée, lancée et terminée par l'équipe média de
+  l'événement (`stream:manage`, portée événement). `recitation_active`, basculé par la régie, fait
+  reculer l'interface des applis : plus de compteurs ni de programme, seulement le lecteur, la ville
+  au micro et la lumière silencieuse.
+- **Lecture** : `POST /live-sessions/{id}/playback`, sans compte (accès gratuit, limité à 30 jetons
+  par minute et par adresse). Jeton signé HMAC, valable 3 h, lié à la séance et à un identifiant
+  d'auditeur aléatoire (jamais l'identifiant du compte). L'appli le renouvelle 5 min avant son
+  expiration avec le précédent pour rester le même auditeur ; le serveur accepte un renouvellement
+  jusqu'à 10 min après l'expiration (téléphone en veille) et jamais plus de 12 h après le premier
+  jeton (ensuite, nouveau jeton, donc nouveau compte dans la limite par adresse ; les renouvellements
+  ont leur propre limite, plus large, à cause des NAT d'opérateurs). Les séances d'un événement en
+  brouillon ou annulé ne sont pas publiques ; on ne lance pas le direct d'un tel événement. Rendus audio seul 48, 96 et 160 kb/s, le plus bas en premier.
+- **Fournisseur simulé** : tant que `NAFAR_STREAMING_SIMULATED` est vrai, l'API joue le rôle du
+  fournisseur (`/sim-stream/...`, HLS en direct, fenêtre de 3 segments de 6 s, chacun marqué
+  `EXT-X-DISCONTINUITY` puisque c'est le même fichier) avec un **son de test
+  à 220 Hz, jamais une voix**. Un segment de 48 kb/s pèse environ 48 Ko (environ 65 kb/s avec le
+  conteneur) : il se télécharge en moins de 2 s sur une 3G faible à 200 kb/s. En production, le
+  fournisseur géré sert le HLS par son CDN et vérifie le même jeton.
+- **Audience estimée** : le lecteur envoie un battement toutes les 30 s avec son jeton ; Redis tient
+  un HyperLogLog par séance et par minute (auditeurs distincts sur la dernière minute). Par pays,
+  seulement au-delà de 500 auditeurs. Les chiffres publics sont arrondis vers le bas (moins de 10
+  affiche 0) et masqués pendant la récitation ; l'organisateur voit l'estimation exacte.
+- **NAFAR Light** : `POST /live-sessions/{id}/light`, avec compte, **une lumière par personne et par
+  événement** (ensemble Redis par événement). Aucun son, aucune animation ; la constellation de
+  l'appli est un ciel fixe dont la densité suit le nombre de lumières. Le worker enregistre chaque
+  minute le total dans `light_counts` ; qui a allumé n'est jamais écrit en base.
+- **NAFAR Relay (pilote)** : programme de villes (`relay_segments`) ; le comité valide chaque
+  récitant (`relay:approve`) ; la régie passe le micro à la ville suivante, refusé si son récitant
+  n'est pas validé ; une seule ville à l'antenne (index unique partiel). Le programme public ne
+  montre que les récitants validés ; la régie et le comité voient tout, et l'API indique à chacun ce
+  qu'il peut faire (`can_manage`, `can_approve_relay`). Une ville prévue peut être retirée du
+  programme ; seule une ville prévue d'un direct non terminé peut être validée.
+- **Centres de diffusion** : checklist de préparation par lieu (capacité validée, issues de secours,
+  premiers secours, écran et son testés avec le flux de test, accessibilité, équipe responsable),
+  cochée par le responsable de ce lieu uniquement (verrou sur la ligne du lieu, partagé avec la
+  validation, pour qu'un point décoché au même moment ne passe pas). La validation du lieu est refusée tant qu'un point manque ;
+  décocher un point d'un lieu validé retire sa validation (nouvelles demandes bloquées).
+- **Tableau de l'organisateur** : `GET /events/{id}/dashboard` (agrégats seulement : demandes,
+  places confirmées, présents, estimation terrain, audience en ligne, lumières), calculé à chaque
+  appel ; l'admin l'interroge toutes les 5 s, donc un passage à la porte y apparaît en moins de
+  10 s. Chaque lieu n'apparaît qu'aux personnes autorisées à voir son occupation ; les chiffres de
+  tout l'événement (audience en ligne, lumières, inscriptions au direct) sont réservés à ceux qui
+  voient l'événement entier (`event_wide`), pas au responsable d'un seul lieu.
+- **Limites** : pas encore de passerelle WebSocket (les écrans interrogent l'état toutes les 3 à
+  5 s, mis en cache 2 s) ; pas de marqueurs de versets (ils attendent un texte coranique validé par
+  le comité) ; salons, Surprise et Highlights viennent en Phase 3.

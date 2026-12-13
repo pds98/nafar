@@ -35,6 +35,7 @@ class P(str, Enum):
     VENUE_REPORT = "venue:report"
     STREAM_MANAGE = "stream:manage"
     STREAM_PLAY = "stream:play"
+    RELAY_APPROVE = "relay:approve"  # committee validates each Relay reciter before air
     FAMILY_ROOM_CREATE = "family_room:create"
     SUBMISSION_CREATE = "submission:create"
     CONSENT_MANAGE = "consent:manage"
@@ -85,6 +86,7 @@ _grant(P.VENUE_APPLY, R.VENUE_MANAGER)
 _grant(P.VENUE_APPROVE, R.REGIONAL_COORD, R.ORGANIZER)
 _grant(P.VENUE_REPORT, R.VENUE_MANAGER, R.EVENT_STAFF)
 _grant(P.STREAM_MANAGE, R.MEDIA_TEAM)
+_grant(P.RELAY_APPROVE, R.COMMITTEE)
 _grant(P.FAMILY_ROOM_CREATE, R.LISTENER, R.RECITER, R.GUARDIAN)
 _grant(P.SUBMISSION_CREATE, R.RECITER, R.GUARDIAN, R.SCHOOL_REP, R.TEACHER)
 _grant(P.CONSENT_MANAGE, R.GUARDIAN)

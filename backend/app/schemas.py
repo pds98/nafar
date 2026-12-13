@@ -11,6 +11,8 @@ from app.models import (
     ApplicationStatus,
     CapacityStatus,
     EventStatus,
+    LiveStatus,
+    RelayStatus,
     Role,
     ScanDirection,
     ScanResult,
@@ -469,3 +471,148 @@ class ManifestOut(BaseModel):
     key_id: str
     payload: str
     signature: str
+
+
+# ---------------------------------------------------------------- live (increment 5)
+class LiveSessionIn(BaseModel):
+    title: str = Field(min_length=2, max_length=200)
+    scheduled_at: AwareDatetime
+
+
+class RelaySegmentIn(BaseModel):
+    city: str = Field(min_length=2, max_length=120)
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    reciter_name: str = Field(min_length=2, max_length=200)
+    scheduled_at: AwareDatetime | None = None
+
+
+class RelaySegmentOut(ORM):
+    id: uuid.UUID
+    position: int
+    city: str
+    country: str
+    reciter_name: str
+    scheduled_at: datetime | None
+    status: RelayStatus
+    approved: bool
+    started_at: datetime | None
+    ended_at: datetime | None
+
+
+class LiveSessionOut(BaseModel):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    title: str
+    status: LiveStatus
+    scheduled_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+    recitation_active: bool
+    provider: str
+    # Public program: approved segments only (the control room and the committee also see the others).
+    relay: list[RelaySegmentOut]
+    # What the caller may do (always false for anonymous listeners).
+    can_manage: bool = False
+    can_approve_relay: bool = False
+
+
+class RecitationIn(BaseModel):
+    active: bool
+
+
+class RenditionOut(BaseModel):
+    name: str
+    kind: Literal["audio", "video"]
+    kbps: int
+    url: str
+
+
+class PlaybackOut(BaseModel):
+    """Short-lived signed access to the stream. Renew before `expires_at` (same viewer id)."""
+
+    token: str
+    expires_at: datetime
+    master_url: str
+    renditions: list[RenditionOut]
+    simulated: bool
+
+
+class PlaybackIn(BaseModel):
+    renew: str | None = Field(default=None, max_length=300)  # previous token: keeps the viewer id
+
+
+class HeartbeatIn(BaseModel):
+    token: str = Field(max_length=300)
+    country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+
+
+class LiveStateOut(BaseModel):
+    """What every screen shows, polled every few seconds.
+
+    During a recitation `audience` is null (counters are hidden); the constellation (`lights`)
+    stays, silently. Public numbers are rounded down (0 means fewer than ten).
+    """
+
+    session_id: uuid.UUID
+    status: LiveStatus
+    recitation_active: bool
+    on_air: RelaySegmentOut | None
+    next: RelaySegmentOut | None
+    lights: int | None
+    audience: int | None
+    generated_at: datetime
+
+
+class LightOut(BaseModel):
+    lit: bool
+    lights: int | None
+
+
+class DashboardVenueOut(BaseModel):
+    event_venue_id: uuid.UUID
+    venue_name: str
+    city: str
+    kind: VenueKind
+    approved_capacity: int
+    applications: int
+    confirmed_seats: int
+    checked_in_present: int
+    estimated_attendance: int | None
+
+
+class DashboardLiveOut(BaseModel):
+    session_id: uuid.UUID
+    title: str
+    status: LiveStatus
+    recitation_active: bool
+    audience: int | None  # exact estimate for organisers (not rounded)
+    audience_by_country: dict[str, int]  # only countries above the privacy threshold
+
+
+class DashboardOut(BaseModel):
+    """Organiser board: requests, confirmed, present, estimated online audience (no personal data)."""
+
+    event_id: uuid.UUID
+    generated_at: datetime
+    applications: int
+    confirmed_seats: int
+    checked_in_present: int
+    # Event-wide figures (null, and `live` empty, for someone who only sees some venues).
+    event_wide: bool
+    remote_registrations: int | None
+    lights: int | None
+    venues: list[DashboardVenueOut]
+    live: list[DashboardLiveOut]
+
+
+class ChecklistItemOut(BaseModel):
+    item: str
+    label: str
+    done: bool
+    note: str | None
+    checked_at: datetime | None
+
+
+class ChecklistItemIn(BaseModel):
+    done: bool
+    note: str | None = Field(default=None, max_length=500)

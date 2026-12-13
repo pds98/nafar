@@ -23,6 +23,8 @@ dependencies:
   qr_flutter: ^4.1.0
   # Ed25519 + PBKDF2 for offline gates (pure Dart, no native code).
   cryptography: ^2.7.0
+  # Live audio (HLS). Streaming is simulated: the API serves a test tone, never a voice.
+  just_audio: ^0.10.6
 
 dev_dependencies:
   flutter_test:

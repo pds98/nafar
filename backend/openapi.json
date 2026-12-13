@@ -404,6 +404,129 @@
     }
    }
   },
+  "/venues/{venue_id}/checklist": {
+   "get": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "Get Checklist",
+    "operationId": "get_checklist_venues__venue_id__checklist_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ChecklistItemOut"
+         },
+         "title": "Response Get Checklist Venues  Venue Id  Checklist Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/venues/{venue_id}/checklist/{item}": {
+   "put": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "Set Checklist Item",
+    "operationId": "set_checklist_item_venues__venue_id__checklist__item__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Venue Id"
+      }
+     },
+     {
+      "name": "item",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChecklistItemIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ChecklistItemOut"
+         },
+         "title": "Response Set Checklist Item Venues  Venue Id  Checklist  Item  Put"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/events": {
    "get": {
     "tags": [
@@ -2502,6 +2625,835 @@
     ]
    }
   },
+  "/live-sessions": {
+   "get": {
+    "tags": [
+     "live"
+    ],
+    "summary": "List Sessions",
+    "operationId": "list_sessions_live_sessions_get",
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Event Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/LiveStatus"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/LiveSessionOut"
+         },
+         "title": "Response List Sessions Live Sessions Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}": {
+   "get": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Get Session",
+    "operationId": "get_session_live_sessions__session_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/state": {
+   "get": {
+    "tags": [
+     "live"
+    ],
+    "summary": "State",
+    "operationId": "state_live_sessions__session_id__state_get",
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveStateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/playback": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Playback",
+    "description": "Free public access: no account needed to listen. Rate-limited per client address.",
+    "operationId": "playback_live_sessions__session_id__playback_post",
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PlaybackIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaybackOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/heartbeat": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Heartbeat",
+    "description": "Players send one every ~30 s; counted once per viewer per minute (HyperLogLog).",
+    "operationId": "heartbeat_live_sessions__session_id__heartbeat_post",
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeartbeatIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/light": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Light",
+    "description": "NAFAR Light: one silent light per person and per event (idempotent).",
+    "operationId": "light_live_sessions__session_id__light_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "live"
+    ],
+    "summary": "My Light",
+    "operationId": "my_light_live_sessions__session_id__light_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/live-sessions": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Create Session",
+    "operationId": "create_session_events__event_id__live_sessions_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LiveSessionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/start": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Start",
+    "operationId": "start_live_sessions__session_id__start_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/end": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "End",
+    "operationId": "end_live_sessions__session_id__end_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/recitation": {
+   "put": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Set Recitation",
+    "operationId": "set_recitation_live_sessions__session_id__recitation_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/relay": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Add Segment",
+    "operationId": "add_segment_live_sessions__session_id__relay_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RelaySegmentIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/relay-segments/{segment_id}/approve": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Approve Segment",
+    "description": "The committee validates each Relay reciter before the segment can go on air.",
+    "operationId": "approve_segment_relay_segments__segment_id__approve_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "segment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Segment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RelaySegmentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/relay-segments/{segment_id}/withdraw": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Withdraw Segment",
+    "description": "Remove a planned city from the program (reciter unavailable, connection test failed...).",
+    "operationId": "withdraw_segment_relay_segments__segment_id__withdraw_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "segment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Segment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/live-sessions/{session_id}/relay/advance": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Advance",
+    "description": "Pass the microphone: the city on air hands over to the next one in the program.",
+    "operationId": "advance_live_sessions__session_id__relay_advance_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "session_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Session Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/dashboard": {
+   "get": {
+    "tags": [
+     "dashboard"
+    ],
+    "summary": "Dashboard",
+    "operationId": "dashboard_events__event_id__dashboard_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DashboardOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -3173,6 +4125,79 @@
     ],
     "title": "CategoryOut"
    },
+   "ChecklistItemIn": {
+    "properties": {
+     "done": {
+      "type": "boolean",
+      "title": "Done"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "done"
+    ],
+    "title": "ChecklistItemIn"
+   },
+   "ChecklistItemOut": {
+    "properties": {
+     "item": {
+      "type": "string",
+      "title": "Item"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "done": {
+      "type": "boolean",
+      "title": "Done"
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "checked_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "item",
+     "label",
+     "done",
+     "note",
+     "checked_at"
+    ],
+    "title": "ChecklistItemOut"
+   },
    "CommitIn": {
     "properties": {
      "entropy_source": {
@@ -3225,6 +4250,195 @@
      "algorithm_version"
     ],
     "title": "CommitOut"
+   },
+   "DashboardLiveOut": {
+    "properties": {
+     "session_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Session Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "status": {
+      "$ref": "#/components/schemas/LiveStatus"
+     },
+     "recitation_active": {
+      "type": "boolean",
+      "title": "Recitation Active"
+     },
+     "audience": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audience"
+     },
+     "audience_by_country": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Audience By Country"
+     }
+    },
+    "type": "object",
+    "required": [
+     "session_id",
+     "title",
+     "status",
+     "recitation_active",
+     "audience",
+     "audience_by_country"
+    ],
+    "title": "DashboardLiveOut"
+   },
+   "DashboardOut": {
+    "properties": {
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Generated At"
+     },
+     "applications": {
+      "type": "integer",
+      "title": "Applications"
+     },
+     "confirmed_seats": {
+      "type": "integer",
+      "title": "Confirmed Seats"
+     },
+     "checked_in_present": {
+      "type": "integer",
+      "title": "Checked In Present"
+     },
+     "event_wide": {
+      "type": "boolean",
+      "title": "Event Wide"
+     },
+     "remote_registrations": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remote Registrations"
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     },
+     "venues": {
+      "items": {
+       "$ref": "#/components/schemas/DashboardVenueOut"
+      },
+      "type": "array",
+      "title": "Venues"
+     },
+     "live": {
+      "items": {
+       "$ref": "#/components/schemas/DashboardLiveOut"
+      },
+      "type": "array",
+      "title": "Live"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_id",
+     "generated_at",
+     "applications",
+     "confirmed_seats",
+     "checked_in_present",
+     "event_wide",
+     "remote_registrations",
+     "lights",
+     "venues",
+     "live"
+    ],
+    "title": "DashboardOut",
+    "description": "Organiser board: requests, confirmed, present, estimated online audience (no personal data)."
+   },
+   "DashboardVenueOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "venue_name": {
+      "type": "string",
+      "title": "Venue Name"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/VenueKind"
+     },
+     "approved_capacity": {
+      "type": "integer",
+      "title": "Approved Capacity"
+     },
+     "applications": {
+      "type": "integer",
+      "title": "Applications"
+     },
+     "confirmed_seats": {
+      "type": "integer",
+      "title": "Confirmed Seats"
+     },
+     "checked_in_present": {
+      "type": "integer",
+      "title": "Checked In Present"
+     },
+     "estimated_attendance": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Estimated Attendance"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "venue_name",
+     "city",
+     "kind",
+     "approved_capacity",
+     "applications",
+     "confirmed_seats",
+     "checked_in_present",
+     "estimated_attendance"
+    ],
+    "title": "DashboardVenueOut"
    },
    "DrawIn": {
     "properties": {
@@ -3736,6 +4950,252 @@
     "type": "object",
     "title": "HTTPValidationError"
    },
+   "HeartbeatIn": {
+    "properties": {
+     "token": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Token"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     }
+    },
+    "type": "object",
+    "required": [
+     "token"
+    ],
+    "title": "HeartbeatIn"
+   },
+   "LightOut": {
+    "properties": {
+     "lit": {
+      "type": "boolean",
+      "title": "Lit"
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lit",
+     "lights"
+    ],
+    "title": "LightOut"
+   },
+   "LiveSessionIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Title"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "scheduled_at"
+    ],
+    "title": "LiveSessionIn"
+   },
+   "LiveSessionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "status": {
+      "$ref": "#/components/schemas/LiveStatus"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "recitation_active": {
+      "type": "boolean",
+      "title": "Recitation Active"
+     },
+     "provider": {
+      "type": "string",
+      "title": "Provider"
+     },
+     "relay": {
+      "items": {
+       "$ref": "#/components/schemas/RelaySegmentOut"
+      },
+      "type": "array",
+      "title": "Relay"
+     },
+     "can_manage": {
+      "type": "boolean",
+      "title": "Can Manage",
+      "default": false
+     },
+     "can_approve_relay": {
+      "type": "boolean",
+      "title": "Can Approve Relay",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "event_id",
+     "title",
+     "status",
+     "scheduled_at",
+     "started_at",
+     "ended_at",
+     "recitation_active",
+     "provider",
+     "relay"
+    ],
+    "title": "LiveSessionOut"
+   },
+   "LiveStateOut": {
+    "properties": {
+     "session_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Session Id"
+     },
+     "status": {
+      "$ref": "#/components/schemas/LiveStatus"
+     },
+     "recitation_active": {
+      "type": "boolean",
+      "title": "Recitation Active"
+     },
+     "on_air": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RelaySegmentOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "next": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RelaySegmentOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     },
+     "audience": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audience"
+     },
+     "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Generated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "session_id",
+     "status",
+     "recitation_active",
+     "on_air",
+     "next",
+     "lights",
+     "audience",
+     "generated_at"
+    ],
+    "title": "LiveStateOut",
+    "description": "What every screen shows, polled every few seconds.\n\nDuring a recitation `audience` is null (counters are hidden); the constellation (`lights`)\nstays, silently. Public numbers are rounded down (0 means fewer than ten)."
+   },
+   "LiveStatus": {
+    "type": "string",
+    "enum": [
+     "scheduled",
+     "live",
+     "ended"
+    ],
+    "title": "LiveStatus"
+   },
    "LoginIn": {
     "properties": {
      "identifier": {
@@ -4086,6 +5546,62 @@
     ],
     "title": "OtpVerifyIn"
    },
+   "PlaybackIn": {
+    "properties": {
+     "renew": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Renew"
+     }
+    },
+    "type": "object",
+    "title": "PlaybackIn"
+   },
+   "PlaybackOut": {
+    "properties": {
+     "token": {
+      "type": "string",
+      "title": "Token"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expires At"
+     },
+     "master_url": {
+      "type": "string",
+      "title": "Master Url"
+     },
+     "renditions": {
+      "items": {
+       "$ref": "#/components/schemas/RenditionOut"
+      },
+      "type": "array",
+      "title": "Renditions"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "token",
+     "expires_at",
+     "master_url",
+     "renditions",
+     "simulated"
+    ],
+    "title": "PlaybackOut",
+    "description": "Short-lived signed access to the stream. Renew before `expires_at` (same viewer id)."
+   },
    "PostponeIn": {
     "properties": {
      "reason": {
@@ -4156,6 +5672,19 @@
     ],
     "title": "ReasonIn"
    },
+   "RecitationIn": {
+    "properties": {
+     "active": {
+      "type": "boolean",
+      "title": "Active"
+     }
+    },
+    "type": "object",
+    "required": [
+     "active"
+    ],
+    "title": "RecitationIn"
+   },
    "RegisterIn": {
     "properties": {
      "full_name": {
@@ -4211,6 +5740,169 @@
      "password"
     ],
     "title": "RegisterIn"
+   },
+   "RelaySegmentIn": {
+    "properties": {
+     "city": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "City"
+     },
+     "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "title": "Country"
+     },
+     "reciter_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Reciter Name"
+     },
+     "scheduled_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "city",
+     "country",
+     "reciter_name"
+    ],
+    "title": "RelaySegmentIn"
+   },
+   "RelaySegmentOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "position": {
+      "type": "integer",
+      "title": "Position"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "country": {
+      "type": "string",
+      "title": "Country"
+     },
+     "reciter_name": {
+      "type": "string",
+      "title": "Reciter Name"
+     },
+     "scheduled_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RelayStatus"
+     },
+     "approved": {
+      "type": "boolean",
+      "title": "Approved"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "position",
+     "city",
+     "country",
+     "reciter_name",
+     "scheduled_at",
+     "status",
+     "approved",
+     "started_at",
+     "ended_at"
+    ],
+    "title": "RelaySegmentOut"
+   },
+   "RelayStatus": {
+    "type": "string",
+    "enum": [
+     "planned",
+     "on_air",
+     "done"
+    ],
+    "title": "RelayStatus"
+   },
+   "RenditionOut": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "audio",
+       "video"
+      ],
+      "title": "Kind"
+     },
+     "kbps": {
+      "type": "integer",
+      "title": "Kbps"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "kind",
+     "kbps",
+     "url"
+    ],
+    "title": "RenditionOut"
    },
    "Role": {
     "type": "string",

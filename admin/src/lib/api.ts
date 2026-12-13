@@ -299,6 +299,101 @@ export interface ScanConflictOut {
   can_review: boolean;
 }
 
+/** Live (increment 5) — LiveStatus / RelayStatus */
+export type LiveStatus = "scheduled" | "live" | "ended";
+export type RelayStatus = "planned" | "on_air" | "done";
+
+/** RelaySegmentOut — NAFAR Relay: one city of the program. */
+export interface RelaySegmentOut {
+  id: string;
+  position: number;
+  city: string;
+  country: string;
+  reciter_name: string;
+  scheduled_at: string | null;
+  status: RelayStatus;
+  /** Approved by the committee (required before going on air). */
+  approved: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+/** LiveSessionOut — the main stage. The control room also sees unapproved Relay segments. */
+export interface LiveSessionOut {
+  id: string;
+  event_id: string;
+  title: string;
+  status: LiveStatus;
+  scheduled_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+  recitation_active: boolean;
+  provider: string;
+  relay: RelaySegmentOut[];
+  /** What the signed-in caller may do on this session. */
+  can_manage: boolean;
+  can_approve_relay: boolean;
+}
+
+/** LiveStateOut — public; audience is null during a recitation, numbers rounded down. */
+export interface LiveStateOut {
+  session_id: string;
+  status: LiveStatus;
+  recitation_active: boolean;
+  on_air: RelaySegmentOut | null;
+  next: RelaySegmentOut | null;
+  lights: number | null;
+  audience: number | null;
+  generated_at: string;
+}
+
+/** DashboardOut — organiser board (aggregates only). */
+export interface DashboardVenueOut {
+  event_venue_id: string;
+  venue_name: string;
+  city: string;
+  kind: VenueKind;
+  approved_capacity: number;
+  applications: number;
+  confirmed_seats: number;
+  checked_in_present: number;
+  estimated_attendance: number | null;
+}
+
+export interface DashboardLiveOut {
+  session_id: string;
+  title: string;
+  status: LiveStatus;
+  recitation_active: boolean;
+  /** Exact estimate for organisers; null if counters are unavailable. */
+  audience: number | null;
+  /** Only countries above the privacy threshold (500). */
+  audience_by_country: Record<string, number>;
+}
+
+export interface DashboardOut {
+  event_id: string;
+  generated_at: string;
+  applications: number;
+  confirmed_seats: number;
+  checked_in_present: number;
+  /** False for someone who only sees some venues: event-wide figures are then null and `live` empty. */
+  event_wide: boolean;
+  remote_registrations: number | null;
+  lights: number | null;
+  venues: DashboardVenueOut[];
+  live: DashboardLiveOut[];
+}
+
+/** ChecklistItemOut — venue readiness; every item is required before approval. */
+export interface ChecklistItemOut {
+  item: string;
+  label: string;
+  done: boolean;
+  note: string | null;
+  checked_at: string | null;
+}
+
 /** OccupancyOut */
 export interface OccupancyOut {
   event_venue_id: string;
@@ -720,4 +815,37 @@ export const api = {
   jobReleaseExpired: () => request<{ expired: number }>("/admin/jobs/release-expired", { method: "POST" }),
   jobDispatchNotifications: () =>
     request<{ processed: number; simulated?: boolean }>("/admin/jobs/dispatch-notifications", { method: "POST" }),
+
+  // live (increment 5) — control room needs stream:manage on the event
+  listLiveSessions: (eventId: string) => request<LiveSessionOut[]>(`/live-sessions?event_id=${enc(eventId)}`),
+  getLiveSession: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}`),
+  getLiveState: (id: string, signal?: AbortSignal) =>
+    request<LiveStateOut>(`/live-sessions/${enc(id)}/state`, { signal }),
+  createLiveSession: (eventId: string, title: string, scheduled_at: string) =>
+    request<LiveSessionOut>(`/events/${enc(eventId)}/live-sessions`, { method: "POST", body: { title, scheduled_at } }),
+  startLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/start`, { method: "POST" }),
+  endLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/end`, { method: "POST" }),
+  setRecitation: (id: string, active: boolean) =>
+    request<LiveSessionOut>(`/live-sessions/${enc(id)}/recitation`, { method: "PUT", body: { active } }),
+  addRelaySegment: (id: string, body: { city: string; country: string; reciter_name: string }) =>
+    request<LiveSessionOut>(`/live-sessions/${enc(id)}/relay`, { method: "POST", body }),
+  /** Committee only (relay:approve). */
+  approveRelaySegment: (segmentId: string) =>
+    request<RelaySegmentOut>(`/relay-segments/${enc(segmentId)}/approve`, { method: "POST" }),
+  /** Removes a planned city from the program (stream:manage). */
+  withdrawRelaySegment: (segmentId: string) =>
+    request<LiveSessionOut>(`/relay-segments/${enc(segmentId)}/withdraw`, { method: "POST" }),
+  /** 409 `reciter_not_approved` when the next city's reciter is not approved yet. */
+  advanceRelay: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/relay/advance`, { method: "POST" }),
+  getDashboard: (eventId: string, signal?: AbortSignal) =>
+    request<DashboardOut>(`/events/${enc(eventId)}/dashboard`, { signal }),
+
+  // venue readiness checklist
+  getChecklist: (venueId: string) => request<ChecklistItemOut[]>(`/venues/${enc(venueId)}/checklist`),
+  /** Venue manager only. Unticking an item of an approved venue withdraws its approval. */
+  setChecklistItem: (venueId: string, item: string, done: boolean, note?: string | null) =>
+    request<ChecklistItemOut[]>(`/venues/${enc(venueId)}/checklist/${enc(item)}`, {
+      method: "PUT",
+      body: { done, note: note ?? null },
+    }),
 };

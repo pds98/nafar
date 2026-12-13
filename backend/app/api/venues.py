@@ -11,9 +11,9 @@ from app.api.deps import Principal, current_principal, current_principal_optiona
 from app.audit import audit
 from app.db import get_db
 from app.errors import DomainError, conflict, not_found
-from app.models import Venue, VenueStatus
+from app.models import Venue, VenueChecklistItem, VenueStatus, utcnow
 from app.rbac import P, Target
-from app.schemas import NearbyIn, NearbyVenueOut, VenueIn, VenueOut
+from app.schemas import ChecklistItemIn, ChecklistItemOut, NearbyIn, NearbyVenueOut, VenueIn, VenueOut
 from app.services.phone_identity import keyed_hash
 
 router = APIRouter(tags=["venues"])
@@ -112,14 +112,80 @@ def apply_venue(data: VenueIn, p: Principal = Depends(current_principal), db: Se
 
 @router.post("/venues/{venue_id}/approve", response_model=VenueOut)
 def approve_venue(venue_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    venue = db.get(Venue, venue_id)
+    # Row lock: a checklist item unticked at the same moment cannot slip past this check.
+    venue = db.scalars(select(Venue).where(Venue.id == venue_id).with_for_update()).first()
     if venue is None:
         raise not_found("venue")
     p.require(P.VENUE_APPROVE, Target(region=venue.region, venue_id=str(venue.id)))
     if venue.manager_user_id == p.id:
         raise conflict("self_approval", "A venue cannot be approved by its own manager")
+    missing = [i for i, done in _checklist_state(db, venue.id).items() if not done]
+    if missing:
+        raise conflict("checklist_incomplete", "Readiness checklist incomplete: " + ", ".join(missing))
     venue.status = VenueStatus.APPROVED
     venue.approved_by = p.id
     audit(db, p.id, "venue.approved", "venue", venue.id)
     db.commit()
     return venue
+
+
+# ------------------------------------------------------------------ readiness checklist (increment 5)
+# Every venue and broadcast centre is approved only once its manager has ticked each item.
+CHECKLIST: dict[str, str] = {
+    "capacity_certified": "Capacité validée par les autorités ou le propriétaire",
+    "safety_exits": "Issues de secours dégagées et signalées",
+    "first_aid": "Poste de premiers secours et contact des secours",
+    "screen_sound_tested": "Écran et son testés avec le flux de test NAFAR",
+    "accessibility": "Accès et places pour personnes à mobilité réduite",
+    "responsible_team": "Équipe responsable nommée (responsable et suppléant joignables)",
+}
+
+
+def _checklist_state(db: Session, venue_id: uuid.UUID) -> dict[str, bool]:
+    done = {r.item: r.done for r in db.scalars(select(VenueChecklistItem).where(
+        VenueChecklistItem.venue_id == venue_id)).all()}
+    return {item: bool(done.get(item)) for item in CHECKLIST}
+
+
+def _venue_for_checklist(db: Session, venue_id: uuid.UUID, p: Principal) -> Venue:
+    venue = db.get(Venue, venue_id)
+    if venue is None:
+        raise not_found("venue")
+    target = Target(region=venue.region, venue_id=str(venue.id))
+    if not (p.can(P.VENUE_APPLY, target) or p.can(P.VENUE_APPROVE, target)):
+        raise DomainError(403, "forbidden", "Not allowed")
+    return venue
+
+
+@router.get("/venues/{venue_id}/checklist", response_model=list[ChecklistItemOut])
+def get_checklist(venue_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    _venue_for_checklist(db, venue_id, p)
+    rows = {r.item: r for r in db.scalars(select(VenueChecklistItem).where(
+        VenueChecklistItem.venue_id == venue_id)).all()}
+    return [ChecklistItemOut(item=i, label=label, done=bool(rows[i].done) if i in rows else False,
+                             note=rows[i].note if i in rows else None,
+                             checked_at=rows[i].checked_at if i in rows else None)
+            for i, label in CHECKLIST.items()]
+
+
+@router.put("/venues/{venue_id}/checklist/{item}", response_model=list[ChecklistItemOut])
+def set_checklist_item(venue_id: uuid.UUID, item: str, data: ChecklistItemIn, p: Principal = Depends(current_principal),
+                       db: Session = Depends(get_db)):
+    venue = db.scalars(select(Venue).where(Venue.id == venue_id).with_for_update()).first()
+    if venue is None:
+        raise not_found("venue")
+    if item not in CHECKLIST:
+        raise not_found("checklist_item")
+    # Ticked by the venue's own manager only; the approver checks, they do not tick for them.
+    p.require(P.VENUE_APPLY, Target(region=venue.region, venue_id=str(venue.id)))
+    if venue.manager_user_id != p.id:
+        raise DomainError(403, "not_venue_manager", "Only the venue's own manager ticks its checklist")
+    row = db.get(VenueChecklistItem, (venue.id, item)) or VenueChecklistItem(venue_id=venue.id, item=item)
+    row.done, row.note, row.checked_by, row.checked_at = data.done, data.note, p.id, utcnow()
+    db.add(row)
+    if not data.done and venue.status == VenueStatus.APPROVED:
+        venue.status = VenueStatus.PENDING  # readiness lost: approval must be given again
+        audit(db, p.id, "venue.approval_withdrawn", "venue", venue.id, item=item)
+    audit(db, p.id, "venue.checklist_updated", "venue", venue.id, item=item, done=data.done)
+    db.commit()
+    return get_checklist(venue_id, p, db)
