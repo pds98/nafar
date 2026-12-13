@@ -173,3 +173,61 @@ def test_dates_without_time_zone_are_rejected_not_500(client):
     r = client.post(f"/events/{event_id}/postpone", headers=w.organizer.h,
                     json={"reason": "Sans fuseau horaire", "new_starts_at": "2027-04-09T20:00:00"})
     assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ Sourcery review regressions
+def test_database_refuses_a_session_from_another_event(client):
+    import pytest
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    from app.db import SessionLocal
+
+    w = build_world(client)
+    other = _new_event(client, w, "Autre événement (démo)")
+    foreign = _add_session(client, w, other, "Ailleurs", "2027-05-01T20:00:00Z").json()["sessions"][0]["id"]
+    with SessionLocal() as db, pytest.raises(IntegrityError):
+        db.execute(text("UPDATE event_venues SET session_id = :s WHERE id = :ev"),
+                   {"s": foreign, "ev": w.event_venue_id})
+
+
+def test_quota_transfer_retry_with_same_key_moves_seats_once(client):
+    w = build_world(client, capacity=4, quotas={"general": 2, "families": 2})
+    body = {"from_code": "families", "to_code": "general", "seats": 1, "reason": "Réessai réseau"}
+    h = {**w.organizer.h, "Idempotency-Key": "transfer-key-0001"}
+    first = client.post(f"/event-venues/{w.event_venue_id}/quota-transfer", headers=h, json=body)
+    again = client.post(f"/event-venues/{w.event_venue_id}/quota-transfer", headers=h, json=body)
+    assert first.status_code == again.status_code == 200
+    quotas = {c["code"]: c["quota_seats"] for c in client.get(f"/events/{w.event_id}").json()["venues"][0]["categories"]}
+    assert quotas == {"general": 3, "families": 1}
+
+
+def test_blank_session_label_rejected(client):
+    w = build_world(client)
+    event_id = _new_event(client, w)
+    assert _add_session(client, w, event_id, "     ", "2027-04-02T20:00:00Z").status_code == 422
+
+
+def test_postpone_tells_each_person_the_new_date_of_their_own_session(client):
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import NotificationOutbox
+
+    w = build_world(client)
+    event_id = _new_event(client, w)
+    sat = _add_session(client, w, event_id, "Samedi", "2027-04-03T15:00:00Z").json()["sessions"][0]
+    ev = _add_venue(client, w, event_id, 5, sat["id"]).json()["venues"][0]
+    client.post(f"/event-venues/{ev['event_venue_id']}/approve-capacity", headers=w.venue_manager.h)
+    client.post(f"/events/{event_id}/open-registration", headers=w.organizer.h)
+    a = make_user(Role.LISTENER)
+    r = client.post(f"/events/{event_id}/applications", headers=a.h, json={
+        "mode": "physical", "event_venue_id": ev["event_venue_id"], "category_code": "general", "party_size": 1})
+    assert r.status_code == 201, r.text
+    r = client.post(f"/events/{event_id}/postpone", headers=w.organizer.h,
+                    json={"reason": "Report d'une semaine", "new_starts_at": "2027-04-09T20:00:00Z"})
+    client.post(f"/sensitive-actions/{r.json()['id']}/approve", headers=w.organizer2.h)
+    with SessionLocal() as db:
+        row = db.scalars(select(NotificationOutbox).where(NotificationOutbox.user_id == a.id,
+                                                          NotificationOutbox.template == "event_postponed")).one()
+    assert row.payload["new_starts_at"].startswith("2027-04-10T15:00")  # Saturday's session, a week later

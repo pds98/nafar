@@ -1,6 +1,9 @@
-"""Capacity storm: N simultaneous seat holds against one venue, never one seat too many.
+"""Capacity storm: a burst of seat holds against one venue, never one seat too many.
 
 Exit criterion of Phase 2 increment 2: 10,000 concurrent confirmations without overshoot.
+What this measures exactly: 10,000 seat-hold requests fired as fast as possible through 64
+parallel database connections (the pool a production API replica would use), so at any moment
+64 transactions race for the same rows; it is not 10,000 open sockets at once.
 A confirmation never takes a seat by itself: every seat a person can confirm is first held
 through app.services.capacity.hold_seats (lottery, waitlist promotion, assisted registration),
 which is the only place capacity can be exceeded. This drives that function directly (not the

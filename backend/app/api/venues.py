@@ -1,3 +1,4 @@
+import math
 import uuid
 
 from fastapi import APIRouter, Depends, Request
@@ -65,6 +66,9 @@ _NEARBY_PLAIN = text("""
         ))) AS km
         FROM venues
         WHERE status = 'approved' AND latitude IS NOT NULL AND longitude IS NOT NULL
+          -- bounding box first (1 degree of latitude is ~111 km), so only nearby rows are measured
+          AND latitude BETWEEN :lat - :dlat AND :lat + :dlat
+          AND (:dlon >= 180 OR longitude BETWEEN :lon - :dlon AND :lon + :dlon)
     ) d
     WHERE km <= :radius_km
     ORDER BY km
@@ -86,7 +90,10 @@ def nearby_venues(data: NearbyIn, request: Request, db: Session = Depends(get_db
     if _has_geog(db):
         rows = db.execute(_NEARBY_POSTGIS, {**params, "radius_m": data.radius_km * 1000}).all()
     else:
-        rows = db.execute(_NEARBY_PLAIN, {**params, "radius_km": data.radius_km}).all()
+        dlat = data.radius_km / 111.0
+        cos_lat = math.cos(math.radians(min(abs(params["lat"]) + dlat, 89.9)))
+        dlon = min(data.radius_km / (111.0 * cos_lat), 180.0)
+        rows = db.execute(_NEARBY_PLAIN, {**params, "radius_km": data.radius_km, "dlat": dlat, "dlon": dlon}).all()
     venues = {v.id: v for v in db.scalars(select(Venue).where(Venue.id.in_([r.id for r in rows]))).all()}
     return [NearbyVenueOut(**VenueOut.model_validate(venues[r.id]).model_dump(), distance_km=round(r.km, 2))
             for r in rows]

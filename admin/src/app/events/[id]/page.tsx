@@ -622,6 +622,7 @@ function QuotaTransferForm({ ev, onDone }: { ev: EventVenueOut; onDone: () => Pr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [transferKey, setTransferKey] = useState(() => crypto.randomUUID());
   const source = ev.categories.find((c) => c.code === from);
   const free = source ? source.quota_seats - source.held_seats : 0;
 
@@ -631,7 +632,13 @@ function QuotaTransferForm({ ev, onDone }: { ev: EventVenueOut; onDone: () => Pr
     setError(null);
     setDone(null);
     try {
-      await api.transferQuota(ev.event_venue_id, { from_code: from, to_code: to, seats, reason: reason.trim() });
+      // One key per submitted form: a network retry of this click cannot move the seats twice.
+      await api.transferQuota(
+        ev.event_venue_id,
+        { from_code: from, to_code: to, seats, reason: reason.trim() },
+        transferKey,
+      );
+      setTransferKey(crypto.randomUUID());
       setDone(`${seats} place(s) transférée(s). La liste d'attente de « ${to} » a été servie.`);
       setReason("");
       await onDone();

@@ -744,7 +744,7 @@
      "events"
     ],
     "summary": "Transfer Quota",
-    "description": "Move unused seats from one category to another (e.g. unclaimed accessibility seats to families).\n\nOnly seats not currently held can move: the source keeps quota >= held (checked here and by the\ndatabase), and the venue's approved capacity is unchanged. Freed seats are offered at once to the\ntarget category's waiting list, in lottery order. Audited with the reason given.",
+    "description": "Move unused seats from one category to another (e.g. unclaimed accessibility seats to families).\n\nOnly seats not currently held can move: the source keeps quota >= held (checked here and by the\ndatabase), and the venue's approved capacity is unchanged. Freed seats are offered at once to the\ntarget category's waiting list, in lottery order. Audited with the reason given. Send an\nIdempotency-Key: a retried request then returns the first result instead of moving seats twice.",
     "operationId": "transfer_quota_event_venues__event_venue_id__quota_transfer_post",
     "security": [
      {
@@ -760,6 +760,22 @@
        "type": "string",
        "format": "uuid",
        "title": "Event Venue Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
       }
      }
     ],

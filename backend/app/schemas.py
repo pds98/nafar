@@ -172,6 +172,8 @@ class CategoryOut(ORM):
 
 
 class EventSessionIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     label: str = Field(min_length=2, max_length=120)
     starts_at: AwareDatetime
     ends_at: AwareDatetime | None = None
@@ -198,6 +200,8 @@ class EventVenueIn(BaseModel):
 
 
 class QuotaTransferIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     from_code: str = Field(pattern=r"^[a-z0-9_]{2,40}$")
     to_code: str = Field(pattern=r"^[a-z0-9_]{2,40}$")
     seats: int = Field(gt=0, le=200_000)

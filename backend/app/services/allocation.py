@@ -110,13 +110,17 @@ def commit(db: Session, event_venue_id: uuid.UUID, actor_id: uuid.UUID, entropy_
 
 
 def draw(db: Session, run_id: uuid.UUID, actor_id: uuid.UUID, public_entropy: str | None) -> AllocationRun:
-    run = db.scalars(select(AllocationRun).where(AllocationRun.id == run_id).with_for_update()).first()
-    if run is None:
+    found = db.get(AllocationRun, run_id)
+    if found is None:
         raise not_found("allocation_run")
+    event_id = db.get(EventVenue, found.event_venue_id).event_id
+    # Global lock order: event, allocation run, event_venue, categories (as quota transfers and
+    # cancellation), so concurrent operations on the same event serialise instead of deadlocking.
+    event = db.scalars(select(Event).where(Event.id == event_id).with_for_update()).first()
+    run = db.scalars(select(AllocationRun).where(AllocationRun.id == run_id).with_for_update()).first()
     if run.status == AllocationRunStatus.DRAWN:
         raise conflict("already_drawn", "This lottery has already been drawn")
     ev = db.scalars(select(EventVenue).where(EventVenue.id == run.event_venue_id).with_for_update()).first()
-    event = db.scalars(select(Event).where(Event.id == ev.event_id).with_for_update()).first()
     if event.status != EventStatus.REGISTRATION_CLOSED:
         raise conflict("draw_requires_closed_registration", "Close registration before drawing")
     if run.committed_by == actor_id:

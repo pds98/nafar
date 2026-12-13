@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import Principal, current_principal
+from app.api.deps import Principal, current_principal, idempotency_key
 from app.audit import audit
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
+from app.idempotency import run_idempotent
 from app.models import (
     AllocationCategory,
     AllocationRun,
@@ -201,49 +202,59 @@ def approve_capacity(event_venue_id: uuid.UUID, p: Principal = Depends(current_p
 
 @router.post("/event-venues/{event_venue_id}/quota-transfer", response_model=EventVenueOut)
 def transfer_quota(event_venue_id: uuid.UUID, data: QuotaTransferIn, p: Principal = Depends(current_principal),
-                   db: Session = Depends(get_db)):
+                   key: str | None = Depends(idempotency_key), db: Session = Depends(get_db)):
     """Move unused seats from one category to another (e.g. unclaimed accessibility seats to families).
 
     Only seats not currently held can move: the source keeps quota >= held (checked here and by the
     database), and the venue's approved capacity is unchanged. Freed seats are offered at once to the
-    target category's waiting list, in lottery order. Audited with the reason given.
+    target category's waiting list, in lottery order. Audited with the reason given. Send an
+    Idempotency-Key: a retried request then returns the first result instead of moving seats twice.
     """
     if data.from_code == data.to_code:
         raise DomainError(422, "same_category", "Source and target categories must differ")
-    # lock order: event_venue, then categories (same as capacity.hold_seats)
-    ev = db.scalars(select(EventVenue).where(EventVenue.id == event_venue_id).with_for_update()).first()
-    if ev is None:
+    found = db.get(EventVenue, event_venue_id)
+    if found is None:
         raise not_found("event_venue")
-    p.require(P.QUOTA_CONFIGURE, ev_target(ev))
-    event = db.get(Event, ev.event_id)
-    if event.status in (EventStatus.CANCELLED, EventStatus.COMPLETED):
-        raise conflict("event_closed", "This event is already closed")
-    # Between commit and draw the quotas are part of the published lottery: they cannot move.
-    # After the draw they may, and the draw keeps the quotas it used (AllocationRun.draw_quotas).
-    if db.scalars(select(AllocationRun.id).where(AllocationRun.event_venue_id == ev.id,
-                                                 AllocationRun.status == AllocationRunStatus.COMMITTED)
-                  .with_for_update()).first():
-        raise conflict("lottery_committed", "Quotas are frozen between the lottery commit and the draw")
-    cats = {c.code: c for c in db.scalars(
-        select(AllocationCategory).where(AllocationCategory.event_venue_id == ev.id)
-        .order_by(AllocationCategory.id).with_for_update()).all()}
-    src, dst = cats.get(data.from_code), cats.get(data.to_code)
-    if src is None or dst is None:
-        raise not_found("category")
-    free = src.quota_seats - src.held_seats
-    if data.seats > free:
-        raise conflict("quota_in_use", f"Only {free} unheld seats can leave '{src.code}'")
-    src.quota_seats -= data.seats
-    dst.quota_seats += data.seats
-    db.flush()
-    audit(db, p.id, "category.quota_transferred", "event_venue", ev.id, from_code=src.code, to_code=dst.code,
-          seats=data.seats, reason=data.reason)
-    promoted = reservations.promote_waitlist(db, dst.id, p.id)
-    if promoted:
-        audit(db, p.id, "category.waitlist_promoted", "event_venue", ev.id, category=dst.code, promoted=promoted)
-    db.commit()
-    db.refresh(ev)
-    return ev_out(ev)
+    p.require(P.QUOTA_CONFIGURE, ev_target(found))
+    event_id = found.event_id
+
+    def work() -> EventVenueOut:
+        # Global lock order: event, allocation run(s), event_venue, categories. allocation.draw and
+        # cancellation take them in the same order, so they serialise instead of deadlocking.
+        event = load_event(db, event_id, lock=True)
+        if event.status in (EventStatus.CANCELLED, EventStatus.COMPLETED):
+            raise conflict("event_closed", "This event is already closed")
+        runs = db.scalars(select(AllocationRun).where(AllocationRun.event_venue_id == event_venue_id)
+                          .order_by(AllocationRun.id).with_for_update()).all()
+        # Between commit and draw the quotas are part of the published lottery: they cannot move.
+        # After the draw they may, and the draw keeps the quotas it used (AllocationRun.draw_quotas).
+        if any(r.status == AllocationRunStatus.COMMITTED for r in runs):
+            raise conflict("lottery_committed", "Quotas are frozen between the lottery commit and the draw")
+        ev = db.scalars(select(EventVenue).where(EventVenue.id == event_venue_id).with_for_update()).one()
+        cats = {c.code: c for c in db.scalars(
+            select(AllocationCategory).where(AllocationCategory.event_venue_id == ev.id)
+            .order_by(AllocationCategory.id).with_for_update()).all()}
+        src, dst = cats.get(data.from_code), cats.get(data.to_code)
+        if src is None or dst is None:
+            raise not_found("category")
+        free = src.quota_seats - src.held_seats
+        if data.seats > free:
+            raise conflict("quota_in_use", f"Only {free} unheld seats can leave '{src.code}'")
+        src.quota_seats -= data.seats
+        dst.quota_seats += data.seats
+        db.flush()
+        audit(db, p.id, "category.quota_transferred", "event_venue", ev.id, from_code=src.code,
+              to_code=dst.code, seats=data.seats, reason=data.reason)
+        promoted = reservations.promote_waitlist(db, dst.id, p.id)
+        if promoted:
+            audit(db, p.id, "category.waitlist_promoted", "event_venue", ev.id, category=dst.code,
+                  promoted=promoted)
+        db.flush()
+        db.refresh(ev)
+        return ev_out(ev)
+
+    return run_idempotent(db, user_id=p.id, key=key, route=f"quota-transfer:{event_venue_id}",
+                          body=data.model_dump(mode="json"), fn=work)
 
 
 @router.post("/events/{event_id}/open-registration", response_model=EventOut)
@@ -350,12 +361,20 @@ def approve_action(action_id: uuid.UUID, p: Principal = Depends(current_principa
             session.starts_at += shift
             if session.ends_at is not None:
                 session.ends_at += shift
-        holders = db.scalars(select(Application.user_id).where(
-            Application.event_id == event.id,
-            Application.status.in_([ApplicationStatus.CONFIRMED, ApplicationStatus.SELECTED,
-                                    ApplicationStatus.WAITLISTED, ApplicationStatus.APPLIED]))).all()
-        for uid in holders:
-            notify_user(db, uid, "event_postponed", event=event.title, new_starts_at=event.starts_at.isoformat(),
+        holders = db.execute(
+            select(Application.user_id, EventSession.starts_at)
+            .outerjoin(EventVenue, EventVenue.id == Application.event_venue_id)
+            .outerjoin(EventSession, EventSession.id == EventVenue.session_id)
+            .where(Application.event_id == event.id,
+                   Application.status.in_([ApplicationStatus.CONFIRMED, ApplicationStatus.SELECTED,
+                                           ApplicationStatus.WAITLISTED, ApplicationStatus.APPLIED]))).all()
+        # The query read session starts from the database, i.e. before the shift is flushed:
+        # map each old start to the session's new one.
+        new_session_start = {s.starts_at - shift: s.starts_at for s in event.sessions}
+        for uid, session_start in holders:
+            # Each person gets the new date of THEIR session (or of the event if it has none).
+            when = new_session_start.get(session_start, event.starts_at) if session_start else event.starts_at
+            notify_user(db, uid, "event_postponed", event=event.title, new_starts_at=when.isoformat(),
                         reason=action.reason)
         audit(db, p.id, "event.postponed", "event", event.id, action_id=action.id, new_starts_at=str(event.starts_at))
     event.status_reason = f"{action.kind.value}: {action.reason}"

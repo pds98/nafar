@@ -27,10 +27,13 @@ def upgrade() -> None:
         sa.Column("ends_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="session_ends_after_start"),
+        sa.UniqueConstraint("event_id", "id", name="uq_event_session_event"),
     )
     op.create_index("ix_event_sessions_event_id", "event_sessions", ["event_id"])
-    op.add_column("event_venues", sa.Column("session_id", sa.Uuid(),
-                                            sa.ForeignKey("event_sessions.id", ondelete="RESTRICT"), nullable=True))
+    op.add_column("event_venues", sa.Column("session_id", sa.Uuid(), nullable=True))
+    # MATCH SIMPLE: rows with session_id NULL are not checked; others must point to a session of the same event.
+    op.create_foreign_key("fk_event_venue_session_same_event", "event_venues", "event_sessions",
+                          ["event_id", "session_id"], ["event_id", "id"])
     op.create_index("ix_event_venues_session_id", "event_venues", ["session_id"])
     op.drop_constraint("uq_event_venue", "event_venues", type_="unique")
     op.create_unique_constraint("uq_event_venue_session", "event_venues", ["event_id", "venue_id", "session_id"],
@@ -43,6 +46,7 @@ def downgrade() -> None:
     op.drop_constraint("uq_event_venue_session", "event_venues", type_="unique")
     op.create_unique_constraint("uq_event_venue", "event_venues", ["event_id", "venue_id"])
     op.drop_index("ix_event_venues_session_id", "event_venues")
+    op.drop_constraint("fk_event_venue_session_same_event", "event_venues", type_="foreignkey")
     op.drop_column("event_venues", "session_id")
     op.drop_index("ix_event_sessions_event_id", "event_sessions")
     op.drop_table("event_sessions")

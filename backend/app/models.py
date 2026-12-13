@@ -25,6 +25,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     String,
     Text,
@@ -307,7 +308,10 @@ class EventSession(Base):
     """
 
     __tablename__ = "event_sessions"
-    __table_args__ = (CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="session_ends_after_start"),)
+    __table_args__ = (
+        CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="session_ends_after_start"),
+        UniqueConstraint("event_id", "id", name="uq_event_session_event"),  # target of the composite FK
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
@@ -330,14 +334,15 @@ class EventVenue(Base):
         # THE invariant: seats held (selected + confirmed) never exceed approved capacity.
         CheckConstraint("held_seats >= 0 AND held_seats <= approved_capacity", name="ev_held_within_capacity"),
         CheckConstraint("estimated_attendance IS NULL OR estimated_attendance >= 0", name="ev_estimate_non_negative"),
+        # A venue's session must belong to the same event (enforced by the database, not only the API).
+        ForeignKeyConstraint(["event_id", "session_id"], ["event_sessions.event_id", "event_sessions.id"],
+                             name="fk_event_venue_session_same_event"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
     venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("venues.id"))
-    session_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("event_sessions.id", ondelete="RESTRICT"), index=True
-    )
+    session_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     approved_capacity: Mapped[int] = mapped_column(Integer)
     capacity_status: Mapped[CapacityStatus] = mapped_column(
         _enum(CapacityStatus, "capacity_status"), default=CapacityStatus.PROPOSED
@@ -348,7 +353,9 @@ class EventVenue(Base):
 
     event: Mapped[Event] = relationship(back_populates="venues")
     venue: Mapped[Venue] = relationship()
-    session: Mapped[EventSession | None] = relationship()
+    session: Mapped[EventSession | None] = relationship(
+        foreign_keys=[session_id], primaryjoin="EventVenue.session_id == EventSession.id", viewonly=True
+    )
     categories: Mapped[list["AllocationCategory"]] = relationship(
         back_populates="event_venue", cascade="all, delete-orphan", order_by="AllocationCategory.priority"
     )

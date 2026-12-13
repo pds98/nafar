@@ -626,8 +626,12 @@ export const api = {
   addSession: (eventId: string, payload: EventSessionIn) =>
     request<EventOut>(`/events/${enc(eventId)}/sessions`, { method: "POST", body: payload }),
   /** 409 `quota_in_use` when the source category does not have that many unheld seats. */
-  transferQuota: (eventVenueId: string, payload: QuotaTransferIn) =>
-    request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/quota-transfer`, { method: "POST", body: payload }),
+  transferQuota: (eventVenueId: string, payload: QuotaTransferIn, idempotencyKey: string) =>
+    request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/quota-transfer`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey,
+    }),
   /** Venue manager approves the proposed capacity. */
   approveCapacity: (eventVenueId: string) =>
     request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/approve-capacity`, { method: "POST" }),
