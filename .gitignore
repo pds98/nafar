@@ -9,3 +9,4 @@ admin/next-env.d.ts
 mobile/.dart_tool/
 mobile/build/
 mobile/.flutter-plugins*
+dump.rdb
