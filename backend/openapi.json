@@ -310,6 +310,52 @@
     }
    }
   },
+  "/venues/nearby": {
+   "post": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "Nearby Venues",
+    "description": "Approved venues around a point, nearest first.\n\nThe client sends a position only after the person agreed to share it. It travels in the\nrequest body (POST), so it never lands in access logs or URLs, and the API does not store it.\nCoordinates are rounded to 2 decimals (about 1 km) here and in the app.",
+    "operationId": "nearby_venues_venues_nearby_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NearbyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/NearbyVenueOut"
+         },
+         "type": "array",
+         "title": "Response Nearby Venues Venues Nearby Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/venues/{venue_id}/approve": {
    "post": {
     "tags": [
@@ -526,6 +572,65 @@
     }
    }
   },
+  "/events/{event_id}/sessions": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Add Session",
+    "description": "Add a dated session. Venues are then attached per session, each with its own capacity.",
+    "operationId": "add_session_events__event_id__sessions_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventSessionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/events/{event_id}/venues": {
    "post": {
     "tags": [
@@ -609,6 +714,81 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/quota-transfer": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Transfer Quota",
+    "description": "Move unused seats from one category to another (e.g. unclaimed accessibility seats to families).\n\nOnly seats not currently held can move: the source keeps quota >= held (checked here and by the\ndatabase), and the venue's approved capacity is unchanged. Freed seats are offered at once to the\ntarget category's waiting list, in lottery order. Audited with the reason given. Send an\nIdempotency-Key: a retried request then returns the first result instead of moving seats twice.",
+    "operationId": "transfer_quota_event_venues__event_venue_id__quota_transfer_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QuotaTransferIn"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -2271,6 +2451,20 @@
       ],
       "title": "Results Digest"
      },
+     "draw_quotas": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "integer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draw Quotas"
+     },
      "committed_at": {
       "type": "string",
       "format": "date-time",
@@ -2959,6 +3153,14 @@
       "type": "boolean",
       "title": "Remote Participation Enabled"
      },
+     "sessions": {
+      "items": {
+       "$ref": "#/components/schemas/EventSessionOut"
+      },
+      "type": "array",
+      "title": "Sessions",
+      "default": []
+     },
      "venues": {
       "items": {
        "$ref": "#/components/schemas/EventVenueOut"
@@ -3064,6 +3266,77 @@
     "type": "object",
     "title": "EventPatch"
    },
+   "EventSessionIn": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Label"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "starts_at"
+    ],
+    "title": "EventSessionIn"
+   },
+   "EventSessionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "label",
+     "starts_at",
+     "ends_at"
+    ],
+    "title": "EventSessionOut"
+   },
    "EventStatus": {
     "type": "string",
     "enum": [
@@ -3083,6 +3356,18 @@
       "type": "string",
       "format": "uuid",
       "title": "Venue Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
      },
      "approved_capacity": {
       "type": "integer",
@@ -3112,6 +3397,18 @@
       "type": "string",
       "format": "uuid",
       "title": "Event Venue Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
      },
      "venue": {
       "$ref": "#/components/schemas/VenueOut"
@@ -3223,6 +3520,130 @@
      "tickets"
     ],
     "title": "ManifestOut"
+   },
+   "NearbyIn": {
+    "properties": {
+     "lat": {
+      "type": "number",
+      "maximum": 90.0,
+      "minimum": -90.0,
+      "title": "Lat"
+     },
+     "lon": {
+      "type": "number",
+      "maximum": 180.0,
+      "minimum": -180.0,
+      "title": "Lon"
+     },
+     "radius_km": {
+      "type": "number",
+      "maximum": 500.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Radius Km",
+      "default": 25
+     },
+     "limit": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Limit",
+      "default": 20
+     }
+    },
+    "type": "object",
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "title": "NearbyIn"
+   },
+   "NearbyVenueOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/VenueKind"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "country": {
+      "type": "string",
+      "title": "Country"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "max_capacity": {
+      "type": "integer",
+      "title": "Max Capacity"
+     },
+     "accessibility_info": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Info"
+     },
+     "status": {
+      "$ref": "#/components/schemas/VenueStatus"
+     },
+     "distance_km": {
+      "type": "number",
+      "title": "Distance Km"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "city",
+     "region",
+     "country",
+     "latitude",
+     "longitude",
+     "max_capacity",
+     "accessibility_info",
+     "status",
+     "distance_km"
+    ],
+    "title": "NearbyVenueOut"
    },
    "OccupancyOut": {
     "properties": {
@@ -3423,6 +3844,40 @@
      "new_starts_at"
     ],
     "title": "PostponeIn"
+   },
+   "QuotaTransferIn": {
+    "properties": {
+     "from_code": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{2,40}$",
+      "title": "From Code"
+     },
+     "to_code": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{2,40}$",
+      "title": "To Code"
+     },
+     "seats": {
+      "type": "integer",
+      "maximum": 200000.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Seats"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 5,
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "from_code",
+     "to_code",
+     "seats",
+     "reason"
+    ],
+    "title": "QuotaTransferIn"
    },
    "ReasonIn": {
     "properties": {

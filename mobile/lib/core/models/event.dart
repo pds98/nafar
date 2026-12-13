@@ -130,6 +130,41 @@ class VenueCategory {
   final int priority;
 }
 
+/// `EventSessionOut`: one dated occurrence of a multi-date event.
+class EventSession {
+  const EventSession({
+    required this.id,
+    required this.label,
+    required this.startsAt,
+    this.endsAt,
+  });
+
+  factory EventSession.fromJson(Json j) => EventSession(
+        id: jString(j, 'id'),
+        label: jString(j, 'label'),
+        startsAt: jDate(j, 'starts_at'),
+        endsAt: jDate(j, 'ends_at'),
+      );
+
+  final String id;
+  final String label;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+}
+
+/// `NearbyVenueOut`: an approved venue with its distance from the point asked.
+class NearbyVenue {
+  const NearbyVenue({required this.venue, required this.distanceKm});
+
+  factory NearbyVenue.fromJson(Json j) => NearbyVenue(
+        venue: Venue.fromJson(j),
+        distanceKm: jDoubleOrNull(j, 'distance_km') ?? 0,
+      );
+
+  final Venue venue;
+  final double distanceKm;
+}
+
 /// `EventVenueOut`.
 class EventVenue {
   const EventVenue({
@@ -139,10 +174,12 @@ class EventVenue {
     required this.heldSeats,
     required this.categories,
     this.capacityStatus = CapacityStatus.approved,
+    this.sessionId,
   });
 
   factory EventVenue.fromJson(Json j) => EventVenue(
         eventVenueId: jString(j, 'event_venue_id'),
+        sessionId: jStringOrNull(j, 'session_id'),
         venue: Venue.fromJson(jMap(j, 'venue')),
         approvedCapacity: jInt(j, 'approved_capacity'),
         capacityStatus:
@@ -152,6 +189,9 @@ class EventVenue {
       );
 
   final String eventVenueId;
+
+  /// `null`: the venue follows the event's own schedule.
+  final String? sessionId;
   final Venue venue;
   final int approvedCapacity;
   final CapacityStatus capacityStatus;
@@ -177,6 +217,7 @@ class NafarEvent {
     this.endsAt,
     this.statusReason,
     this.remoteParticipationEnabled = true,
+    this.sessions = const <EventSession>[],
   });
 
   factory NafarEvent.fromJson(Json j) {
@@ -197,6 +238,7 @@ class NafarEvent {
         'remote_participation_enabled',
         true,
       ),
+      sessions: jList(j, 'sessions').map(EventSession.fromJson).toList(),
       venues: jList(j, 'venues').map(EventVenue.fromJson).toList(),
     );
   }
@@ -214,7 +256,16 @@ class NafarEvent {
   final int confirmationWindowHours;
   final int maxPartySize;
   final bool remoteParticipationEnabled;
+  final List<EventSession> sessions;
   final List<EventVenue> venues;
+
+  /// The session a venue belongs to, or `null` for the event's own schedule.
+  EventSession? sessionOf(EventVenue v) {
+    for (final s in sessions) {
+      if (s.id == v.sessionId) return s;
+    }
+    return null;
+  }
 
   bool get isRegistrationOpen => status == EventStatus.registrationOpen;
 

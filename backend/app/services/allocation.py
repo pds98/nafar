@@ -53,7 +53,8 @@ VERIFICATION_TEXT = (
     "closed. "
     "final_seed = sha256(seed + ':' + (public_entropy or '')). For each category by priority, sort "
     "applications by sha256(final_seed + ':' + application_id_hash) ascending; select while the whole "
-    "party fits the category quota and the venue capacity, otherwise waitlist. "
+    "party fits the category quota (as recorded in draw_quotas; quotas cannot change between commit and "
+    "draw) and the venue capacity, otherwise waitlist. "
     "Your application_id_hash is sha256 of your application id."
 )
 
@@ -109,13 +110,17 @@ def commit(db: Session, event_venue_id: uuid.UUID, actor_id: uuid.UUID, entropy_
 
 
 def draw(db: Session, run_id: uuid.UUID, actor_id: uuid.UUID, public_entropy: str | None) -> AllocationRun:
-    run = db.scalars(select(AllocationRun).where(AllocationRun.id == run_id).with_for_update()).first()
-    if run is None:
+    found = db.get(AllocationRun, run_id)
+    if found is None:
         raise not_found("allocation_run")
+    event_id = db.get(EventVenue, found.event_venue_id).event_id
+    # Global lock order: event, allocation run, event_venue, categories (as quota transfers and
+    # cancellation), so concurrent operations on the same event serialise instead of deadlocking.
+    event = db.scalars(select(Event).where(Event.id == event_id).with_for_update()).first()
+    run = db.scalars(select(AllocationRun).where(AllocationRun.id == run_id).with_for_update()).first()
     if run.status == AllocationRunStatus.DRAWN:
         raise conflict("already_drawn", "This lottery has already been drawn")
     ev = db.scalars(select(EventVenue).where(EventVenue.id == run.event_venue_id).with_for_update()).first()
-    event = db.scalars(select(Event).where(Event.id == ev.event_id).with_for_update()).first()
     if event.status != EventStatus.REGISTRATION_CLOSED:
         raise conflict("draw_requires_closed_registration", "Close registration before drawing")
     if run.committed_by == actor_id:
@@ -126,6 +131,7 @@ def draw(db: Session, run_id: uuid.UUID, actor_id: uuid.UUID, public_entropy: st
         raise conflict("entries_changed", "Entries changed since registration closed")
 
     final_seed = sha256_hex(f"{run.seed}:{public_entropy or ''}")
+    run.draw_quotas = {c.code: c.quota_seats for c in ev.categories}
     rank = 0
     digest_lines: list[str] = []
     for cat in sorted(ev.categories, key=lambda c: (c.priority, c.code)):
@@ -166,7 +172,8 @@ def draw(db: Session, run_id: uuid.UUID, actor_id: uuid.UUID, public_entropy: st
     if pending is None:
         event.status = EventStatus.ALLOCATED
     audit(db, actor_id, "lottery.drawn", "allocation_run", run.id, seed=run.seed,
-          public_entropy=public_entropy, results_digest=run.results_digest, entries=rank)
+          public_entropy=public_entropy, results_digest=run.results_digest, entries=rank,
+          draw_quotas=run.draw_quotas)
     return run
 
 
@@ -194,6 +201,7 @@ def run_out(db: Session, run: AllocationRun) -> AllocationRunOut:
         entries_digest=run.entries_digest,
         committed_by_differs_from_drawer=(run.drawn_by is not None and run.drawn_by != run.committed_by),
         results_digest=run.results_digest,
+        draw_quotas=run.draw_quotas,
         committed_at=run.committed_at,
         drawn_at=run.drawn_at,
         results=results,

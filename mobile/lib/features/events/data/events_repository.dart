@@ -36,6 +36,31 @@ class EventsRepository {
     }
   }
 
+  /// Approved venues around a point, nearest first (`POST /venues/nearby`).
+  ///
+  /// Coordinates are rounded to 2 decimals (about 1 km) before leaving the
+  /// phone, and travel in the body so they never appear in a URL or log.
+  Future<List<NearbyVenue>> nearbyVenues(
+    double lat,
+    double lon, {
+    double radiusKm = 25,
+  }) async {
+    double round2(double v) => (v * 100).roundToDouble() / 100;
+    try {
+      final res = await _dio.post<Object?>(
+        '/venues/nearby',
+        data: <String, dynamic>{
+          'lat': round2(lat),
+          'lon': round2(lon),
+          'radius_km': radiusKm,
+        },
+      );
+      return asJsonList(res.data).map(NearbyVenue.fromJson).toList();
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
   /// `POST /events/{id}/applications` with an `Idempotency-Key`.
   ///
   /// Pass the SAME [idempotencyKey] when retrying the same user intent.

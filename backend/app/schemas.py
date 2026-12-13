@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.models import (
     AllocationOutcome,
@@ -123,13 +123,24 @@ class VenueOut(ORM):
     status: VenueStatus
 
 
+class NearbyIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    radius_km: float = Field(default=25, gt=0, le=500)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class NearbyVenueOut(VenueOut):
+    distance_km: float
+
+
 # ---------------------------------------------------------------- events
 class EventIn(BaseModel):
     title: str = Field(min_length=3, max_length=200)
     description: str = ""
-    starts_at: datetime
-    ends_at: datetime | None = None
-    registration_closes_at: datetime | None = None
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
     confirmation_window_hours: int = Field(default=48, ge=1, le=336)
     max_party_size: int = Field(default=6, ge=1, le=20)
     remote_participation_enabled: bool = True
@@ -138,8 +149,8 @@ class EventIn(BaseModel):
 class EventPatch(BaseModel):
     title: str | None = Field(default=None, min_length=3, max_length=200)
     description: str | None = None
-    ends_at: datetime | None = None
-    registration_closes_at: datetime | None = None
+    ends_at: AwareDatetime | None = None
+    registration_closes_at: AwareDatetime | None = None
     confirmation_window_hours: int | None = Field(default=None, ge=1, le=336)
     max_party_size: int | None = Field(default=None, ge=1, le=20)
 
@@ -160,14 +171,46 @@ class CategoryOut(ORM):
     priority: int
 
 
+class EventSessionIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    label: str = Field(min_length=2, max_length=120)
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _ends_after_start(self):
+        if self.ends_at is not None and self.ends_at <= self.starts_at:
+            raise ValueError("ends_at must be after starts_at")
+        return self
+
+
+class EventSessionOut(ORM):
+    id: uuid.UUID
+    label: str
+    starts_at: datetime
+    ends_at: datetime | None
+
+
 class EventVenueIn(BaseModel):
     venue_id: uuid.UUID
+    session_id: uuid.UUID | None = None  # None: the event's own schedule
     approved_capacity: int = Field(ge=0)
     categories: list[CategoryIn] = Field(min_length=1)
 
 
+class QuotaTransferIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    from_code: str = Field(pattern=r"^[a-z0-9_]{2,40}$")
+    to_code: str = Field(pattern=r"^[a-z0-9_]{2,40}$")
+    seats: int = Field(gt=0, le=200_000)
+    reason: str = Field(min_length=5, max_length=500)
+
+
 class EventVenueOut(ORM):
     event_venue_id: uuid.UUID
+    session_id: uuid.UUID | None = None
     venue: VenueOut
     approved_capacity: int
     capacity_status: CapacityStatus
@@ -187,6 +230,7 @@ class EventOut(ORM):
     confirmation_window_hours: int
     max_party_size: int
     remote_participation_enabled: bool
+    sessions: list[EventSessionOut] = []
     venues: list[EventVenueOut] = []
 
 
@@ -195,7 +239,7 @@ class ReasonIn(BaseModel):
 
 
 class PostponeIn(ReasonIn):
-    new_starts_at: datetime
+    new_starts_at: AwareDatetime
 
 
 class SensitiveActionOut(ORM):
@@ -312,6 +356,7 @@ class AllocationRunOut(BaseModel):
     entries_digest: str | None
     committed_by_differs_from_drawer: bool
     results_digest: str | None
+    draw_quotas: dict[str, int] | None = None
     committed_at: datetime
     drawn_at: datetime | None
     results: list[AllocationResultOut]

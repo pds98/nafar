@@ -146,9 +146,34 @@ export interface CategoryOut {
 
 export type CapacityStatus = "proposed" | "approved";
 
+/** EventSessionOut: one dated occurrence of an event. */
+export interface EventSessionOut {
+  id: string;
+  label: string;
+  starts_at: string;
+  ends_at: string | null;
+}
+
+/** EventSessionIn */
+export interface EventSessionIn {
+  label: string;
+  starts_at: string;
+  ends_at?: string | null;
+}
+
+/** QuotaTransferIn: move unheld seats between two categories of one event venue. */
+export interface QuotaTransferIn {
+  from_code: string;
+  to_code: string;
+  seats: number;
+  reason: string;
+}
+
 /** EventVenueOut */
 export interface EventVenueOut {
   event_venue_id: string;
+  /** null: the event's own schedule */
+  session_id: string | null;
   venue: VenueOut;
   approved_capacity: number;
   capacity_status: CapacityStatus;
@@ -159,6 +184,7 @@ export interface EventVenueOut {
 /** EventVenueIn */
 export interface EventVenueIn {
   venue_id: string;
+  session_id?: string | null;
   approved_capacity: number;
   categories: CategoryIn[];
 }
@@ -176,6 +202,7 @@ export interface EventOut {
   confirmation_window_hours: number;
   max_party_size: number;
   remote_participation_enabled: boolean;
+  sessions: EventSessionOut[];
   venues: EventVenueOut[];
 }
 
@@ -246,6 +273,8 @@ export interface AllocationRunOut {
   seed: string | null;
   public_entropy: string | null;
   results_digest: string | null;
+  /** Category quotas the draw used ({code: seats}); quotas may be redistributed after the draw. */
+  draw_quotas?: Record<string, number> | null;
   committed_at: string;
   drawn_at: string | null;
   results: AllocationResultOut[];
@@ -594,6 +623,15 @@ export const api = {
   /** Returns the whole event (201 EventOut). Capacity starts as `proposed`. */
   addEventVenue: (eventId: string, payload: EventVenueIn) =>
     request<EventOut>(`/events/${enc(eventId)}/venues`, { method: "POST", body: payload }),
+  addSession: (eventId: string, payload: EventSessionIn) =>
+    request<EventOut>(`/events/${enc(eventId)}/sessions`, { method: "POST", body: payload }),
+  /** 409 `quota_in_use` when the source category does not have that many unheld seats. */
+  transferQuota: (eventVenueId: string, payload: QuotaTransferIn, idempotencyKey: string) =>
+    request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/quota-transfer`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey,
+    }),
   /** Venue manager approves the proposed capacity. */
   approveCapacity: (eventVenueId: string) =>
     request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/approve-capacity`, { method: "POST" }),
