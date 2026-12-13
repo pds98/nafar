@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import allocation, applications, auth, dashboard, events, live, operations, venues
+from app.api import allocation, applications, auth, dashboard, events, jury, live, operations, talents, venues
 from app.config import get_settings
 
 settings = get_settings()
@@ -19,7 +19,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-for r in (auth, venues, events, applications, allocation, operations, live, dashboard):
+for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury):
     app.include_router(r.router)
 
 

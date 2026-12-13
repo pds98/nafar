@@ -552,6 +552,18 @@ export class ApiError extends Error {
 const ERROR_MESSAGES_FR: Record<string, string> = {
   invalid_credentials: "Identifiants incorrects.",
   invalid_token: "Session expirée. Veuillez vous reconnecter.",
+  committee_cannot_judge: "Un membre du comité ne peut pas être juré du même concours.",
+  conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
+  processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
+  judging_started: "L'évaluation a commencé : utilisez « Je reconnais cette voix » sur l'audition.",
+  rubric_frozen: "La grille est figée depuis le début de l'évaluation.",
+  rubric_missing: "Définissez la grille avant d'ouvrir les candidatures.",
+  not_enough_jurors: "Pas assez de jurés pour le nombre de jurés par audition.",
+  evaluations_pending: "Tous les jurés n'ont pas encore noté cette audition.",
+  decisions_pending: "Certaines auditions n'ont pas encore de décision.",
+  already_evaluated: "Les notes sont définitives une fois envoyées.",
+  scores_incomplete: "Notez chaque critère de la grille.",
+  score_out_of_range: "Une note dépasse le maximum du critère.",
   not_authenticated: "Authentification requise.",
   forbidden: "Vous n'avez pas les droits nécessaires pour cette action.",
   account_exists: "Un compte existe déjà pour ce téléphone ou cet e-mail.",
@@ -696,6 +708,149 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 }
 
 const enc = encodeURIComponent;
+
+/** Authenticated binary download (e.g. the anonymised audition audio), as an object URL. */
+export async function fetchObjectUrl(url: string): Promise<string> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "Impossible de joindre le serveur. Vérifiez votre connexion.", "network_error");
+  }
+  if (!res.ok) {
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      data = undefined;
+    }
+    throw parseError(res.status, data);
+  }
+  return URL.createObjectURL(await res.blob());
+}
+
+// ---------------------------------------------------------------------------
+// Talents and jury (increment 6)
+// ---------------------------------------------------------------------------
+
+export type Riwaya = "hafs" | "warsh";
+export type CompetitionStatus = "draft" | "open" | "judging" | "published";
+export type SubmissionStatus = "uploading" | "processing" | "ready" | "duplicate" | "rejected" | "withdrawn";
+export type Decision = "qualified" | "not_qualified";
+
+export interface CriterionIn {
+  code: string;
+  label: string;
+  description?: string;
+  max_points: number;
+  weight?: number;
+}
+
+export interface CriterionOut {
+  code: string;
+  label: string;
+  description: string;
+  max_points: number;
+  weight: number;
+}
+
+export interface CompetitionIn {
+  title: string;
+  description?: string;
+  riwaya: Riwaya;
+  closes_at: string;
+  min_age?: number | null;
+  max_age?: number | null;
+  jurors_per_submission?: number;
+}
+
+export interface CompetitionOut {
+  id: string;
+  title: string;
+  description: string;
+  riwaya: Riwaya;
+  status: CompetitionStatus;
+  closes_at: string;
+  min_age: number | null;
+  max_age: number | null;
+  jurors_per_submission: number;
+  criteria: CriterionOut[];
+  judging_started_at: string | null;
+  published_at: string | null;
+}
+
+export interface JurorOut {
+  user_id: string;
+  full_name: string;
+  assigned: number;
+  evaluated: number;
+}
+
+/** Committee view: counts per status, jurors and their load. */
+export interface CompetitionAdminOut extends CompetitionOut {
+  submissions_by_status: Record<string, number>;
+  jurors: JurorOut[];
+  missing_juror_slots: number;
+}
+
+/** Committee only: identities, to match conflict declarations. Never shown on the jury pages. */
+export interface CandidateIdentityOut {
+  candidate_id: string;
+  full_name: string;
+  region: string;
+  birth_year: number;
+}
+
+export interface ConflictOut {
+  id: string;
+  person_name: string;
+  relation: string;
+  created_at: string;
+  reviewed: boolean;
+}
+
+export interface ConflictAdminOut extends ConflictOut {
+  juror_user_id: string;
+  juror_name: string;
+  matched_candidate_id: string | null;
+  reviewed_at: string | null;
+}
+
+/** Ordered by anonymous code, never ranked. */
+export interface ResultRowOut {
+  submission_id: string;
+  anon_code: string;
+  status: SubmissionStatus;
+  evaluations: number;
+  expected: number;
+  mean_total: number | null;
+  spread: number | null;
+  criteria_means: Record<string, number>;
+  decision: Decision | null;
+  decision_note: string | null;
+}
+
+export interface EvaluationOut {
+  scores: Record<string, number>;
+  total: number;
+  feedback: string;
+  submitted_at: string;
+}
+
+/** What a juror receives: no name, region, age, account or file metadata. */
+export interface JuryAssignmentOut {
+  id: string;
+  anon_code: string;
+  competition_id: string;
+  competition_title: string;
+  riwaya: Riwaya;
+  criteria: CriterionOut[];
+  duration_s: number | null;
+  peaks: number[];
+  audio_url: string;
+  evaluation: EvaluationOut | null;
+}
 
 // ---------------------------------------------------------------------------
 // Endpoints (backend/openapi.json → paths)
@@ -848,4 +1003,49 @@ export const api = {
       method: "PUT",
       body: { done, note: note ?? null },
     }),
+
+  // talents: committee
+  listCompetitions: () => request<CompetitionOut[]>("/competitions"),
+  createCompetition: (body: CompetitionIn) => request<CompetitionOut>("/competitions", { method: "POST", body }),
+  competitionAdmin: (id: string) => request<CompetitionAdminOut>(`/competitions/${enc(id)}/admin`),
+  /** Frozen once judging starts (409 `rubric_frozen`). */
+  setRubric: (id: string, criteria: CriterionIn[]) =>
+    request<CompetitionOut>(`/competitions/${enc(id)}/rubric`, { method: "PUT", body: criteria }),
+  openCompetition: (id: string) => request<CompetitionOut>(`/competitions/${enc(id)}/open`, { method: "POST" }),
+  /** By the phone (E.164) or e-mail the juror signs in with. */
+  addJuror: (id: string, contact: string) =>
+    request<CompetitionAdminOut>(`/competitions/${enc(id)}/jurors`, { method: "POST", body: { contact } }),
+  startJudging: (id: string) =>
+    request<CompetitionAdminOut>(`/competitions/${enc(id)}/start-judging`, { method: "POST" }),
+  competitionCandidates: (id: string) => request<CandidateIdentityOut[]>(`/competitions/${enc(id)}/candidates`),
+  listConflicts: (id: string) => request<ConflictAdminOut[]>(`/competitions/${enc(id)}/conflicts`),
+  reviewConflict: (conflictId: string, matched_candidate_id: string | null) =>
+    request<ConflictAdminOut>(`/conflicts/${enc(conflictId)}/review`, { method: "PUT", body: { matched_candidate_id } }),
+  results: (id: string) => request<ResultRowOut[]>(`/competitions/${enc(id)}/results`),
+  decide: (submissionId: string, decision: Decision, note: string) =>
+    request<ResultRowOut>(`/submissions/${enc(submissionId)}/decision`, { method: "PUT", body: { decision, note } }),
+  /** Held duplicate: accept (a genuine new audition) or refuse (a copy). */
+  reviewDuplicate: (submissionId: string, accept: boolean) =>
+    request<ResultRowOut | null>(`/submissions/${enc(submissionId)}/duplicate-review`, {
+      method: "PUT",
+      body: { accept },
+    }),
+  publishResults: (id: string) => request<CompetitionOut>(`/competitions/${enc(id)}/publish`, { method: "POST" }),
+
+  // talents: jury
+  myAssignments: () => request<JuryAssignmentOut[]>("/jury/assignments"),
+  /** Final once sent (409 `already_evaluated`). */
+  evaluate: (assignmentId: string, scores: Record<string, number>, feedback: string) =>
+    request<EvaluationOut>(`/jury/assignments/${enc(assignmentId)}/evaluation`, {
+      method: "PUT",
+      body: { scores, feedback },
+    }),
+  recuse: (assignmentId: string, reason: "recognised_voice" | "conflict") =>
+    request<void>(`/jury/assignments/${enc(assignmentId)}/recuse`, { method: "POST", body: { reason } }),
+  declareConflict: (competitionId: string, person_name: string, relation: string) =>
+    request<ConflictOut>(`/competitions/${enc(competitionId)}/conflicts`, {
+      method: "POST",
+      body: { person_name, relation },
+    }),
+  myConflicts: (competitionId: string) => request<ConflictOut[]>(`/competitions/${enc(competitionId)}/my-conflicts`),
 };

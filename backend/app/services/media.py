@@ -1,0 +1,213 @@
+"""Audition files: storage, anonymisation and fingerprint (increment 6).
+
+An upload arrives in pieces (tus). Once complete, `process_pending` turns it into an anonymised,
+audio-only copy with ffmpeg:
+  - no video stream, so no face, no cover picture, no school sign in the background;
+  - every container and stream metadata field dropped (title, artist, comment, GPS, device...);
+  - mono AAC at a fixed rate, with bit-exact flags so not even the encoder version leaks.
+The raw upload is then deleted. Jurors only ever receive the anonymised copy.
+
+The fingerprint is a SHA-256 of the decoded sound (8 kHz mono PCM): re-tagging or re-wrapping
+the same recording gives the same value, so the same audition cannot be entered twice.
+A re-recording is a new performance and is not a duplicate.
+"""
+
+import hashlib
+import logging
+import os
+import shutil
+import subprocess
+import uuid
+from array import array
+from datetime import timedelta
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.audit import audit
+from app.config import get_settings
+from app.models import MediaAsset, Submission, SubmissionStatus, utcnow
+
+log = logging.getLogger("nafar.media")
+
+MAX_UPLOAD_BYTES = 60 * 1024 * 1024  # a 10-minute audition, even as uncompressed-ish audio
+MAX_CHUNK_BYTES = 8 * 1024 * 1024
+MAX_DURATION_S = 15 * 60
+MIN_DURATION_S = 5
+PEAKS = 64
+FFMPEG_TIMEOUT_S = 300
+
+
+class MediaError(Exception):
+    """The file cannot be used as an audition (reason shown to the candidate)."""
+
+
+def media_root() -> Path:
+    root = Path(get_settings().media_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def raw_relpath(asset_id: uuid.UUID) -> str:
+    return f"raw/{asset_id}.bin"
+
+
+def abs_path(rel: str) -> Path:
+    root = media_root().resolve()
+    p = (root / rel).resolve()
+    if root not in p.parents:  # paths are ours, but never trust a path blindly
+        raise ValueError("media path outside the media root")
+    return p
+
+
+def append_chunk(asset: MediaAsset, data: bytes) -> None:
+    p = abs_path(asset.raw_path or raw_relpath(asset.id))
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "r+b" if p.exists() else "wb") as f:
+        f.truncate(asset.upload_offset)  # a chunk interrupted half-way is dropped, then resent
+        f.seek(asset.upload_offset)
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def delete_files(asset: MediaAsset) -> None:
+    for rel in (asset.raw_path, asset.anon_path):
+        if rel:
+            try:
+                abs_path(rel).unlink(missing_ok=True)
+            except (OSError, ValueError):
+                log.warning("could not delete %s", rel)
+    asset.raw_path = None
+    asset.anon_path = None
+
+
+# Only plain local files, only audio/video containers we expect: a crafted playlist or concat file
+# cannot make ffmpeg read other files or reach the network.
+_SAFE_INPUT = ["-protocol_whitelist", "file", "-format_whitelist",
+               "mp3,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav,flac,aac,amr,amrnb,amrwb,matroska,webm"]
+CLAIM_LEASE = timedelta(minutes=15)  # a crashed worker's claim expires after this
+
+
+def _run(args: list[str], stdout=subprocess.DEVNULL) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(args, stdout=stdout, stderr=subprocess.PIPE, timeout=FFMPEG_TIMEOUT_S, check=False)
+    except subprocess.TimeoutExpired as e:  # e.g. a file built to decode forever
+        raise MediaError("unreadable") from e
+
+
+def anonymise(raw: Path, out: Path) -> tuple[float, list[int], str]:
+    """Write the anonymised copy; return (duration, waveform peaks, fingerprint).
+
+    The duration is measured on the decoded sound, not read from the (uploader-controlled) header,
+    and decoding stops at the maximum length whatever the file claims.
+    """
+    if shutil.which("ffmpeg") is None:
+        raise RuntimeError("ffmpeg is required to process auditions")
+    limit = ["-t", str(MAX_DURATION_S + 1)]
+    pcm = _run(["ffmpeg", "-nostdin", "-v", "error", *_SAFE_INPUT, "-i", str(raw), "-map", "0:a:0", *limit,
+                "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], stdout=subprocess.PIPE)
+    if pcm.returncode != 0 or not pcm.stdout:
+        raise MediaError("no_audio")
+    duration = len(pcm.stdout) / 2 / 8000
+    if duration < MIN_DURATION_S:
+        raise MediaError("too_short")
+    if duration > MAX_DURATION_S:
+        raise MediaError("too_long")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    r = _run(["ffmpeg", "-nostdin", "-v", "error", "-y", *_SAFE_INPUT, "-i", str(raw), *limit,
+              "-vn", "-sn", "-dn", "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1",
+              "-ac", "1", "-ar", "44100", "-c:a", "aac", "-b:a", "64k",
+              "-fflags", "+bitexact", "-flags:a", "+bitexact", "-movflags", "+faststart",
+              "-f", "mp4", str(out)])
+    if r.returncode != 0:
+        out.unlink(missing_ok=True)
+        raise MediaError("unreadable")
+    os.utime(out, (0, 0))  # file dates say nothing about when the candidate sent it
+    samples = array("h")
+    samples.frombytes(pcm.stdout[: len(pcm.stdout) // 2 * 2])
+    step = max(1, len(samples) // PEAKS)
+    peaks = [min(100, round(max((abs(x) for x in samples[i:i + step]), default=0) * 100 / 32768))
+             for i in range(0, step * PEAKS, step)][:PEAKS]
+    return round(duration, 2), peaks, hashlib.sha256(pcm.stdout).hexdigest()
+
+
+def _claim(db: Session) -> tuple[uuid.UUID, str] | None:
+    """Take one complete upload (short transaction: no lock is held while ffmpeg runs)."""
+    now = utcnow()
+    asset = db.scalars(select(MediaAsset).join(Submission).where(
+        Submission.status == SubmissionStatus.PROCESSING, MediaAsset.processed_at.is_(None),
+        (MediaAsset.claimed_at.is_(None)) | (MediaAsset.claimed_at < now - CLAIM_LEASE))
+        .order_by(MediaAsset.completed_at).limit(1).with_for_update(skip_locked=True, of=MediaAsset)).first()
+    if asset is None:
+        return None
+    asset.claimed_at = now
+    raw = asset.raw_path or raw_relpath(asset.id)
+    db.commit()
+    return asset.id, raw
+
+
+def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[int], str] | MediaError) -> None:
+    """Record the result, unless the audition was withdrawn meanwhile. Locks submission, then asset
+    (the same order as withdraw and consent revocation). Files are removed only after commit."""
+    asset = db.get(MediaAsset, asset_id)
+    sub = db.scalars(select(Submission).where(Submission.id == asset.submission_id).with_for_update()).one() \
+        if asset is not None else None
+    if asset is not None:
+        db.refresh(asset, with_for_update=True)
+    produced = outcome[0] if not isinstance(outcome, MediaError) else None
+    to_delete: list[str] = []
+    if asset is None or sub is None or sub.status != SubmissionStatus.PROCESSING or asset.processed_at is not None:
+        db.rollback()  # withdrawn, consent revoked or already done: keep nothing
+        if produced:
+            to_delete.append(produced)
+    else:
+        raw = asset.raw_path or raw_relpath(asset.id)
+        asset.processed_at, asset.raw_path = utcnow(), None
+        to_delete.append(raw)  # the original, with its metadata, is not kept
+        if isinstance(outcome, MediaError):
+            sub.status, sub.status_reason = SubmissionStatus.REJECTED, str(outcome)
+            audit(db, None, "submission.rejected", "submission", sub.id, reason=str(outcome))
+        else:
+            anon_rel, duration, peaks, fingerprint = outcome
+            asset.anon_path, asset.duration_s, asset.peaks, asset.pcm_sha256 = anon_rel, duration, peaks, fingerprint
+            db.flush()
+            twin = db.scalar(select(Submission.id).join(MediaAsset).where(
+                MediaAsset.pcm_sha256 == fingerprint, MediaAsset.id != asset.id,
+                Submission.competition_id == sub.competition_id,
+                Submission.status.in_((SubmissionStatus.READY, SubmissionStatus.PROCESSING))).limit(1))
+            if twin is not None:
+                sub.status, sub.status_reason = SubmissionStatus.DUPLICATE, "same_audio"
+                audit(db, None, "submission.duplicate", "submission", sub.id, same_as=twin)
+            else:
+                sub.status = SubmissionStatus.READY
+                audit(db, None, "submission.ready", "submission", sub.id)
+        db.commit()
+    for rel in to_delete:
+        try:
+            abs_path(rel).unlink(missing_ok=True)
+        except (OSError, ValueError):
+            log.warning("could not delete %s", rel)
+
+
+def process_pending(db: Session, limit: int = 10) -> int:
+    """Anonymise complete uploads one at a time, each in its own short transactions. Several
+    workers can run: a claim is a lease, and the final write re-checks the audition's state."""
+    done = 0
+    for _ in range(limit):
+        claim = _claim(db)
+        if claim is None:
+            break
+        asset_id, raw_rel = claim
+        anon_rel = f"anon/{uuid.uuid4()}.m4a"  # random name: nothing to link it back to the candidate
+        try:
+            duration, peaks, fingerprint = anonymise(abs_path(raw_rel), abs_path(anon_rel))
+            outcome: tuple[str, float, list[int], str] | MediaError = (anon_rel, duration, peaks, fingerprint)
+        except MediaError as e:
+            outcome = e
+        except OSError:
+            outcome = MediaError("unreadable")
+        _finish(db, asset_id, outcome)
+        done += 1
+    return done

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Number of reverse proxies in front of the API whose X-Forwarded-For we trust (0 = none).
     trusted_proxy_hops: int = 0
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
+    # Audition files (raw uploads until anonymised, then the anonymised audio). Object storage later.
+    media_dir: str = "var/media"
     # Simulated integrations: nothing leaves the platform while these are true.
     sms_simulated: bool = True
     streaming_simulated: bool = True

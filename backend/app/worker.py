@@ -1,4 +1,4 @@
-"""Background worker: release of expired offers, SMS dispatch, per-minute Light totals.
+"""Background worker: expired offers, SMS dispatch, per-minute Light totals, audition processing.
 
     python -m app.worker            # loop forever (docker compose service "worker")
     python -m app.worker --once     # one pass, e.g. from an external cron
@@ -13,6 +13,7 @@ import time
 
 from app.db import SessionLocal
 from app.services.live import snapshot_lights
+from app.services.media import process_pending
 from app.services.notifications import dispatch_outbox
 from app.services.reservations import release_expired
 
@@ -21,7 +22,7 @@ log = logging.getLogger("nafar.worker")
 
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
-    out = {"expired": 0, "sent": 0, "lights": 0}
+    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0}
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)
@@ -42,6 +43,12 @@ def run_once() -> dict[str, int]:
         except Exception:
             db.rollback()
             log.exception("snapshot_lights failed")
+    with SessionLocal() as db:
+        try:
+            out["media"] = process_pending(db)  # anonymise complete audition uploads (commits itself)
+        except Exception:
+            db.rollback()
+            log.exception("process_pending failed")
     return out
 
 
@@ -54,7 +61,7 @@ def main() -> None:
     while True:
         try:
             out = run_once()
-            if out["expired"] or out["sent"]:
+            if out["expired"] or out["sent"] or out["media"]:
                 log.info("pass done: %s", out)
         except Exception:  # e.g. the database is unreachable: log, wait, try again
             log.exception("worker pass failed")

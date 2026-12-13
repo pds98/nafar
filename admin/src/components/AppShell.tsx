@@ -8,11 +8,13 @@ import { formatDateTime } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { SimBadge } from "./SimBadge";
 
-const NAV = [
+const NAV: { href: string; label: string; roles?: string[] }[] = [
   { href: "/events", label: "Événements" },
   { href: "/venues", label: "Lieux (validation)" },
   { href: "/assisted", label: "Inscription assistée" },
   { href: "/operations", label: "Opérations" },
+  { href: "/talents", label: "Talents (comité)", roles: ["committee"] },
+  { href: "/jury", label: "Espace juré", roles: ["juror"] },
 ];
 
 /** Authenticated layout: sidebar + auth guard. The login page renders without it. */
@@ -39,8 +41,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="shell">
       <nav className="sidebar" aria-label="Navigation principale">
         <div className="brand">NAFAR</div>
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className={pathname.startsWith(n.href) ? "active" : ""}>
+        {NAV.filter(
+          (n) => !n.roles || me.roles.some((r) => n.roles?.includes(r.role)),
+        ).map((n) => (
+          <Link
+            key={n.href}
+            href={n.href}
+            className={pathname.startsWith(n.href) ? "active" : ""}
+          >
             {n.label}
           </Link>
         ))}
@@ -80,7 +88,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             </>
           )}
           <br />
-          <span className="small">{me.roles.map((r) => (r.scope_type === "platform" ? r.role : `${r.role}@${r.scope_type}`)).join(", ") || "—"}</span>
+          <span className="small">
+            {me.roles
+              .map((r) =>
+                r.scope_type === "platform"
+                  ? r.role
+                  : `${r.role}@${r.scope_type}`,
+              )
+              .join(", ") || "—"}
+          </span>
         </div>
         <button
           className="secondary"

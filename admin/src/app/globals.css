@@ -423,3 +423,34 @@ button.danger {
   border-radius: var(--nf-r-control);
   padding: var(--nf-space-3) var(--nf-space-4);
 }
+
+/* Talents: anonymous listening for jurors */
+.jury-layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: var(--nf-space-4);
+  align-items: start;
+}
+.jury-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nf-space-2);
+}
+.jury-list button {
+  width: 100%;
+  text-align: left;
+}
+.waveform-wrap {
+  color: var(--nf-emerald);
+  background: var(--nf-sage);
+  border-radius: 12px;
+  padding: var(--nf-space-3);
+}
+@media (max-width: 720px) {
+  .jury-layout {
+    grid-template-columns: 1fr;
+  }
+}

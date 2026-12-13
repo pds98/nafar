@@ -58,6 +58,10 @@ createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .v
   sans identifier personne, **NAFAR Light** (une lumière silencieuse par personne), **Relay** pilote
   validé par le comité, mode récitation ; régie et tableau de l'organisateur (actualisé toutes les
   5 s) ; checklist de préparation des centres avant validation. Streaming simulé : son de test.
+- **Nafar Talents** : candidature d'un adulte ou d'un enfant par son parent (accord versionné et
+  révocable), envoi de l'enregistrement par morceaux qui reprend après une coupure (tus), copie
+  anonymisée (audio seul, sans métadonnées), anti-doublon, grille du comité, jury anonyme avec
+  conflits d'intérêts et récusation, décision humaine tracée, retours écrits après publication.
 - Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
   journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
 - Inscription assistée par le personnel avec **code OTP** envoyé au téléphone de la personne.
