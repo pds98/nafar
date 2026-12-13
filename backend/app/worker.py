@@ -1,0 +1,56 @@
+"""Background worker: automatic release of expired offers and SMS dispatch.
+
+    python -m app.worker            # loop forever (docker compose service "worker")
+    python -m app.worker --once     # one pass, e.g. from an external cron
+
+Each job runs in its own transaction. Both jobs lock rows with SKIP LOCKED, so several workers
+(or a worker and the admin "run now" buttons) can run at the same time without double work.
+"""
+
+import argparse
+import logging
+import time
+
+from app.db import SessionLocal
+from app.services.notifications import dispatch_outbox
+from app.services.reservations import release_expired
+
+log = logging.getLogger("nafar.worker")
+
+
+def run_once() -> dict[str, int]:
+    """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
+    out = {"expired": 0, "sent": 0}
+    with SessionLocal() as db:
+        try:
+            out["expired"] = release_expired(db)
+            db.commit()
+        except Exception:
+            db.rollback()
+            log.exception("release_expired failed")
+    with SessionLocal() as db:
+        try:
+            out["sent"] = dispatch_outbox(db)  # commits itself
+        except Exception:
+            db.rollback()
+            log.exception("dispatch_outbox failed")
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--once", action="store_true", help="run one pass and exit")
+    parser.add_argument("--interval", type=float, default=30.0, help="seconds between passes")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    while True:
+        out = run_once()
+        if out["expired"] or out["sent"]:
+            log.info("pass done: %s", out)
+        if args.once:
+            return
+        time.sleep(args.interval)
+
+
+if __name__ == "__main__":
+    main()

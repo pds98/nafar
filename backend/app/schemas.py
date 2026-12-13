@@ -357,6 +357,7 @@ class AllocationRunOut(BaseModel):
     committed_by_differs_from_drawer: bool
     results_digest: str | None
     draw_quotas: dict[str, int] | None = None
+    draw_capacity: int | None = None
     committed_at: datetime
     drawn_at: datetime | None
     results: list[AllocationResultOut]

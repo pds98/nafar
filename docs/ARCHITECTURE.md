@@ -30,8 +30,11 @@ où *held* = offertes en attente de confirmation + confirmées.
 3. Tirage par **une autre personne** que celle qui a engagé la graine, avec la valeur d'entropie annoncée.
    `final_seed = sha256(seed:public_entropy)` ; par catégorie (priorité), tri par
    `sha256(final_seed:sha256(application_id))` ; sélection *first-fit* tant que le groupe entier tient.
-4. Publication : graine, entropie, résultats (identifiants hachés uniquement). Tout tiers peut recalculer ;
-   chaque candidat retrouve sa ligne avec le hash de son identifiant.
+4. Publication : graine, entropie, résultats (identifiants hachés uniquement), places libres par
+   catégorie (`draw_quotas`) et pour le lieu (`draw_capacity`) au moment du tirage, et
+   `results_digest = sha256` des lignes `rang:hash:catégorie:taille:résultat`. Tout tiers peut
+   recalculer avec `backend/tools/verify_lottery.py` (Python standard seul) ; chaque candidat
+   retrouve sa ligne avec le hash de son identifiant.
 
 Limite connue : la graine est en base jusqu'au tirage. En production, la garder dans un KMS/HSM.
 
@@ -96,3 +99,23 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
   places sur 3 000 places, 64 connexions, 10 % de désistements pendant la tempête : 3 000 places
   tenues exactement, compteurs lieu et catégorie identiques, aucune place en trop (≈ 18 s, ≈ 550
   demandes/s sur 4 cœurs). Une version réduite tourne dans la CI (`test_capacity_storm_small`).
+
+## 7. Phase 2, incrément 3 — candidatures, tirage, liste d'attente
+
+- **Rejeu par un observateur externe** : `backend/tools/verify_lottery.py` lit uniquement la page
+  publique `GET /allocation-runs/{id}` (URL ou fichier JSON) et vérifie la graine contre
+  `seed_hash`, les inscriptions contre `entries_digest`, l'ordre dans chaque catégorie, chaque
+  résultat (*first-fit* contre `draw_quotas` et `draw_capacity`) et `results_digest`. Code de
+  sortie 0 si tout concorde, 1 sinon. Un test le lance dans un interpréteur isolé et vérifie qu'il
+  détecte une graine, une entropie, un résultat, une inscription ou des quotas falsifiés.
+- **Fenêtre de candidature** : après `registration_closes_at`, les demandes sont refusées
+  (`registration_window_closed`). Une demande en cours bloque la clôture jusqu'à son enregistrement
+  (verrou partagé sur l'événement), donc l'empreinte figée à la clôture est définitive.
+- **Familles** : un groupe est sélectionné entier ou pas du tout ; un groupe trop grand garde son
+  rang et un groupe plus petit derrière lui peut prendre les places (tirage et liste d'attente).
+- **Accessibilité** : catégorie à quota propre, déclarative ; le besoin (`accessibility_needs`) est
+  transmis au lieu. Vérification à l'entrée par le personnel, pas de justificatif en ligne.
+- **Échéance de confirmation** : fenêtre de l'événement (1 h à 14 j), jamais après son début ;
+  plus aucune promotion de la liste d'attente une fois l'événement commencé.
+- **Libération automatique** : le service `worker` libère les offres expirées, sert la liste
+  d'attente et envoie les SMS toutes les 30 s (verrous SKIP LOCKED : plusieurs workers possibles).

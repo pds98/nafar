@@ -5,7 +5,7 @@ business change, its audit rows and its outbox notifications land atomically.
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -85,11 +85,15 @@ def tickets_out(db: Session, app: Application) -> list[TicketOut]:
 def create_application(
     db: Session, event_id: uuid.UUID, user_id: uuid.UUID, data: ApplicationIn, assisted_by: uuid.UUID | None = None
 ) -> Application:
-    event = db.get(Event, event_id)
+    # FOR KEY SHARE: concurrent applications do not block each other, but closing registration
+    # (FOR UPDATE on the event) waits for in-flight applications, so the entries it freezes are final.
+    event = db.scalars(select(Event).where(Event.id == event_id).with_for_update(read=True, key_share=True)).first()
     if event is None:
         raise not_found("event")
     if event.status != EventStatus.REGISTRATION_OPEN:
         raise conflict("registration_not_open", "Registration is not open for this event")
+    if event.registration_closes_at is not None and as_utc(event.registration_closes_at) <= utcnow():
+        raise conflict("registration_window_closed", "The application window for this event has closed")
     if data.party_size > event.max_party_size:
         raise DomainError(422, "party_too_large", f"Maximum party size is {event.max_party_size}")
 
@@ -132,9 +136,19 @@ def create_application(
 
 
 # ------------------------------------------------------------------ offer / promote
+def as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def offer_deadline(event: Event) -> datetime:
+    """Confirmation window, but never later than the start of the event."""
+    deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
+    return min(deadline, as_utc(event.starts_at)) if event.starts_at else deadline
+
+
 def offer(db: Session, app: Application, event: Event) -> None:
     app.status = ApplicationStatus.SELECTED
-    app.confirm_deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
+    app.confirm_deadline = offer_deadline(event)
     notify_user(db, app.user_id, "seat_offered", event=event.title, deadline=app.confirm_deadline.isoformat())
 
 
@@ -149,6 +163,8 @@ def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | 
     event = db.get(Event, ev.event_id)
     if event.status not in (EventStatus.ALLOCATED, EventStatus.REGISTRATION_CLOSED, EventStatus.POSTPONED):
         return 0
+    if event.starts_at is not None and as_utc(event.starts_at) <= utcnow():
+        return 0  # nobody can confirm a seat for an event that has already started
     promoted = 0
     candidates = db.scalars(
         select(Application)

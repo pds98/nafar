@@ -29,6 +29,18 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_started}
 
+  worker:
+    build: ./backend
+    command: python -m app.worker --interval 30
+    environment:
+      NAFAR_DATABASE_URL: postgresql+psycopg://nafar:nafar@db:5432/nafar
+      NAFAR_REDIS_URL: redis://redis:6379/0
+      NAFAR_JWT_SECRET: dev-only-jwt-secret-change-me-0123456789
+      NAFAR_TICKET_SECRET: dev-only-ticket-secret-change-me
+    depends_on:
+      db: {condition: service_healthy}
+      api: {condition: service_started}
+
   admin:
     image: node:22-alpine
     working_dir: /app

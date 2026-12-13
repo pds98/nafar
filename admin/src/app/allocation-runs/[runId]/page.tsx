@@ -172,7 +172,7 @@ export default function AllocationRunPage() {
               </td>
             </tr>
             <tr>
-              <th>Quotas utilisés par le tirage</th>
+              <th>Places libres par catégorie au tirage</th>
               <td>
                 {run.draw_quotas ? (
                   Object.entries(run.draw_quotas)
@@ -182,6 +182,10 @@ export default function AllocationRunPage() {
                   <span className="muted">—</span>
                 )}
               </td>
+            </tr>
+            <tr>
+              <th>Places libres du lieu au tirage</th>
+              <td>{run.draw_capacity ?? <span className="muted">—</span>}</td>
             </tr>
             <tr>
               <th>Empreinte des résultats (results_digest)</th>

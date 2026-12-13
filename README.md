@@ -20,7 +20,7 @@ validation par les ayants droit.*
 ## Démarrage local
 
 ```bash
-docker compose up --build            # db (PostGIS) + redis + api :8000 + admin :3001
+docker compose up --build            # db (PostGIS) + redis + api :8000 + worker + admin :3001
 docker compose exec api python seed.py   # données de démo fictives
 # API docs : http://localhost:8000/docs   — Admin : http://localhost:3001
 ```
@@ -46,8 +46,11 @@ createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .v
   empreinte des inscriptions figée à la clôture) : voir `docs/ARCHITECTURE.md`.
 - **Idempotence** (`Idempotency-Key`) sur candidature et confirmation ; scans idempotents par UUID
   d'appareil, synchronisation hors ligne par lot.
-- Liste d'attente en ordre de tirage, échéance de confirmation, libération automatique
-  (`POST /admin/jobs/release-expired`, à appeler par cron).
+- Liste d'attente en ordre de tirage, échéance de confirmation (jamais après le début de
+  l'événement), libération automatique par le service `worker` (`python -m app.worker`, toutes les
+  30 s ; `--once` pour un cron), qui envoie aussi les SMS (simulés).
+- **Rejeu indépendant du tirage** : `python3 backend/tools/verify_lottery.py <url ou fichier JSON
+  de /allocation-runs/{id}>` (Python standard seul, aucun code NAFAR) refait tout le tirage.
 - Billets uniques par place (QR signé HMAC), anti-passback, comptage entrées/sorties.
 - Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
   journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
