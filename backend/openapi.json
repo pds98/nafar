@@ -88,6 +88,90 @@
     }
    }
   },
+  "/auth/otp/request": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Otp Request",
+    "description": "Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.\n\nLimits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide\n(20000 / hour, a cost circuit-breaker for SMS pumping once a real provider is connected).\nPer-phone limits are keyed with the client IP so a stranger can't lock a victim out;\nthe database still caps codes at 5 per phone per hour.",
+    "operationId": "otp_request_auth_otp_request_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OtpRequestIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtpRequestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/otp/verify": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Otp Verify",
+    "description": "Sign in (or sign up, with full_name) by proving the phone receives SMS.\n\nThe code is checked BEFORE anything about the account is revealed. `full_name_required`\nis only ever returned to someone holding a valid code, and that code stays usable so the\nclient can resubmit it with the name.",
+    "operationId": "otp_verify_auth_otp_verify_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OtpVerifyIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/me": {
    "get": {
     "tags": [
@@ -2485,7 +2569,6 @@
      },
      "phone": {
       "type": "string",
-      "pattern": "^\\+?[0-9]{8,15}$",
       "title": "Phone"
      },
      "full_name": {
@@ -2518,8 +2601,24 @@
      },
      "phone": {
       "type": "string",
-      "pattern": "^\\+?[0-9]{8,15}$",
       "title": "Phone"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "fr",
+         "en",
+         "ar",
+         "wo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
      }
     },
     "type": "object",
@@ -3201,6 +3300,109 @@
     ],
     "title": "OccupancyOut"
    },
+   "OtpRequestIn": {
+    "properties": {
+     "phone": {
+      "type": "string",
+      "title": "Phone"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "fr",
+         "en",
+         "ar",
+         "wo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
+     }
+    },
+    "type": "object",
+    "required": [
+     "phone"
+    ],
+    "title": "OtpRequestIn"
+   },
+   "OtpRequestOut": {
+    "properties": {
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expires At"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     },
+     "simulated_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Simulated Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "expires_at",
+     "simulated"
+    ],
+    "title": "OtpRequestOut"
+   },
+   "OtpVerifyIn": {
+    "properties": {
+     "phone": {
+      "type": "string",
+      "title": "Phone"
+     },
+     "code": {
+      "type": "string",
+      "pattern": "^[0-9]{6}$",
+      "title": "Code"
+     },
+     "full_name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Full Name"
+     },
+     "preferred_language": {
+      "type": "string",
+      "enum": [
+       "fr",
+       "en",
+       "ar",
+       "wo"
+      ],
+      "title": "Preferred Language",
+      "default": "fr"
+     }
+    },
+    "type": "object",
+    "required": [
+     "phone",
+     "code"
+    ],
+    "title": "OtpVerifyIn"
+   },
    "PostponeIn": {
     "properties": {
      "reason": {
@@ -3248,8 +3450,7 @@
      "phone": {
       "anyOf": [
        {
-        "type": "string",
-        "pattern": "^\\+?[0-9]{8,15}$"
+        "type": "string"
        },
        {
         "type": "null"
@@ -3656,6 +3857,17 @@
       "type": "string",
       "title": "Token Type",
       "default": "bearer"
+     },
+     "is_new_user": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Is New User"
      }
     },
     "type": "object",
@@ -3685,6 +3897,18 @@
        }
       ],
       "title": "Phone"
+     },
+     "phone_verified_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone Verified At"
      },
      "email": {
       "anyOf": [

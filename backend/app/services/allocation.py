@@ -43,8 +43,8 @@ from app.models import (
 from app.schemas import AllocationResultOut, AllocationRunOut
 from app.security import sha256_hex
 from app.services import capacity
-from app.services.reservations import offer
 from app.services.notifications import notify_user
+from app.services.reservations import offer
 
 ALGORITHM_VERSION = "nafar-lottery-v1"
 

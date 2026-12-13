@@ -21,8 +21,17 @@ class AuthController extends AsyncNotifier<bool> {
   Future<void> login(String identifier, String password) async {
     final token =
         await ref.read(authRepositoryProvider).login(identifier, password);
-    await ref.read(secureStoreProvider).writeToken(token);
+    await ref.read(secureStoreProvider).storeSession(token);
     state = const AsyncData<bool>(true);
+  }
+
+  /// Verifies an SMS code and stores the session. Rethrows the repository's
+  /// [ApiException] (e.g. `full_name_required`, `otp_invalid`).
+  Future<OtpSession> verifyOtp(OtpVerifyRequest request) async {
+    final session = await ref.read(authRepositoryProvider).verifyOtp(request);
+    await ref.read(secureStoreProvider).storeSession(session.accessToken);
+    state = const AsyncData<bool>(true);
+    return session;
   }
 
   Future<void> register(RegisterRequest request) async {
@@ -34,10 +43,13 @@ class AuthController extends AsyncNotifier<bool> {
     final store = ref.read(secureStoreProvider);
     await store.deleteToken();
     await store.delete(SecureStore.ticketsCacheKey);
+    await store.delete(SecureStore.ticketsOwnerKey);
     state = const AsyncData<bool>(false);
   }
 
-  /// Called by the HTTP layer on any 401.
+  /// Called by the HTTP layer when the token is rejected (401 outside
+  /// `/auth/*`, or 401 `invalid_token`: expired or revoked server-side).
+  /// The router redirect then sends the user to sign-in.
   Future<void> handleUnauthorized() async {
     if (state.valueOrNull == false) return;
     await ref.read(secureStoreProvider).deleteToken();

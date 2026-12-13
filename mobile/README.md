@@ -8,10 +8,9 @@ Gratuit, sans publicité, sans classement ni mesure de popularité. Aucun texte
 coranique n'est généré ni codé en dur : les zones de récitation sont des
 emplacements réservés à un contenu fourni par une source validée.
 
-> ⚠️ Ce code a été écrit sans SDK Flutter disponible : il n'a **pas encore été
-> compilé ni testé**. Les modèles et le client HTTP purs Dart ont été analysés
-> (`dart analyze`), et tous les fichiers passent `dart format` (syntaxe valide).
-> Lancez `flutter analyze` et `flutter test` en premier.
+> ℹ️ `flutter analyze --no-fatal-infos` (0 erreur, 0 avertissement ; infos de
+> dépréciation seulement) et `flutter test` passent avec Flutter 3.50.3 stable.
+> L'application n'a pas encore été lancée sur un appareil réel.
 
 ## Prérequis
 
@@ -71,7 +70,7 @@ lib/
     models/                        # miroir de backend/openapi.json : Event, Application, Ticket, Me, Scan
     widgets/                       # SimulatedBadge, StatusPill, ErrorView
   features/
-    auth/                          # connexion / inscription (téléphone ou e-mail)
+    auth/                          # connexion par SMS (principal) ; e-mail + mot de passe (« Autres options »)
     events/                        # liste, détail + compte à rebours, demande (sur site / à distance)
     my_applications/               # statuts, échéance de confirmation, confirmer / libérer
     tickets/                       # billets QR (qr_flutter), cache hors ligne
@@ -81,7 +80,7 @@ lib/
     discover/, quran/              # onglets du prototype — espaces réservés (« Bientôt »)
     my_space/                      # Mon espace : demandes, billets, réglages
     scan/data/                     # client des scans (staff) : /event-venues/{id}/scans, /scans/batch
-  l10n/app_{fr,en,ar,wo}.arb       # fr = modèle ; wo PARTIEL (TODO relecture locuteur natif)
+  l10n/app_{fr,en,ar,wo}.arb       # fr = modèle ; wo complet mais rédigé par machine (relecture native obligatoire)
 test/                              # tests widget + unitaires
 ```
 
@@ -99,8 +98,22 @@ test/                              # tests widget + unitaires
   de téléphone/e-mails restent saisis en LTR.
 - **Polices arabes** : `fontFamilyFallback` liste Noto Naskh Arabic, Amiri…
   Pour un rendu homogène, embarquez « Noto Naskh Arabic » (OFL) dans `pubspec.yaml`.
-- **Wolof** : traduction partielle (TODO), clés manquantes → français. Les
-  widgets Material/Cupertino utilisent la localisation française.
+- **Wolof** : voir la section « Wolof » ci-dessous. Les widgets
+  Material/Cupertino utilisent la localisation française.
+- **Connexion par téléphone (principale)** : écran 1 = numéro (indicatif
+  `+221` par défaut, modifiable ; normalisé en E.164 par
+  `features/auth/domain/phone.dart`), écran 2 = code à 6 chiffres avec
+  renvoi possible après 60 s. En mode SMS simulé, le code renvoyé par le
+  backend (`simulated_code`, dev uniquement) est affiché avec le badge
+  « Simulé ». Si le numéro n'a pas de compte (`full_name_required`), l'écran
+  demande le nom et la langue puis renvoie le MÊME code (non consommé par le
+  backend). Les 429 (`rate_limited`, `otp_rate_limited`) affichent un message
+  d'attente. L'e-mail + mot de passe reste accessible via « Autres options »
+  (`/login/password`).
+- **Session révoquée** : toute réponse 401 `invalid_token` (jeton expiré ou
+  révoqué côté serveur), et toute autre 401 hors `/auth/*`, efface le jeton
+  stocké ; la redirection du routeur renvoie vers la connexion
+  (`ApiException.shouldSignOut`).
 - **Tokens** : `tokens.dart` reprend les tokens publiés v0.1
   (`nafar/design/tokens.json`) : émeraude / or / ivoire / marine, palettes
   light, dark et live, Cormorant (titres ≥ 22 px), Manrope (UI), Amiri Quran /
@@ -120,8 +133,26 @@ test/                              # tests widget + unitaires
   (uniquement replays / documentaires / salons hors récitation, à venir) ;
   aucun classement de récitateurs.
 
+## Wolof
+
+`lib/l10n/app_wo.arb` couvre **toutes** les clés du modèle français, mais ce
+texte a été **rédigé par machine** (wolof urbain courant du Sénégal, alphabet
+latin, orthographe CLAD quand elle était sûre, emprunts français usuels
+conservés : « tike », « palaas », « direct », « pub »…). **Il doit être relu et
+corrigé par un locuteur natif avant toute mise en production.** La note
+`@@x-review` en tête du fichier le rappelle.
+
+Points à vérifier en priorité : abréviations du compte à rebours
+(`countdownDays` « b », `countdownHours` « w »), « tiraas » (tirage au sort),
+« baatujàll » (mot de passe), « Réglage yi », le badge « Simulé » laissé en
+français, et le ton des messages d'erreur. Termes religieux : « Alxuraan »
+pour le Coran ; aucun verset ni texte coranique n'est écrit dans les
+traductions.
+
 ## Fonctionnalités simulées
 
 - Diffusion en direct : écran clairement marqué « SIMULATION — streaming non
   connecté » + badge « Simulé ». Aucun flux réel.
-- SMS / paiements : non présents dans l'application mobile.
+- SMS : codes de connexion envoyés par un SMS **simulé** côté backend ; en
+  dev, le code est affiché dans l'app avec le badge « Simulé ».
+- Paiements : non présents dans l'application mobile.

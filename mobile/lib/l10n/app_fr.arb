@@ -230,5 +230,65 @@
   "quranTitle": "Coran",
   "quranPlaceholder": "Lecture et écoute du Coran : bientôt disponibles, uniquement à partir d'un texte et d'enregistrements validés (Hafs et Warsh).",
   "comingSoon": "Bientôt",
-  "mySpaceTitle": "Mon espace"
+  "mySpaceTitle": "Mon espace",
+  "phoneSignInTitle": "Connexion par téléphone",
+  "phoneSignInIntro": "Recevez un code par SMS. Pas besoin d'e-mail ni de mot de passe : le même code sert à vous connecter ou à créer votre compte.",
+  "countryCodeLabel": "Indicatif",
+  "phoneNumberHint": "77 123 45 67",
+  "invalidPhone": "Numéro invalide. Vérifiez l'indicatif et le numéro.",
+  "sendCodeButton": "Recevoir le code par SMS",
+  "otherOptions": "Autres options",
+  "passwordLoginLink": "E-mail et mot de passe",
+  "otpTitle": "Code de confirmation",
+  "otpSentTo": "Nous avons envoyé un code à 6 chiffres au {phone}.",
+  "@otpSentTo": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "otpCodeLabel": "Code à 6 chiffres",
+  "otpCodeInvalid": "Saisissez les 6 chiffres du code.",
+  "verifyButton": "Valider",
+  "resendCode": "Renvoyer le code",
+  "resendCodeIn": "Renvoyer le code dans {seconds} s",
+  "@resendCodeIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "changeNumber": "Modifier le numéro",
+  "codeResent": "Un nouveau code a été envoyé.",
+  "otpSimulatedCode": "Code de test : {code}",
+  "@otpSimulatedCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "otpSimulatedInfo": "Envoi de SMS simulé : aucun SMS réel n'est envoyé.",
+  "newAccountTitle": "Bienvenue sur NAFAR",
+  "newAccountIntro": "Ce numéro n'a pas encore de compte. Indiquez votre nom et votre langue pour le créer.",
+  "createAccountButton": "Créer mon compte",
+  "errorRateLimited": "Trop de tentatives. Merci de patienter quelques minutes avant de réessayer.",
+  "errorOtpInvalid": "Code incorrect ou expiré. Vérifiez-le ou demandez un nouveau code.",
+  "errorStaffReview": "Ce numéro est lié à un compte du personnel jamais vérifié. Contactez le support.",
+  "@errorStaffReview": {
+    "description": "409 account_needs_staff_review: an SMS cannot take over a staff account."
+  },
+  "errorSessionExpired": "Votre session a expiré. Reconnectez-vous.",
+  "errorAccountDisabled": "Ce compte est désactivé.",
+  "phoneVerified": "Numéro vérifié",
+  "chooseCountry": "Choisir le pays",
+  "otherCountryCodeHint": "Pays absent de la liste ? Tapez son indicatif directement dans le champ, par exemple +7.",
+  "@chooseCountry": {
+    "description": "Title of the country picker on the phone sign-in screen."
+  },
+  "@otherCountryCodeHint": {
+    "description": "Hint under the country list: any calling code can be typed by hand."
+  }
 }

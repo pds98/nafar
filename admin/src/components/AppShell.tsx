@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth";
+import { formatDateTime } from "@/lib/format";
+import { formatPhone } from "@/lib/phone";
 import { SimBadge } from "./SimBadge";
 
 const NAV = [
@@ -59,6 +61,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="who">
           {me.full_name}
+          {me.phone && (
+            <>
+              <br />
+              <span className="small" dir="ltr">
+                {formatPhone(me.phone)}
+              </span>{" "}
+              <span
+                className="small"
+                title={
+                  me.phone_verified_at
+                    ? `Numéro vérifié par SMS le ${formatDateTime(me.phone_verified_at)}`
+                    : "Numéro non vérifié par SMS"
+                }
+              >
+                {me.phone_verified_at ? "✓ vérifié" : "non vérifié"}
+              </span>
+            </>
+          )}
           <br />
           <span className="small">{me.roles.map((r) => (r.scope_type === "platform" ? r.role : `${r.role}@${r.scope_type}`)).join(", ") || "—"}</span>
         </div>

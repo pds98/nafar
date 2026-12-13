@@ -9,3 +9,6 @@ admin/next-env.d.ts
 mobile/.dart_tool/
 mobile/build/
 mobile/.flutter-plugins*
+dump.rdb
+mobile/lib/l10n/app_localizations*.dart
+mobile/pubspec.lock

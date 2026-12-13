@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, clearToken, getToken, setToken, type Me } from "./api";
+import { api, clearToken, getToken, setToken, type Me, type OtpVerifyIn } from "./api";
 
 interface AuthState {
   me: Me | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
+  /** Phone + SMS code sign-in. Rethrows `ApiError` (e.g. `full_name_required`). */
+  loginWithOtp: (body: OtpVerifyIn) => Promise<void>;
   logout: () => void;
 }
 
@@ -45,12 +47,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const loginWithOtp = useCallback(
+    async (body: OtpVerifyIn) => {
+      const tok = await api.verifyOtp(body);
+      setToken(tok.access_token);
+      setLoading(true);
+      await refresh();
+    },
+    [refresh],
+  );
+
   const logout = useCallback(() => {
     clearToken();
     setMe(null);
   }, []);
 
-  return <AuthContext.Provider value={{ me, loading, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ me, loading, login, loginWithOtp, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

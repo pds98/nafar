@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/phone_sign_in_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/discover/presentation/discover_screen.dart';
 import '../../features/events/presentation/event_detail_screen.dart';
@@ -35,7 +36,7 @@ String? authRedirect({
   required AsyncValue<bool> auth,
   required String location,
 }) {
-  final isPublic = location == Routes.login || location == Routes.register;
+  final isPublic = Routes.public.contains(location);
   if (auth.isLoading && !auth.hasValue) {
     return location == Routes.splash ? null : Routes.splash;
   }
@@ -65,7 +66,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __) =>
             const Scaffold(body: Center(child: CircularProgressIndicator())),
       ),
-      GoRoute(path: Routes.login, builder: (_, __) => const LoginScreen()),
+      GoRoute(
+        path: Routes.login,
+        builder: (_, __) => const PhoneSignInScreen(),
+        routes: <RouteBase>[
+          // Routes.passwordLogin ("Autres options").
+          GoRoute(
+            path: 'password',
+            builder: (_, __) => const PasswordLoginScreen(),
+          ),
+        ],
+      ),
       GoRoute(
         path: Routes.register,
         builder: (_, __) => const RegisterScreen(),

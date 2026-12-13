@@ -191,6 +191,8 @@ class User(Base):
     # Set only when the person proved they hold the phone (OTP). Unverified phones never receive
     # assisted reservations. Phone-OTP sign-up (Phase 2 increment 1) will set it at registration.
     phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Bumped to invalidate every token issued so far (account claimed, password reset, logout-all).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     roles: Mapped[list["RoleAssignment"]] = relationship(
@@ -213,6 +215,20 @@ class RoleAssignment(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="roles", foreign_keys=[user_id])
+
+
+class PhoneOtp(Base):
+    """Self-service sign-in / sign-up code sent by SMS (SIMULATED in Phase 1-2)."""
+
+    __tablename__ = "phone_otps"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    code_hash: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class AssistedOtp(Base):

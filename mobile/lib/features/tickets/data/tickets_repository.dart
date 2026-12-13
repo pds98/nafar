@@ -53,6 +53,9 @@ class TicketsRepository {
       'tickets': tickets.map((t) => t.toJson()).toList(),
     });
     try {
+      final owner = await _store.currentSubject();
+      if (owner == null) return;
+      await _store.write(SecureStore.ticketsOwnerKey, owner);
       await _store.write(SecureStore.ticketsCacheKey, payload);
     } on Exception {
       // Caching is best effort.
@@ -61,6 +64,9 @@ class TicketsRepository {
 
   Future<TicketsSnapshot?> readCache() async {
     try {
+      final owner = await _store.read(SecureStore.ticketsOwnerKey);
+      final current = await _store.currentSubject();
+      if (owner == null || current == null || owner != current) return null;
       final raw = await _store.read(SecureStore.ticketsCacheKey);
       if (raw == null) return null;
       final j = asJson(jsonDecode(raw));

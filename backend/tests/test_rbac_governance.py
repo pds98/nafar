@@ -3,7 +3,7 @@ from sqlalchemy import text
 
 from app.db import engine
 from app.models import Role, ScopeType
-from app.rbac import P, ROLE_PERMISSIONS
+from app.rbac import ROLE_PERMISSIONS, P
 from tests.conftest import make_user
 from tests.helpers import apply, build_world, commit_close_draw, new_key
 

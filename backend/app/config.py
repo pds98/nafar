@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     jwt_ttl_minutes: int = 60 * 12
     ticket_secret: str = "dev-only-ticket-secret-change-me"
     otp_secret: str = "dev-only-otp-secret-change-me"
+    # Number of reverse proxies in front of the API whose X-Forwarded-For we trust (0 = none).
+    trusted_proxy_hops: int = 0
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
     # Simulated integrations: nothing leaves the platform while these are true.
     sms_simulated: bool = True
@@ -27,7 +29,8 @@ _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-sec
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
-    if s.env != "dev" and ({s.jwt_secret, s.ticket_secret, s.otp_secret} & _DEV_SECRETS or len(s.jwt_secret) < 32):
+    secrets_ = (s.jwt_secret, s.ticket_secret, s.otp_secret)
+    if s.env != "dev" and (set(secrets_) & _DEV_SECRETS or min(len(x) for x in secrets_) < 32):
         raise RuntimeError("Set strong NAFAR_JWT_SECRET, NAFAR_TICKET_SECRET and NAFAR_OTP_SECRET outside dev")
     if s.env == "prod" and s.sms_simulated:
         raise RuntimeError("SMS cannot be simulated in prod: assisted registration relies on real OTP delivery")

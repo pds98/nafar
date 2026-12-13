@@ -45,10 +45,11 @@ Widget testApp(
   Widget child, {
   Locale locale = const Locale('fr'),
   List<Override> overrides = const <Override>[],
+  SecureStore? store,
 }) {
   return ProviderScope(
     overrides: <Override>[
-      secureStoreProvider.overrideWithValue(InMemorySecureStore()),
+      secureStoreProvider.overrideWithValue(store ?? InMemorySecureStore()),
       ...overrides,
     ],
     child: MaterialApp(

@@ -2,7 +2,12 @@
 /// Mon espace.
 abstract final class Routes {
   static const splash = '/splash';
+
+  /// Primary sign-in: phone number + SMS code (no e-mail needed).
   static const login = '/login';
+
+  /// Secondary sign-in ("Autres options"): e-mail/phone + password.
+  static const passwordLogin = '/login/password';
   static const register = '/register';
 
   // Tabs
@@ -17,6 +22,9 @@ abstract final class Routes {
   static const applications = '/me/applications';
   static const tickets = '/me/tickets';
   static const settings = '/me/settings';
+
+  /// Routes reachable without a session.
+  static const Set<String> public = <String>{login, passwordLogin, register};
 
   static String ticket(String id) => '$tickets/${Uri.encodeComponent(id)}';
   static String event(String id) => '$events/${Uri.encodeComponent(id)}';

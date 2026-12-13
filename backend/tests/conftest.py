@@ -1,16 +1,17 @@
 import os
 
 os.environ.setdefault("NAFAR_DATABASE_URL", "postgresql+psycopg://nafar:nafar@localhost:5432/nafar_test")
+os.environ.setdefault("NAFAR_REDIS_URL", "redis://localhost:6379/15")
 
 import uuid  # noqa: E402
 from dataclasses import dataclass  # noqa: E402
 
 import pytest  # noqa: E402
-from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from alembic import command  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Role, RoleAssignment, ScopeType, User  # noqa: E402
@@ -30,6 +31,9 @@ def migrated_db():
 
 @pytest.fixture(autouse=True)
 def clean_tables():
+    from app.ratelimit import _client
+
+    _client().flushdb()  # test Redis DB only (NAFAR_REDIS_URL defaults to db 15 in tests)
     yield
     names = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with engine.begin() as conn:

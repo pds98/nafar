@@ -21,6 +21,7 @@ from app.models import (
     VenueKind,
     VenueStatus,
 )
+from app.phone import Phone
 
 
 class ORM(BaseModel):
@@ -30,7 +31,7 @@ class ORM(BaseModel):
 # ---------------------------------------------------------------- auth / users
 class RegisterIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
-    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone | None = None
     email: EmailStr | None = None
     password: str = Field(min_length=8, max_length=128)
     preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
@@ -50,6 +51,26 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    is_new_user: bool | None = None
+
+
+class OtpRequestIn(BaseModel):
+    phone: Phone
+    # Language of the app, used for the SMS when the number has no account yet.
+    language: Literal["fr", "en", "ar", "wo"] | None = None
+
+
+class OtpRequestOut(BaseModel):
+    expires_at: datetime
+    simulated: bool
+    simulated_code: str | None = None  # dev only, while SMS is simulated
+
+
+class OtpVerifyIn(BaseModel):
+    phone: Phone
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+    preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
 
 
 class RoleOut(ORM):
@@ -62,6 +83,7 @@ class UserOut(ORM):
     id: uuid.UUID
     full_name: str
     phone: str | None
+    phone_verified_at: datetime | None = None
     email: str | None
     preferred_language: str
     roles: list[RoleOut]
@@ -212,7 +234,8 @@ class ApplicationIn(BaseModel):
 
 class AssistedOtpIn(BaseModel):
     event_venue_id: uuid.UUID
-    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone
+    language: Literal["fr", "en", "ar", "wo"] | None = None  # language of the SMS, chosen with the person
 
 
 class AssistedOtpOut(BaseModel):
@@ -222,7 +245,7 @@ class AssistedOtpOut(BaseModel):
 
 
 class AssistedApplicationIn(ApplicationIn):
-    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone
     full_name: str = Field(min_length=2, max_length=200)
     otp_code: str = Field(pattern=r"^[0-9]{6}$")
 
