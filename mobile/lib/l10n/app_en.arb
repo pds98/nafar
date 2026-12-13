@@ -194,5 +194,9 @@
   "errorAccountDisabled": "This account is disabled.",
   "phoneVerified": "Verified number",
   "chooseCountry": "Choose your country",
-  "otherCountryCodeHint": "Country not listed? Type its calling code in the field, for example +7."
+  "otherCountryCodeHint": "Country not listed? Type its calling code in the field, for example +7.",
+  "nearbyTitle": "Centres near me",
+  "nearbyIntro": "Choose a city to see approved broadcast centres and venues around it. Your location is not used.",
+  "nearbyNone": "No approved centre within 25 km of {city} yet.",
+  "distanceKm": "{km} km"
 }

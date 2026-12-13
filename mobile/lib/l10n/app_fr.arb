@@ -290,5 +290,25 @@
   },
   "@otherCountryCodeHint": {
     "description": "Hint under the country list: any calling code can be typed by hand."
+  },
+  "nearbyTitle": "Centres près de moi",
+  "nearbyIntro": "Choisissez une ville pour voir les centres de diffusion et les lieux validés autour. Votre position n'est pas utilisée.",
+  "nearbyNone": "Aucun centre validé à moins de 25 km de {city} pour le moment.",
+  "distanceKm": "{km} km",
+  "@nearbyNone": {
+    "description": "No approved venue near the chosen city.",
+    "placeholders": {
+      "city": {
+        "type": "String"
+      }
+    }
+  },
+  "@distanceKm": {
+    "description": "Distance to a venue, already formatted with one decimal.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
   }
 }

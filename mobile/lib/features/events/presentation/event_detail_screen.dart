@@ -155,7 +155,8 @@ class _EventDetailBody extends StatelessWidget {
               ),
               title: Text(v.venue.name),
               subtitle: Text(
-                '${v.venue.city} · ${v.venue.region}\n'
+                '${v.venue.city} · ${v.venue.region}'
+                '${_sessionSuffix(context, event.sessionOf(v))}\n'
                 '${v.acceptsApplications ? l10n.approvedCapacity(v.approvedCapacity) : l10n.capacityPending}',
               ),
               isThreeLine: true,
@@ -165,3 +166,7 @@ class _EventDetailBody extends StatelessWidget {
     );
   }
 }
+
+/// " · Vendredi soir, 2 avr. 2027 20:00" when the venue belongs to a session.
+String _sessionSuffix(BuildContext context, EventSession? s) =>
+    s == null ? '' : ' · ${s.label}, ${Fmt.shortDateTime(context, s.startsAt)}';

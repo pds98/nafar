@@ -73,3 +73,26 @@ Comptes par OTP téléphone (et vérification du téléphone à l'inscription, q
 « squat » de numéro détecté en revue), portées de rôles, audit, i18n FR/WO, CI. Puis : quotas
 redistribuables, observateur du comité pour le tirage, approbation à deux pour les rôles privilégiés,
 rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS sénégalais.
+
+## 6. Phase 2, incrément 2 — événements et capacité
+
+- **Séances** (`event_sessions`) : un événement peut se tenir à plusieurs dates. Chaque lieu est
+  rattaché à une séance (`event_venues.session_id`), avec sa propre capacité approuvée, son tirage et
+  ses billets ; un billet du vendredi n'ouvre donc pas l'entrée du samedi. `session_id` vide = horaire
+  de l'événement. Une personne fait une seule demande par événement (équité du tirage). Un report
+  décale toutes les séances du même écart.
+- **Quotas redistribuables** : `POST /event-venues/{id}/quota-transfer` déplace des places *non
+  tenues* d'une catégorie à une autre (organisateur dans sa portée, motif obligatoire, audité). La
+  capacité du lieu ne change pas ; la liste d'attente de la catégorie qui reçoit est servie aussitôt,
+  dans l'ordre du tirage. Entre l'engagement de la graine et le tirage, les quotas sont gelés ; le
+  tirage enregistre les quotas qu'il a utilisés (`draw_quotas`), pour que le rejeu reste possible
+  après une redistribution.
+- **Centres proches** : `POST /venues/nearby` (position dans le corps de la requête, jamais dans
+  l'URL ni les journaux, arrondie à ~1 km par l'appli, non stockée). PostGIS `ST_DWithin` sur
+  `venues.geog` quand l'extension est là, sinon formule de haversine. L'appli propose de choisir une
+  ville : aucune permission de localisation n'est demandée.
+- **Test de charge** : `backend/loadtest/capacity_storm.py` (appelle directement la prise de places,
+  seul endroit où la capacité peut être dépassée). 10 000 demandes simultanées de 1 à 6
+  places sur 3 000 places, 64 connexions, 10 % de désistements pendant la tempête : 3 000 places
+  tenues exactement, compteurs lieu et catégorie identiques, aucune place en trop (≈ 18 s, ≈ 550
+  demandes/s sur 4 cœurs). Une version réduite tourne dans la CI (`test_capacity_storm_small`).

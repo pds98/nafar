@@ -11,10 +11,12 @@ from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
     AllocationCategory,
     AllocationRun,
+    AllocationRunStatus,
     Application,
     ApplicationStatus,
     CapacityStatus,
     Event,
+    EventSession,
     EventStatus,
     EventVenue,
     SensitiveAction,
@@ -30,9 +32,12 @@ from app.schemas import (
     EventIn,
     EventOut,
     EventPatch,
+    EventSessionIn,
+    EventSessionOut,
     EventVenueIn,
     EventVenueOut,
     PostponeIn,
+    QuotaTransferIn,
     ReasonIn,
     SensitiveActionOut,
 )
@@ -51,26 +56,30 @@ def load_event(db: Session, event_id: uuid.UUID, lock: bool = False) -> Event:
     if lock:
         q = q.with_for_update()
     else:
-        q = q.options(selectinload(Event.venues).selectinload(EventVenue.categories))
+        q = q.options(selectinload(Event.venues).selectinload(EventVenue.categories),
+                      selectinload(Event.sessions))
     event = db.scalars(q).first()
     if event is None:
         raise not_found("event")
     return event
 
 
+def ev_out(ev: EventVenue) -> EventVenueOut:
+    return EventVenueOut(
+        event_venue_id=ev.id,
+        session_id=ev.session_id,
+        venue=ev.venue,
+        approved_capacity=ev.approved_capacity,
+        capacity_status=ev.capacity_status,
+        held_seats=ev.held_seats,
+        categories=ev.categories,
+    )
+
+
 def event_out(event: Event) -> EventOut:
-    fields = {f: getattr(event, f) for f in EventOut.model_fields if f != "venues"}
-    return EventOut(**fields, venues=[
-        EventVenueOut(
-            event_venue_id=ev.id,
-            venue=ev.venue,
-            approved_capacity=ev.approved_capacity,
-            capacity_status=ev.capacity_status,
-            held_seats=ev.held_seats,
-            categories=ev.categories,
-        )
-        for ev in event.venues
-    ])
+    fields = {f: getattr(event, f) for f in EventOut.model_fields if f not in ("venues", "sessions")}
+    return EventOut(**fields, sessions=[EventSessionOut.model_validate(s) for s in event.sessions],
+                    venues=[ev_out(ev) for ev in event.venues])
 
 
 @router.get("/events", response_model=list[EventOut])
@@ -78,7 +87,7 @@ def list_events(db: Session = Depends(get_db)):
     events = db.scalars(
         select(Event)
         .where(Event.status != EventStatus.DRAFT)
-        .options(selectinload(Event.venues).selectinload(EventVenue.categories))
+        .options(selectinload(Event.venues).selectinload(EventVenue.categories), selectinload(Event.sessions))
         .order_by(Event.starts_at)
     ).all()
     return [event_out(e) for e in events]
@@ -117,6 +126,23 @@ def patch_event(event_id: uuid.UUID, data: EventPatch, p: Principal = Depends(cu
     return event_out(load_event(db, event_id))
 
 
+@router.post("/events/{event_id}/sessions", response_model=EventOut, status_code=201)
+def add_session(event_id: uuid.UUID, data: EventSessionIn, p: Principal = Depends(current_principal),
+                db: Session = Depends(get_db)):
+    """Add a dated session. Venues are then attached per session, each with its own capacity."""
+    p.require(P.EVENT_WRITE, Target(event_id=str(event_id)))
+    event = load_event(db, event_id, lock=True)
+    if event.status not in (EventStatus.DRAFT, EventStatus.REGISTRATION_OPEN):
+        raise conflict("event_locked", "Sessions can only be added before registration closes")
+    session = EventSession(event_id=event_id, **data.model_dump())
+    db.add(session)
+    db.flush()
+    audit(db, p.id, "event_session.created", "event", event.id, session_id=session.id, label=session.label,
+          starts_at=session.starts_at.isoformat())
+    db.commit()
+    return event_out(load_event(db, event_id))
+
+
 @router.post("/events/{event_id}/venues", response_model=EventOut, status_code=201)
 def add_event_venue(event_id: uuid.UUID, data: EventVenueIn, p: Principal = Depends(current_principal),
                     db: Session = Depends(get_db)):
@@ -139,15 +165,21 @@ def add_event_venue(event_id: uuid.UUID, data: EventVenueIn, p: Principal = Depe
         raise DomainError(422, "duplicate_category", "Category codes must be unique")
     if sum(c.quota_seats for c in data.categories) > data.approved_capacity:
         raise DomainError(422, "quotas_exceed_capacity", "Sum of category quotas exceeds approved capacity")
-    if db.scalars(select(EventVenue).where(EventVenue.event_id == event_id, EventVenue.venue_id == venue.id)).first():
-        raise conflict("venue_already_added", "This venue is already part of the event")
-    ev = EventVenue(event_id=event_id, venue_id=venue.id, approved_capacity=data.approved_capacity,
-                    capacity_status=CapacityStatus.PROPOSED)
+    if data.session_id is not None:
+        session = db.get(EventSession, data.session_id)
+        if session is None or session.event_id != event_id:
+            raise not_found("event_session")
+    same_slot = EventVenue.session_id.is_(None) if data.session_id is None else EventVenue.session_id == data.session_id
+    if db.scalars(select(EventVenue).where(EventVenue.event_id == event_id, EventVenue.venue_id == venue.id,
+                                           same_slot)).first():
+        raise conflict("venue_already_added", "This venue is already part of this session of the event")
+    ev = EventVenue(event_id=event_id, venue_id=venue.id, session_id=data.session_id,
+                    approved_capacity=data.approved_capacity, capacity_status=CapacityStatus.PROPOSED)
     ev.categories = [AllocationCategory(**c.model_dump()) for c in data.categories]
     db.add(ev)
     db.flush()
     audit(db, p.id, "event_venue.capacity_proposed", "event_venue", ev.id, capacity=data.approved_capacity,
-          quotas={c.code: c.quota_seats for c in data.categories})
+          session_id=data.session_id, quotas={c.code: c.quota_seats for c in data.categories})
     db.commit()
     return event_out(load_event(db, event_id))
 
@@ -164,8 +196,54 @@ def approve_capacity(event_venue_id: uuid.UUID, p: Principal = Depends(current_p
     ev.capacity_approved_by = p.id
     audit(db, p.id, "event_venue.capacity_approved", "event_venue", ev.id, capacity=ev.approved_capacity)
     db.commit()
-    return EventVenueOut(event_venue_id=ev.id, venue=ev.venue, approved_capacity=ev.approved_capacity,
-                         capacity_status=ev.capacity_status, held_seats=ev.held_seats, categories=ev.categories)
+    return ev_out(ev)
+
+
+@router.post("/event-venues/{event_venue_id}/quota-transfer", response_model=EventVenueOut)
+def transfer_quota(event_venue_id: uuid.UUID, data: QuotaTransferIn, p: Principal = Depends(current_principal),
+                   db: Session = Depends(get_db)):
+    """Move unused seats from one category to another (e.g. unclaimed accessibility seats to families).
+
+    Only seats not currently held can move: the source keeps quota >= held (checked here and by the
+    database), and the venue's approved capacity is unchanged. Freed seats are offered at once to the
+    target category's waiting list, in lottery order. Audited with the reason given.
+    """
+    if data.from_code == data.to_code:
+        raise DomainError(422, "same_category", "Source and target categories must differ")
+    # lock order: event_venue, then categories (same as capacity.hold_seats)
+    ev = db.scalars(select(EventVenue).where(EventVenue.id == event_venue_id).with_for_update()).first()
+    if ev is None:
+        raise not_found("event_venue")
+    p.require(P.QUOTA_CONFIGURE, ev_target(ev))
+    event = db.get(Event, ev.event_id)
+    if event.status in (EventStatus.CANCELLED, EventStatus.COMPLETED):
+        raise conflict("event_closed", "This event is already closed")
+    # Between commit and draw the quotas are part of the published lottery: they cannot move.
+    # After the draw they may, and the draw keeps the quotas it used (AllocationRun.draw_quotas).
+    if db.scalars(select(AllocationRun.id).where(AllocationRun.event_venue_id == ev.id,
+                                                 AllocationRun.status == AllocationRunStatus.COMMITTED)
+                  .with_for_update()).first():
+        raise conflict("lottery_committed", "Quotas are frozen between the lottery commit and the draw")
+    cats = {c.code: c for c in db.scalars(
+        select(AllocationCategory).where(AllocationCategory.event_venue_id == ev.id)
+        .order_by(AllocationCategory.id).with_for_update()).all()}
+    src, dst = cats.get(data.from_code), cats.get(data.to_code)
+    if src is None or dst is None:
+        raise not_found("category")
+    free = src.quota_seats - src.held_seats
+    if data.seats > free:
+        raise conflict("quota_in_use", f"Only {free} unheld seats can leave '{src.code}'")
+    src.quota_seats -= data.seats
+    dst.quota_seats += data.seats
+    db.flush()
+    audit(db, p.id, "category.quota_transferred", "event_venue", ev.id, from_code=src.code, to_code=dst.code,
+          seats=data.seats, reason=data.reason)
+    promoted = reservations.promote_waitlist(db, dst.id, p.id)
+    if promoted:
+        audit(db, p.id, "category.waitlist_promoted", "event_venue", ev.id, category=dst.code, promoted=promoted)
+    db.commit()
+    db.refresh(ev)
+    return ev_out(ev)
 
 
 @router.post("/events/{event_id}/open-registration", response_model=EventOut)
@@ -257,11 +335,21 @@ def approve_action(action_id: uuid.UUID, p: Principal = Depends(current_principa
         event.status = EventStatus.CANCELLED
         audit(db, p.id, "event.cancelled", "event", event.id, action_id=action.id, applications_cancelled=n)
     else:
-        from datetime import datetime
+        from datetime import datetime, timezone
 
         # Only the date moves: the registration / allocation lifecycle continues where it was,
         # and reservations stay valid. (EventStatus.POSTPONED is kept for imported legacy data.)
-        event.starts_at = datetime.fromisoformat(action.payload["new_starts_at"])
+        new_start = datetime.fromisoformat(action.payload["new_starts_at"])
+        if new_start.tzinfo is None:  # requests stored before dates had to carry a time zone
+            new_start = new_start.replace(tzinfo=timezone.utc)
+        shift = new_start - event.starts_at
+        event.starts_at = new_start
+        if event.ends_at is not None:
+            event.ends_at += shift
+        for session in event.sessions:  # every session moves by the same offset
+            session.starts_at += shift
+            if session.ends_at is not None:
+                session.ends_at += shift
         holders = db.scalars(select(Application.user_id).where(
             Application.event_id == event.id,
             Application.status.in_([ApplicationStatus.CONFIRMED, ApplicationStatus.SELECTED,

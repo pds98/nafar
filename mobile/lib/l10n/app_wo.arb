@@ -181,5 +181,9 @@
   "errorAccountDisabled": "Kont bii dañu ko taxawal.",
   "phoneVerified": "Nimero bu ñu wóoral",
   "chooseCountry": "Tànnal sa réew",
-  "otherCountryCodeHint": "Sa réew nekkul ci lim bi? Bindal sa kood ci biir bunt bi, ni +7."
+  "otherCountryCodeHint": "Sa réew nekkul ci lim bi? Bindal sa kood ci biir bunt bi, ni +7.",
+  "nearbyTitle": "Bérébi yu ma jege",
+  "nearbyIntro": "Tànnal ab dëkk ngir gis bérébi wone yi ak bérébi yu ñu nangu ci wetam. Sunu appli jëfandikoowul fi nga nekk.",
+  "nearbyNone": "Amul bérébi bu ñu nangu ci 25 km ci wetu {city} léegi.",
+  "distanceKm": "{km} km"
 }

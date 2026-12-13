@@ -153,3 +153,13 @@ def test_concurrent_declines_and_expiry_keep_counts_consistent(client):
         real = c.execute(text("SELECT coalesce(sum(party_size),0) FROM applications WHERE event_venue_id = :i "
                               "AND status IN ('selected','confirmed')"), {"i": w.event_venue_id}).scalar()
     assert held == real <= 5
+
+
+def test_capacity_storm_small(monkeypatch):
+    """CI-sized run of loadtest/capacity_storm.py (the full run is 10,000 requests)."""
+    from loadtest.capacity_storm import run
+
+    monkeypatch.setenv("NAFAR_LOADTEST_THROWAWAY_DB", "1")
+    r = run(requests=1500, cap=400, workers=16)
+    assert r["held"] == r["category_held"] == r["expected"] <= 400
+    assert r["winners"] > 0

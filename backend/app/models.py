@@ -293,6 +293,30 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     venues: Mapped[list["EventVenue"]] = relationship(back_populates="event", cascade="all, delete-orphan")
+    sessions: Mapped[list["EventSession"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", order_by="EventSession.starts_at"
+    )
+
+
+class EventSession(Base):
+    """One dated occurrence of an event (e.g. Friday night, Saturday afternoon).
+
+    A venue can host several sessions, each with its own independently approved capacity
+    (one EventVenue row per venue and session). An event without sessions keeps the single
+    schedule carried by Event.starts_at.
+    """
+
+    __tablename__ = "event_sessions"
+    __table_args__ = (CheckConstraint("ends_at IS NULL OR ends_at > starts_at", name="session_ends_after_start"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(120))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    event: Mapped[Event] = relationship(back_populates="sessions")
 
 
 class EventVenue(Base):
@@ -300,7 +324,8 @@ class EventVenue(Base):
 
     __tablename__ = "event_venues"
     __table_args__ = (
-        UniqueConstraint("event_id", "venue_id", name="uq_event_venue"),
+        UniqueConstraint("event_id", "venue_id", "session_id", name="uq_event_venue_session",
+                         postgresql_nulls_not_distinct=True),
         CheckConstraint("approved_capacity >= 0", name="ev_capacity_non_negative"),
         # THE invariant: seats held (selected + confirmed) never exceed approved capacity.
         CheckConstraint("held_seats >= 0 AND held_seats <= approved_capacity", name="ev_held_within_capacity"),
@@ -310,6 +335,9 @@ class EventVenue(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
     venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("venues.id"))
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("event_sessions.id", ondelete="RESTRICT"), index=True
+    )
     approved_capacity: Mapped[int] = mapped_column(Integer)
     capacity_status: Mapped[CapacityStatus] = mapped_column(
         _enum(CapacityStatus, "capacity_status"), default=CapacityStatus.PROPOSED
@@ -320,6 +348,7 @@ class EventVenue(Base):
 
     event: Mapped[Event] = relationship(back_populates="venues")
     venue: Mapped[Venue] = relationship()
+    session: Mapped[EventSession | None] = relationship()
     categories: Mapped[list["AllocationCategory"]] = relationship(
         back_populates="event_venue", cascade="all, delete-orphan", order_by="AllocationCategory.priority"
     )
@@ -427,6 +456,8 @@ class AllocationRun(Base):
     # Frozen at registration close: sha256 over the sorted entries, so entries can't change before the draw.
     entries_digest: Mapped[str | None] = mapped_column(String(64))
     results_digest: Mapped[str | None] = mapped_column(String(64))
+    # Category quotas the draw actually used ({code: seats}); quotas may be redistributed later.
+    draw_quotas: Mapped[dict | None] = mapped_column(JSON)
     committed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     drawn_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))

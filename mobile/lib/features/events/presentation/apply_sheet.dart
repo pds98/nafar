@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/idempotency.dart';
+import '../../../core/l10n/formatters.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/application.dart';
 import '../../../core/models/event.dart';
@@ -125,6 +126,10 @@ class _ApplySheetState extends ConsumerState<ApplySheet> {
     }
   }
 
+  String _session(EventSession? s) => s == null
+      ? ''
+      : ' · ${s.label}, ${Fmt.shortDateTime(context, s.startsAt)}';
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -196,7 +201,10 @@ class _ApplySheetState extends ConsumerState<ApplySheet> {
                   ),
                   contentPadding: EdgeInsets.zero,
                   title: Text(v.venue.name),
-                  subtitle: Text('${v.venue.city} · ${v.venue.region}'),
+                  subtitle: Text(
+                    '${v.venue.city} · ${v.venue.region}'
+                    '${_session(widget.event.sessionOf(v))}',
+                  ),
                 ),
             ] else if (isPhysical && _venue != null) ...<Widget>[
               ListTile(
@@ -207,7 +215,8 @@ class _ApplySheetState extends ConsumerState<ApplySheet> {
                 ),
                 title: Text(_venue!.venue.name),
                 subtitle: Text(
-                  '${_venue!.venue.city} · ${_venue!.venue.region}',
+                  '${_venue!.venue.city} · ${_venue!.venue.region}'
+                  '${_session(widget.event.sessionOf(_venue!))}',
                 ),
               ),
             ],

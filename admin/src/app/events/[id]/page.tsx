@@ -7,6 +7,7 @@ import {
   api,
   type AllocationRunOut,
   type EventOut,
+  type EventSessionOut,
   type EventVenueOut,
   type SensitiveActionOut,
   type VenueOut,
@@ -199,12 +200,16 @@ export default function EventDetailPage() {
         onDecide={(action, decision) => setDialog({ kind: "decide", action, decision })}
       />
 
+      <SessionsPanel event={event} editable={s === "draft" || s === "registration_open"} onAdded={load} />
+
       <h2>Lieux et capacités</h2>
       {event.venues.length === 0 && <p className="muted">Aucun lieu rattaché.</p>}
       {event.venues.map((ev) => (
         <EventVenueCard
           key={ev.event_venue_id}
           ev={ev}
+          session={event.sessions.find((x) => x.id === ev.session_id) ?? null}
+          onQuotaChanged={load}
           runs={runs[ev.event_venue_id] ?? []}
           canCommit={canCommit}
           canDraw={canDraw}
@@ -214,7 +219,7 @@ export default function EventDetailPage() {
         />
       ))}
 
-      {(s === "draft" || s === "registration_open") && <AddVenueForm eventId={event.id} onAdded={load} />}
+      {(s === "draft" || s === "registration_open") && <AddVenueForm eventId={event.id} sessions={event.sessions} onAdded={load} />}
 
       {/* ---------------- Dialogs ---------------- */}
       <ConfirmModal
@@ -517,8 +522,196 @@ function PendingActionsPanel({
   );
 }
 
+function SessionsPanel({
+  event,
+  editable,
+  onAdded,
+}: {
+  event: EventOut;
+  editable: boolean;
+  onAdded: () => Promise<void>;
+}) {
+  const [label, setLabel] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.addSession(event.id, {
+        label: label.trim(),
+        starts_at: localInputToIso(start),
+        ends_at: end ? localInputToIso(end) : null,
+      });
+      setLabel("");
+      setStart("");
+      setEnd("");
+      await onAdded();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!editable && event.sessions.length === 0) return null;
+  return (
+    <section className="card stack" aria-labelledby="sessions-title">
+      <h2 id="sessions-title">Séances</h2>
+      <p className="muted small">
+        Un événement sur plusieurs dates : chaque lieu est rattaché à une séance, avec sa propre capacité. Sans séance,
+        le lieu suit l&apos;horaire de l&apos;événement. Une personne ne fait qu&apos;une demande par événement.
+      </p>
+      {event.sessions.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Séance</th>
+              <th>Début</th>
+              <th>Fin</th>
+            </tr>
+          </thead>
+          <tbody>
+            {event.sessions.map((x) => (
+              <tr key={x.id}>
+                <td>{x.label}</td>
+                <td>{formatDateTime(x.starts_at)}</td>
+                <td>{x.ends_at ? formatDateTime(x.ends_at) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {editable && (
+        <form className="stack" onSubmit={onSubmit}>
+          <ErrorAlert error={error} />
+          <div className="grid-2">
+            <label>
+              Nom de la séance
+              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Vendredi soir" required />
+            </label>
+            <label>
+              Début
+              <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required />
+            </label>
+            <label>
+              Fin (facultatif)
+              <input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </label>
+          </div>
+          <div>
+            <button type="submit" disabled={busy || label.trim().length < 2 || !start}>
+              {busy ? "Ajout…" : "Ajouter la séance"}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function QuotaTransferForm({ ev, onDone }: { ev: EventVenueOut; onDone: () => Promise<void> }) {
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [seats, setSeats] = useState(1);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const source = ev.categories.find((c) => c.code === from);
+  const free = source ? source.quota_seats - source.held_seats : 0;
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      await api.transferQuota(ev.event_venue_id, { from_code: from, to_code: to, seats, reason: reason.trim() });
+      setDone(`${seats} place(s) transférée(s). La liste d'attente de « ${to} » a été servie.`);
+      setReason("");
+      await onDone();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details style={{ marginTop: "var(--nf-space-4)" }}>
+      <summary>Redistribuer des places entre catégories</summary>
+      <form className="stack" onSubmit={onSubmit} style={{ marginTop: "var(--nf-space-3)" }}>
+        <p className="muted small">
+          Seules les places non attribuées peuvent changer de catégorie. La capacité du lieu ne change pas, et les
+          personnes en attente dans la catégorie qui reçoit les places se voient proposer une place dans l&apos;ordre
+          du tirage. L&apos;opération est inscrite au journal d&apos;audit avec son motif.
+        </p>
+        <ErrorAlert error={error} />
+        {done && (
+          <div className="alert success" role="status">
+            {done}
+          </div>
+        )}
+        <div className="grid-2">
+          <label>
+            De
+            <select value={from} onChange={(e) => setFrom(e.target.value)} required>
+              <option value="">— Choisir —</option>
+              {ev.categories.map((c) => (
+                <option key={c.id} value={c.code}>
+                  {c.name} ({formatNumber(c.quota_seats - c.held_seats)} libres)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Vers
+            <select value={to} onChange={(e) => setTo(e.target.value)} required>
+              <option value="">— Choisir —</option>
+              {ev.categories
+                .filter((c) => c.code !== from)
+                .map((c) => (
+                  <option key={c.id} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Nombre de places
+            <input
+              type="number"
+              min={1}
+              max={Math.max(free, 1)}
+              value={seats}
+              onChange={(e) => setSeats(Number(e.target.value))}
+              required
+            />
+          </label>
+          <label>
+            Motif (journal d&apos;audit)
+            <input value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} required />
+          </label>
+        </div>
+        <div>
+          <button type="submit" disabled={busy || !from || !to || seats < 1 || seats > free || reason.trim().length < 5}>
+            {busy ? "Transfert…" : "Transférer"}
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 function EventVenueCard({
   ev,
+  session,
+  onQuotaChanged,
   runs,
   canCommit,
   canDraw,
@@ -527,6 +720,8 @@ function EventVenueCard({
   onDraw,
 }: {
   ev: EventVenueOut;
+  session: EventSessionOut | null;
+  onQuotaChanged: () => Promise<void>;
   runs: AllocationRunOut[];
   canCommit: boolean;
   canDraw: boolean;
@@ -545,6 +740,12 @@ function EventVenueCard({
           <h3 style={{ marginBottom: 0 }}>{ev.venue.name}</h3>
           <div className="muted small">
             {ev.venue.city} · {ev.venue.region} · {VENUE_KIND_LABELS[ev.venue.kind] ?? ev.venue.kind}
+            {session && (
+              <>
+                {" "}
+                · <strong>{session.label}</strong> ({formatDateTime(session.starts_at)})
+              </>
+            )}
           </div>
           <div style={{ marginTop: 4 }}>
             <span className={`badge ${approved ? "ok" : "warn"}`}>
@@ -629,6 +830,7 @@ function EventVenueCard({
           </tbody>
         </table>
       )}
+      {ev.categories.length > 1 && <QuotaTransferForm ev={ev} onDone={onQuotaChanged} />}
     </section>
   );
 }
@@ -641,9 +843,18 @@ interface CategoryDraft {
   priority: number;
 }
 
-function AddVenueForm({ eventId, onAdded }: { eventId: string; onAdded: () => Promise<void> }) {
+function AddVenueForm({
+  eventId,
+  sessions,
+  onAdded,
+}: {
+  eventId: string;
+  sessions: EventSessionOut[];
+  onAdded: () => Promise<void>;
+}) {
   const [venues, setVenues] = useState<VenueOut[]>([]);
   const [venueId, setVenueId] = useState("");
+  const [sessionId, setSessionId] = useState("");
   const [capacity, setCapacity] = useState(0);
   const [cats, setCats] = useState<CategoryDraft[]>([
     { code: "accessibility", name: "Accessibilité (PMR)", quota_seats: 0, priority: 10 },
@@ -674,6 +885,7 @@ function AddVenueForm({ eventId, onAdded }: { eventId: string; onAdded: () => Pr
     try {
       await api.addEventVenue(eventId, {
         venue_id: venueId,
+        session_id: sessionId || null,
         approved_capacity: capacity,
         categories: cats
           .filter((c) => c.code.trim())
@@ -709,6 +921,19 @@ function AddVenueForm({ eventId, onAdded }: { eventId: string; onAdded: () => Pr
             ))}
           </select>
         </label>
+        {sessions.length > 0 && (
+          <label>
+            Séance
+            <select value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+              <option value="">Horaire de l&apos;événement</option>
+              {sessions.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label} ({formatDateTime(x.starts_at)})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           Capacité proposée
           <input type="number" min={1} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />

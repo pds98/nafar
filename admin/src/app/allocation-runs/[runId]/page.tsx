@@ -172,6 +172,18 @@ export default function AllocationRunPage() {
               </td>
             </tr>
             <tr>
+              <th>Quotas utilisés par le tirage</th>
+              <td>
+                {run.draw_quotas ? (
+                  Object.entries(run.draw_quotas)
+                    .map(([code, n]) => `${code} : ${n}`)
+                    .join(" · ")
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
+            </tr>
+            <tr>
               <th>Empreinte des résultats (results_digest)</th>
               <td>{run.results_digest ? <code>{run.results_digest}</code> : <span className="muted">—</span>}</td>
             </tr>
