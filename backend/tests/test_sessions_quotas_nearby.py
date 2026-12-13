@@ -2,7 +2,7 @@
 
 from app.models import Role, ScopeType
 from tests.conftest import make_user
-from tests.helpers import apply, build_world, commit_close_draw
+from tests.helpers import apply, build_world, commit_close_draw, ready_venue
 
 
 def _new_event(client, w, title="Deux soirées (démo)"):
@@ -127,6 +127,7 @@ def test_nearby_venues_nearest_first_within_radius(client):
         r = client.post("/venues", headers=w.venue_manager.h, json={
             "name": name, "kind": "community_center", "city": name.split()[-1], "region": "Dakar",
             "latitude": lat, "longitude": lon, "max_capacity": 100})
+        ready_venue(client, w.venue_manager, r.json()["id"])
         assert client.post(f"/venues/{r.json()['id']}/approve", headers=coord.h).status_code == 200
     r = client.post("/venues/nearby", json={"lat": 14.69, "lon": -17.45, "radius_km": 25})  # Dakar centre
     assert r.status_code == 200, r.text

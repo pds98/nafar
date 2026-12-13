@@ -364,8 +364,68 @@
   "ticketBackupCode": "Code de secours",
   "ticketBackupCodeHint": "Sans téléphone à l'entrée ? Donnez ce code à l'agent : un passage par personne du groupe. Il vous a aussi été envoyé par SMS.",
   "@ticketBackupCodeHint": {
-    "description": "Explains the 8-character SMS code under the ticket QR."
+    "description": "Explains the 10-character SMS code under the ticket QR."
   },
   "errorWindowClosed": "Les demandes pour cet événement sont closes.",
-  "errorEntriesFrozen": "Les inscriptions sont closes : vous pourrez vous désister après le tirage."
+  "errorEntriesFrozen": "Les inscriptions sont closes : vous pourrez vous désister après le tirage.",
+  "liveSessionsTitle": "Directs",
+  "liveNoSession": "Aucun direct pour le moment.",
+  "liveOnAir": "En direct",
+  "liveScheduled": "Prévu le {date}",
+  "@liveScheduled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "liveEnded": "Direct terminé",
+  "livePlay": "Écouter",
+  "liveStop": "Arrêter",
+  "liveConnecting": "Connexion…",
+  "liveQuality": "Qualité audio",
+  "liveQualityLow": "Économie · 48 kb/s (3G)",
+  "liveQualityMid": "Standard · 96 kb/s",
+  "liveQualityHigh": "Haute · 160 kb/s",
+  "liveTestTone": "Diffusion simulée : vous entendez un son de test, jamais une voix.",
+  "liveRecitationMode": "Récitation en cours. Écoute dans le recueillement.",
+  "liveRelayTitle": "NAFAR Relay",
+  "liveRelayOnAir": "Au micro : {city} · {reciter}",
+  "@liveRelayOnAir": {
+    "placeholders": {
+      "city": {
+        "type": "String"
+      },
+      "reciter": {
+        "type": "String"
+      }
+    }
+  },
+  "liveRelayNext": "Ensuite : {city}",
+  "@liveRelayNext": {
+    "placeholders": {
+      "city": {
+        "type": "String"
+      }
+    }
+  },
+  "liveListeners": "Environ {count} personnes à l'écoute",
+  "@liveListeners": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "liveListenersFew": "Moins de 10 personnes à l'écoute",
+  "liveLightsCount": "{count} lumières allumées",
+  "@liveLightsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "liveLightsFew": "Les premières lumières s'allument",
+  "liveLightSignIn": "Connectez-vous pour allumer votre lumière (une par personne)."
 }

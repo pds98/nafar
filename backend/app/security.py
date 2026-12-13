@@ -181,3 +181,39 @@ def code_offline_hash(code: str, event_venue_id: uuid.UUID) -> str:
     """
     return hashlib.pbkdf2_hmac("sha256", code.encode(), f"nafar-code:{event_venue_id}".encode(),
                                OFFLINE_CODE_ITERATIONS).hex()
+
+
+# --- Playback tokens (live) ------------------------------------------------------------------
+# Signed by the API, checked by the streaming provider (here the simulated one), valid for one
+# event's evening rather than forever, so a shared link stops working. They carry a random viewer
+# id, never a user id: audience is estimated without knowing who listens. A player renews with its
+# previous token (same viewer) when it reconnects after expiry.
+PLAYBACK_TTL_SECONDS = 3 * 3600
+
+
+def _playback_key() -> bytes:
+    return hashlib.sha256(f"nafar-playback:{get_settings().jwt_secret}".encode()).digest()
+
+
+def playback_token(session_id: uuid.UUID, viewer_id: uuid.UUID, now: datetime | None = None) -> tuple[str, datetime]:
+    exp = (now or datetime.now(timezone.utc)) + timedelta(seconds=PLAYBACK_TTL_SECONDS)
+    body = f"{session_id}:{viewer_id}:{int(exp.timestamp())}"
+    mac = hmac.new(_playback_key(), body.encode(), hashlib.sha256).digest()[:16]
+    return f"{b64u(body.encode())}.{b64u(mac)}", exp
+
+
+def parse_playback_token(token: str, session_id: uuid.UUID) -> uuid.UUID | None:
+    """Return the viewer id when the token is genuine, unexpired and for this session."""
+    try:
+        body_b64, mac_b64 = token.split(".")
+        body = _unb64u(body_b64).decode()
+        mac = _unb64u(mac_b64)
+        sid, vid, exp = body.split(":")
+        expected = hmac.new(_playback_key(), body.encode(), hashlib.sha256).digest()[:16]
+        if not hmac.compare_digest(mac, expected) or sid != str(session_id):
+            return None
+        if int(exp) < datetime.now(timezone.utc).timestamp():
+            return None
+        return uuid.UUID(vid)
+    except (ValueError, UnicodeDecodeError):
+        return None

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from app.api.venues import CHECKLIST
 from app.db import SessionLocal
 from app.models import (
     AllocationCategory,
@@ -15,11 +16,14 @@ from app.models import (
     Event,
     EventStatus,
     EventVenue,
+    LiveSession,
+    RelaySegment,
     Role,
     RoleAssignment,
     ScopeType,
     User,
     Venue,
+    VenueChecklistItem,
     VenueKind,
     VenueStatus,
 )
@@ -50,6 +54,7 @@ def main():
         coord = user(db, "Coordination Dakar Démo", "coord@demo.nafar.test", Role.REGIONAL_COORD, ScopeType.REGION, "Dakar")
         user(db, "Admin Démo", "admin@demo.nafar.test", Role.PLATFORM_ADMIN)
         user(db, "Auditeur Démo", "auditeur@demo.nafar.test", Role.LISTENER)
+        user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
 
         venues = [
             ("Grande salle fictive de Diamniadio", VenueKind.ARENA, "Diamniadio", 14.72, -17.18, 8000, 6000,
@@ -77,11 +82,21 @@ def main():
                       accessibility_info="Accès de plain-pied (donnée fictive)")
             db.add(v)
             db.flush()
+            for item in CHECKLIST:  # demo centres are ready (all readiness items ticked)
+                db.add(VenueChecklistItem(venue_id=v.id, item=item, done=True, checked_by=vm.id,
+                                          checked_at=datetime.now(timezone.utc)))
             ev = EventVenue(event_id=event.id, venue_id=v.id, approved_capacity=cap,
                             capacity_status=CapacityStatus.APPROVED, capacity_approved_by=vm.id)
             ev.categories = [AllocationCategory(code=c, name=names[c], quota_seats=q, priority=i)
                              for i, (c, q) in enumerate(quotas.items())]
             db.add(ev)
+        # Main stage with a pilot Relay between three cities (fictional reciters; streaming simulated).
+        media = user(db, "Régie Démo", "regie@demo.nafar.test", Role.MEDIA_TEAM, ScopeType.EVENT, str(event.id))
+        live = LiveSession(event_id=event.id, title="[DÉMO] Scène principale", scheduled_at=event.starts_at,
+                           created_by=media.id, provider="simulated", provider_ref="sim-demo")
+        live.segments = [RelaySegment(position=i + 1, city=c, country=cc, reciter_name=f"Récitant fictif {i + 1}")
+                         for i, (c, cc) in enumerate([("Dakar", "SN"), ("Saint-Louis", "SN"), ("Montréal", "CA")])]
+        db.add(live)
         db.commit()
         print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
 

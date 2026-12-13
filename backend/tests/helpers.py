@@ -19,6 +19,13 @@ class World:
     venue_id: str
 
 
+def ready_venue(client, manager: Actor, venue_id: str) -> None:
+    """The venue manager ticks every readiness checklist item (required before approval)."""
+    for item in client.get(f"/venues/{venue_id}/checklist", headers=manager.h).json():
+        r = client.put(f"/venues/{venue_id}/checklist/{item['item']}", headers=manager.h, json={"done": True})
+        assert r.status_code == 200, r.text
+
+
 def build_world(client, capacity=10, quotas=None, max_party_size=6, confirmation_window_hours=48) -> World:
     quotas = quotas or {"general": capacity}
     organizer = make_user(Role.ORGANIZER)
@@ -31,6 +38,7 @@ def build_world(client, capacity=10, quotas=None, max_party_size=6, confirmation
         "region": "Dakar", "latitude": 14.75, "longitude": -17.39, "max_capacity": max(capacity, 1) * 2})
     assert r.status_code == 201, r.text
     venue_id = r.json()["id"]
+    ready_venue(client, vm, venue_id)
     assert client.post(f"/venues/{venue_id}/approve", headers=coord.h).status_code == 200
 
     r = client.post("/events", headers=organizer.h, json={

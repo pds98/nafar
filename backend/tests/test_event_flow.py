@@ -2,7 +2,7 @@ import uuid
 
 from app.models import Role
 from tests.conftest import make_user
-from tests.helpers import apply, build_world, commit_close_draw, new_key
+from tests.helpers import apply, build_world, commit_close_draw, new_key, ready_venue
 
 
 def test_full_flow_registration_to_entry(client):
@@ -71,6 +71,7 @@ def test_unapproved_capacity_blocks_applications(client):
     r = client.post("/venues", headers=w.venue_manager.h, json={
         "name": "Salle fictive", "kind": "mosque", "city": "Thiès", "region": "Dakar", "max_capacity": 50})
     vid = r.json()["id"]
+    ready_venue(client, w.venue_manager, vid)
     client.post(f"/venues/{vid}/approve", headers=w.coordinator.h)
     r = client.post(f"/events/{w.event_id}/venues", headers=org.h, json={
         "venue_id": vid, "approved_capacity": 20, "categories": [{"code": "general", "name": "G", "quota_seats": 20}]})

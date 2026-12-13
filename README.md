@@ -54,6 +54,10 @@ createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .v
 - Billets uniques par place (QR signé Ed25519, vérifiable hors ligne), code SMS de secours à 10
   caractères, billet imprimable (PDF), anti-passback, comptage entrées/sorties, conflits hors ligne
   signalés au superviseur.
+- **Direct** en audio seul (48/96/160 kb/s, lisible en 3G), jetons de lecture, audience estimée
+  sans identifier personne, **NAFAR Light** (une lumière silencieuse par personne), **Relay** pilote
+  validé par le comité, mode récitation ; régie et tableau de l'organisateur (actualisé toutes les
+  5 s) ; checklist de préparation des centres avant validation. Streaming simulé : son de test.
 - Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
   journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
 - Inscription assistée par le personnel avec **code OTP** envoyé au téléphone de la personne.

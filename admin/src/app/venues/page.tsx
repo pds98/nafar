@@ -5,6 +5,7 @@ import { api, type VenueKind, type VenueOut as Venue } from "@/lib/api";
 import { VENUE_KIND_LABELS, formatNumber } from "@/lib/format";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { ErrorAlert } from "@/components/ErrorAlert";
+import { VenueChecklist } from "@/components/VenueChecklist";
 
 const KINDS: { value: VenueKind; label: string }[] = (
   ["mosque", "community_center", "school", "arena", "other"] as VenueKind[]
@@ -17,10 +18,14 @@ export default function VenuesPage() {
   const [toApprove, setToApprove] = useState<Venue | null>(null);
   const [busy, setBusy] = useState(false);
   const [approveError, setApproveError] = useState<unknown>(null);
+  const [checklistFor, setChecklistFor] = useState<Venue | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [p, a] = await Promise.all([api.listVenues({ status: "pending" }), api.listVenues()]);
+      const [p, a] = await Promise.all([
+        api.listVenues({ status: "pending" }),
+        api.listVenues(),
+      ]);
       setPending(p);
       setApproved(a);
     } catch (e) {
@@ -47,7 +52,6 @@ export default function VenuesPage() {
     }
   }
 
-
   return (
     <>
       <h1>Lieux</h1>
@@ -56,7 +60,9 @@ export default function VenuesPage() {
       <section className="card">
         <h2>File de validation ({pending?.length ?? "…"})</h2>
         <p className="muted small">
-          Vérifiez la capacité maximale de sécurité (issues de secours, sanitaires, accessibilité) avant validation.
+          Le responsable du lieu coche la checklist de préparation (capacité,
+          issues, secours, écran et son, accessibilité, équipe) ; la validation
+          n&apos;est possible qu&apos;une fois tout coché.
         </p>
         {pending === null ? (
           <p className="muted">Chargement…</p>
@@ -66,17 +72,56 @@ export default function VenuesPage() {
           <VenueTable
             venues={pending}
             action={(v) => (
-              <button onClick={() => setToApprove(v)} aria-label={`Valider ${v.name}`}>
-                Valider
-              </button>
+              <div className="row">
+                <button
+                  className="secondary"
+                  onClick={() => setChecklistFor(v)}
+                  aria-label={`Checklist de ${v.name}`}
+                >
+                  Checklist
+                </button>
+                <button
+                  onClick={() => setToApprove(v)}
+                  aria-label={`Valider ${v.name}`}
+                >
+                  Valider
+                </button>
+              </div>
             )}
           />
         )}
       </section>
 
+      {checklistFor && (
+        <section className="card">
+          <div className="row between">
+            <h2>Préparation : {checklistFor.name}</h2>
+            <button className="secondary" onClick={() => setChecklistFor(null)}>
+              Fermer
+            </button>
+          </div>
+          <VenueChecklist venueId={checklistFor.id} onChange={load} />
+        </section>
+      )}
+
       <section className="card">
         <h2>Lieux validés ({approved?.length ?? "…"})</h2>
-        {!approved || approved.length === 0 ? <p className="muted">—</p> : <VenueTable venues={approved} />}
+        {!approved || approved.length === 0 ? (
+          <p className="muted">—</p>
+        ) : (
+          <VenueTable
+            venues={approved}
+            action={(v) => (
+              <button
+                className="secondary"
+                onClick={() => setChecklistFor(v)}
+                aria-label={`Checklist de ${v.name}`}
+              >
+                Checklist
+              </button>
+            )}
+          />
+        )}
       </section>
 
       <CreateVenueForm onCreated={load} />
@@ -95,19 +140,27 @@ export default function VenuesPage() {
         <ErrorAlert error={approveError} />
         {toApprove && (
           <p>
-            <strong>{toApprove.name}</strong> — {toApprove.city}, {toApprove.region}
-            {" "}· capacité max. {formatNumber(toApprove.max_capacity)}
+            <strong>{toApprove.name}</strong> — {toApprove.city},{" "}
+            {toApprove.region} · capacité max.{" "}
+            {formatNumber(toApprove.max_capacity)}
           </p>
         )}
         <p className="small muted">
-          Je confirme que les informations de sécurité et de capacité ont été vérifiées sur place ou sur dossier.
+          Je confirme que les informations de sécurité et de capacité ont été
+          vérifiées sur place ou sur dossier.
         </p>
       </ConfirmModal>
     </>
   );
 }
 
-function VenueTable({ venues, action }: { venues: Venue[]; action?: (v: Venue) => React.ReactNode }) {
+function VenueTable({
+  venues,
+  action,
+}: {
+  venues: Venue[];
+  action?: (v: Venue) => React.ReactNode;
+}) {
   return (
     <table>
       <thead>
@@ -180,11 +233,18 @@ function CreateVenueForm({ onCreated }: { onCreated: () => Promise<void> }) {
       <div className="grid-2">
         <label>
           Nom
-          <input value={name} onChange={(e) => setName(e.target.value)} required />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
         </label>
         <label>
           Type
-          <select value={kind} onChange={(e) => setKind(e.target.value as VenueKind)}>
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as VenueKind)}
+          >
             {KINDS.map((k) => (
               <option key={k.value} value={k.value}>
                 {k.label}
@@ -194,11 +254,19 @@ function CreateVenueForm({ onCreated }: { onCreated: () => Promise<void> }) {
         </label>
         <label>
           Ville
-          <input value={city} onChange={(e) => setCity(e.target.value)} required />
+          <input
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            required
+          />
         </label>
         <label>
           Région
-          <input value={region} onChange={(e) => setRegion(e.target.value)} required />
+          <input
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            required
+          />
         </label>
         <label>
           Capacité maximale de sécurité
@@ -206,13 +274,20 @@ function CreateVenueForm({ onCreated }: { onCreated: () => Promise<void> }) {
             type="number"
             min={1}
             value={maxCapacity}
-            onChange={(e) => setMaxCapacity(e.target.value === "" ? "" : Number(e.target.value))}
+            onChange={(e) =>
+              setMaxCapacity(
+                e.target.value === "" ? "" : Number(e.target.value),
+              )
+            }
             required
           />
         </label>
         <label>
           Accessibilité (rampes, places PMR, boucle auditive…)
-          <input value={accessibility} onChange={(e) => setAccessibility(e.target.value)} />
+          <input
+            value={accessibility}
+            onChange={(e) => setAccessibility(e.target.value)}
+          />
         </label>
       </div>
       <div>

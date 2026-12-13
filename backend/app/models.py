@@ -26,10 +26,12 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -564,3 +566,95 @@ class IdempotencyRecord(Base):
     status_code: Mapped[int | None] = mapped_column(Integer)
     response: Mapped[dict | list | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Increment 5: live (simulated streaming), NAFAR Light, Relay, broadcast centres -------------
+
+
+class LiveStatus(str, enum.Enum):
+    SCHEDULED = "scheduled"
+    LIVE = "live"
+    ENDED = "ended"
+
+
+class RelayStatus(str, enum.Enum):
+    PLANNED = "planned"
+    ON_AIR = "on_air"
+    DONE = "done"
+
+
+class LiveSession(Base):
+    """The main stage of an event (HLS from the managed provider; simulated in this phase).
+
+    `recitation_active` is set by the control room while someone recites: the apps then remove
+    every counter and interaction except the silent Light.
+    """
+
+    __tablename__ = "live_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[LiveStatus] = mapped_column(_enum(LiveStatus, "live_status"), default=LiveStatus.SCHEDULED)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recitation_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    provider: Mapped[str] = mapped_column(String(40), default="simulated")
+    provider_ref: Mapped[str] = mapped_column(String(120))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    segments: Mapped[list["RelaySegment"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan", order_by="RelaySegment.position")
+
+
+class RelaySegment(Base):
+    """NAFAR Relay: the microphone passes from city to city within the same stream.
+
+    A segment goes on air only once the committee has approved its reciter.
+    """
+
+    __tablename__ = "relay_segments"
+    __table_args__ = (
+        UniqueConstraint("session_id", "position", name="uq_relay_position"),
+        # one city on air at a time
+        Index("uq_relay_one_on_air", "session_id", unique=True, postgresql_where=text("status = 'on_air'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("live_sessions.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    city: Mapped[str] = mapped_column(String(120))
+    country: Mapped[str] = mapped_column(String(2))
+    reciter_name: Mapped[str] = mapped_column(String(200))  # public display name, as approved
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[RelayStatus] = mapped_column(_enum(RelayStatus, "relay_status"), default=RelayStatus.PLANNED)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    session: Mapped[LiveSession] = relationship(back_populates="segments")
+
+
+class LightCount(Base):
+    """NAFAR Light, aggregated per minute. Who lit a light is never stored in the database."""
+
+    __tablename__ = "light_counts"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), primary_key=True)
+    minute: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    lights: Mapped[int] = mapped_column(Integer)
+
+
+class VenueChecklistItem(Base):
+    """Readiness checklist of a venue / broadcast centre; all items are required before approval."""
+
+    __tablename__ = "venue_checklist"
+
+    venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("venues.id", ondelete="CASCADE"), primary_key=True)
+    item: Mapped[str] = mapped_column(String(40), primary_key=True)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    checked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -32,6 +32,9 @@ addopts = "-q"
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["static/sim_stream/*.ts"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"
