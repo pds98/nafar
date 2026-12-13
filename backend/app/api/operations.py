@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import Principal, current_principal
 from app.api.events import ev_target
@@ -85,6 +85,7 @@ def my_gates(p: Principal = Depends(current_principal), db: Session = Depends(ge
     """Entrances (event x venue) this person may scan for, for events that are not over."""
     rows = db.execute(
         select(EventVenue, Event).join(Event, Event.id == EventVenue.event_id)
+        .options(joinedload(EventVenue.venue))
         .where(Event.status.in_([EventStatus.REGISTRATION_CLOSED, EventStatus.ALLOCATED,
                                  EventStatus.POSTPONED, EventStatus.REGISTRATION_OPEN]))
         .order_by(Event.starts_at)).all()
@@ -107,7 +108,9 @@ def signing_key():
 def scan_conflicts(event_venue_id: uuid.UUID, include_reviewed: bool = False,
                    p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Offline scans accepted at a gate but refused at sync (e.g. one ticket admitted by two devices)."""
-    p.require(P.TICKET_SCAN, ev_target(_ev(db, event_venue_id)))
+    target = ev_target(_ev(db, event_venue_id))
+    if not (p.can(P.SCAN_REVIEW, target) or p.can(P.TICKET_SCAN, target)):
+        raise forbidden()
     q = select(Scan).where(Scan.event_venue_id == event_venue_id, Scan.flagged).order_by(Scan.scanned_at)
     if not include_reviewed:
         q = q.where(Scan.reviewed_by.is_(None))
@@ -123,7 +126,8 @@ def review_scan_conflict(scan_id: uuid.UUID, data: ScanReviewIn, p: Principal = 
     s = db.scalars(select(Scan).where(Scan.id == scan_id).with_for_update()).first()
     if s is None or not s.flagged:
         raise not_found("scan_conflict")
-    p.require(P.TICKET_SCAN, ev_target(_ev(db, s.event_venue_id)))
+    # Closed by a supervisor, never by the gate staff whose device raised it.
+    p.require(P.SCAN_REVIEW, ev_target(_ev(db, s.event_venue_id)))
     if s.reviewed_by is not None:
         raise conflict("already_reviewed", "This conflict was already reviewed")
     s.reviewed_by = p.id

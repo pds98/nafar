@@ -124,21 +124,27 @@ def apply_scan(db: Session, event_venue_id: uuid.UUID, data: ScanIn, staff_id: u
     party = _code_tickets(db, event_venue_id, data.code) if data.code is not None else []
     if data.code is None:
         ticket = _ticket_from_qr(db, data.qr_payload or "")
+    device_refused = offline and data.local_result not in (None, ScanResult.ACCEPTED)
     if ticket is not None or party:
         # re-check after acquiring the ticket locks (a concurrent duplicate may have just landed)
         existing = db.get(Scan, data.scan_id)
         if existing is not None:
             return _replay(existing, event_venue_id)
-        if party:
+        if device_refused:
+            # The gate turned this person away: record what happened there, change nothing.
+            ticket = ticket or party[0]
+            result = data.local_result
+        elif party:
             ticket, result = _decide_party(party, data.direction)
         elif ticket.event_venue_id != event_venue_id:
             result = ScanResult.REJECTED_WRONG_VENUE
         else:
             result = _decide(ticket, data.direction)
 
-    device_accepted = data.local_result in (None, ScanResult.ACCEPTED)
-    flagged = offline and device_accepted and result != ScanResult.ACCEPTED and result not in (
-        ScanResult.REJECTED_INVALID, ScanResult.REJECTED_WRONG_VENUE)
+    if device_refused and ticket is None:
+        result = data.local_result
+    # Accepted at the gate but refused here: the person is probably inside, a supervisor must look.
+    flagged = offline and not device_refused and result != ScanResult.ACCEPTED
     inserted = db.execute(
         insert(Scan)
         .values(

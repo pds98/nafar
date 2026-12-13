@@ -98,7 +98,7 @@ class OfflineGate {
     }
   }
 
-  /// Decides at the gate. [qr] or [code] (the 8-character SMS code).
+  /// Decides at the gate. [qr] or [code] (the SMS backup code).
   Future<GateDecision> scan({
     String? qr,
     String? code,
@@ -108,18 +108,27 @@ class OfflineGate {
     if (qr != null) {
       ticket = await ticketFromQr(qr);
       if (ticket == null) return const GateDecision(GateResult.invalid);
-      if (!_valid.contains(ticket)) {
+      // Exits are always allowed for someone inside, even if the ticket was
+      // cancelled meanwhile (same rule as the server).
+      if (entry && !_valid.contains(ticket)) {
         return GateDecision(GateResult.revoked, ticketId: ticket);
       }
     } else {
       final norm = normalizeCode(code ?? '');
       if (norm == null) return const GateDecision(GateResult.invalid);
-      final party = (_codes[await _codeHash(norm)] ?? const <String>[])
-          .where(_valid.contains)
-          .toList();
-      if (party.isEmpty) return const GateDecision(GateResult.invalid);
-      final pick = party.where((t) => inside.contains(t) != entry).toList();
-      ticket = pick.isNotEmpty ? pick.first : party.first;
+      final all = _codes[await _codeHash(norm)] ?? const <String>[];
+      if (all.isEmpty) return const GateDecision(GateResult.invalid);
+      if (entry) {
+        final valid = all.where(_valid.contains).toList();
+        if (valid.isEmpty) {
+          return GateDecision(GateResult.revoked, ticketId: all.first);
+        }
+        final free = valid.where((t) => !inside.contains(t)).toList();
+        ticket = free.isNotEmpty ? free.first : valid.first;
+      } else {
+        final within = all.where(inside.contains).toList();
+        ticket = within.isNotEmpty ? within.first : all.first;
+      }
     }
     if (entry) {
       if (inside.contains(ticket)) {
@@ -177,8 +186,11 @@ class GateListError implements Exception {
 
 const codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-/// Same normalisation as the server: case, spaces and dashes ignored; O→0,
-/// I/L→1 (Crockford base32).
+/// Length of the SMS backup code (50 bits, shown as `XXXXX-XXXXX`).
+const codeLength = 10;
+
+/// Same normalisation as the server: only ASCII letters and digits count
+/// (case, spaces, dashes ignored); O→0, I/L→1 (Crockford base32).
 String? normalizeCode(String text) {
   final buf = StringBuffer();
   for (final ch in text.toUpperCase().split('')) {
@@ -187,7 +199,8 @@ String? normalizeCode(String text) {
     }
   }
   final s = buf.toString();
-  if (s.length != 8 || s.split('').any((c) => !codeAlphabet.contains(c))) {
+  if (s.length != codeLength ||
+      s.split('').any((c) => !codeAlphabet.contains(c))) {
     return null;
   }
   return s;

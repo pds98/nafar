@@ -139,30 +139,32 @@ def parse_qr_v2(payload: str) -> tuple[uuid.UUID, uuid.UUID] | None:
     return ticket_id, ev_id
 
 
-# ---- SMS backup code: 8 characters, for people without a smartphone ---------------------------
+# ---- SMS backup code: 10 characters (50 bits), for people without a smartphone ---------------------------
 # Derived from the application id with the ticket secret (nothing to store or leak in clear);
 # the database keeps only a keyed lookup hash, and staff lists a slow salted hash.
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O, U
+CODE_LENGTH = 10
 OFFLINE_CODE_ITERATIONS = 20_000
 
 
 def backup_code(application_id: uuid.UUID) -> str:
     digest = hmac.new(get_settings().ticket_secret.encode(), f"backup-code:{application_id}".encode(),
                       hashlib.sha256).digest()
-    n = int.from_bytes(digest[:5], "big")  # 40 bits = 8 base32 characters
-    return "".join(CODE_ALPHABET[(n >> (5 * i)) & 31] for i in reversed(range(8)))
+    n = int.from_bytes(digest[:7], "big") >> 6  # 50 bits = 10 base32 characters
+    return "".join(CODE_ALPHABET[(n >> (5 * i)) & 31] for i in reversed(range(CODE_LENGTH)))
 
 
 def normalize_code(text: str) -> str | None:
-    cleaned = "".join(ch for ch in text.upper() if ch.isalnum())
+    # ASCII letters and digits only (same rule as the app); anything else is ignored.
+    cleaned = "".join(ch for ch in text.upper() if ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
     cleaned = cleaned.translate(str.maketrans({"O": "0", "I": "1", "L": "1"}))
-    if len(cleaned) != 8 or any(ch not in CODE_ALPHABET for ch in cleaned):
+    if len(cleaned) != CODE_LENGTH or any(ch not in CODE_ALPHABET for ch in cleaned):
         return None
     return cleaned
 
 
 def format_code(code: str) -> str:
-    return f"{code[:4]}-{code[4:]}"
+    return f"{code[:5]}-{code[5:]}"
 
 
 def code_lookup_hash(code: str) -> str:
@@ -171,6 +173,11 @@ def code_lookup_hash(code: str) -> str:
 
 
 def code_offline_hash(code: str, event_venue_id: uuid.UUID) -> str:
-    """PBKDF2 so that a lost staff device does not reveal every code (2^40 x 20 000 hashes)."""
+    """PBKDF2 so that a lost staff list does not reveal the codes.
+
+    One salt per venue (the device must find a code without knowing whose it is), so an attacker
+    tests each guess against every entry: 2^50 guesses x 20 000 iterations / number of parties.
+    For 2 000 parties that is about two weeks on a high-end GPU, longer than a list stays useful.
+    """
     return hashlib.pbkdf2_hmac("sha256", code.encode(), f"nafar-code:{event_venue_id}".encode(),
                                OFFLINE_CODE_ITERATIONS).hex()

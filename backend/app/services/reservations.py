@@ -68,7 +68,8 @@ def to_out(db: Session, app: Application) -> ApplicationOut:
 
 def tickets_out(db: Session, app: Application) -> list[TicketOut]:
     tickets = db.scalars(select(Ticket).where(Ticket.application_id == app.id).order_by(Ticket.seat_index)).all()
-    code = format_code(backup_code(app.id)) if app.backup_code_lookup else None
+    shown = app.backup_code_lookup and app.status == ApplicationStatus.CONFIRMED
+    code = format_code(backup_code(app.id)) if shown else None
     return [
         TicketOut(
             id=t.id,
@@ -203,7 +204,9 @@ def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | 
 def _release(db: Session, app: Application, new_status: ApplicationStatus) -> None:
     held = app.status in SEAT_HOLDING_STATUSES
     if app.status == ApplicationStatus.CONFIRMED:
-        for t in db.scalars(select(Ticket).where(Ticket.application_id == app.id)).all():
+        # Same lock order as gate scans (seat order), so a decline and a code scan cannot deadlock.
+        for t in db.scalars(select(Ticket).where(Ticket.application_id == app.id)
+                            .order_by(Ticket.seat_index).with_for_update()).all():
             t.status = TicketStatus.REVOKED
     if held:
         capacity.release_seats(db, app.event_venue_id, app.category_id, app.party_size)
@@ -225,13 +228,24 @@ def confirm(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
     for i in range(app.party_size):
         db.add(Ticket(application_id=app.id, event_venue_id=app.event_venue_id, seat_index=i + 1))
     code = backup_code(app.id)
-    app.backup_code_lookup = code_lookup_hash(code)
-    app.backup_code_offline = code_offline_hash(code, app.event_venue_id)
     db.flush()
+    try:
+        with db.begin_nested():
+            app.backup_code_lookup = code_lookup_hash(code)
+            app.backup_code_offline = code_offline_hash(code, app.event_venue_id)
+            db.flush()
+    except IntegrityError:
+        # Two reservations of this venue got the same 50-bit code (vanishingly rare): this one keeps
+        # its QR tickets but no SMS code, rather than failing the confirmation.
+        app.backup_code_lookup = None
+        app.backup_code_offline = None
+        code = None
+        audit(db, actor_id, "application.backup_code_collision", "application", app.id)
     audit(db, actor_id, "application.confirmed", "application", app.id, seats=app.party_size)
     # The SMS carries the backup code (redacted from the outbox once sent): enough to get in
     # without a smartphone.
-    notify_user(db, app.user_id, "reservation_confirmed", seats=app.party_size, code=format_code(code))
+    notify_user(db, app.user_id, "reservation_confirmed", seats=app.party_size,
+                code=format_code(code) if code else "-")
     return app
 
 

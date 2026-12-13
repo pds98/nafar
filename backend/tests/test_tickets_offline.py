@@ -5,6 +5,8 @@ import json
 import random
 import uuid
 
+import pytest
+from cryptography.exceptions import InvalidSignature
 from sqlalchemy import select
 
 from app.db import SessionLocal
@@ -45,7 +47,7 @@ def test_backup_code_admits_one_person_per_entry_and_goes_by_sms(client):
     commit_close_draw(client, w)
     tickets = _confirm(client, a)
     code = tickets[0]["backup_code"]
-    assert len(code) == 9 and code[4] == "-" and all(t["backup_code"] == code for t in tickets)
+    assert len(code) == 11 and code[5] == "-" and all(t["backup_code"] == code for t in tickets)
 
     with SessionLocal() as db:
         row = db.scalars(select(NotificationOutbox).where(
@@ -61,7 +63,8 @@ def test_backup_code_admits_one_person_per_entry_and_goes_by_sms(client):
     out = _scan(client, w, code=code, direction="out").json()
     assert out["result"] == "accepted" and out["method"] == "code"
     assert _scan(client, w, code=code).json()["result"] == "accepted"
-    assert _scan(client, w, code="ZZZZ-ZZZZ").json()["result"] == "rejected_invalid"
+    assert _scan(client, w, code="ZZZZZ-ZZZZZ").json()["result"] == "rejected_invalid"
+    assert _scan(client, w, code="ZZZZ²-ZZZZZ").json()["result"] == "rejected_invalid"
     assert _scan(client, w, code=code, qr_payload=tickets[0]["qr_payload"]).status_code == 422
 
 
@@ -88,11 +91,8 @@ def test_signed_list_verifies_and_rejects_tampering(client):
     body = json.loads(m["payload"])
     body["valid_tickets"].append(str(uuid.uuid4()))
     forged = dict(m, payload=json.dumps(body, separators=(",", ":"), sort_keys=True))
-    try:
+    with pytest.raises(InvalidSignature):
         OfflineGate("gate-x", _pubkey(client), forged)
-        raise AssertionError("a tampered list must be refused")
-    except Exception as e:  # InvalidSignature
-        assert type(e).__name__ == "InvalidSignature"
 
 
 def test_entry_of_2000_people_on_4_offline_gates(client):
@@ -152,7 +152,7 @@ def test_entry_of_2000_people_on_4_offline_gates(client):
 
     conflicts = client.get(f"/event-venues/{w.event_venue_id}/scan-conflicts", headers=w.staff.h).json()
     assert len(conflicts) == 60
-    r = client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.staff.h,
+    r = client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.organizer.h,
                     json={"note": "Vérifié à l'entrée : capture d'écran partagée, personne raccompagnée."})
     assert r.status_code == 200 and r.json()["reviewed"]
     assert len(client.get(f"/event-venues/{w.event_venue_id}/scan-conflicts", headers=w.staff.h).json()) == 59
@@ -179,3 +179,85 @@ def test_staff_see_their_gates_only(client):
     gates = client.get("/me/gates", headers=w.staff.h).json()
     assert [g["event_venue_id"] for g in gates] == [w.event_venue_id]
     assert client.get("/me/gates", headers=make_user(Role.LISTENER).h).json() == []
+
+
+def test_app_vectors_match_the_backend():
+    """mobile/test/fixtures/offline_gate_vectors.json is what the backend produces today."""
+    from tools.gen_gate_vectors import PATH, build
+
+    assert json.loads(PATH.read_text()) == build(), "regenerate with: python -m tools.gen_gate_vectors"
+
+
+def test_sync_respects_what_the_gate_decided(client):
+    """A person turned away at an offline gate is not counted inside, and nothing is flagged."""
+    w = build_world(client, capacity=4)
+    a = _confirmed_party(client, w, size=1)
+    commit_close_draw(client, w)
+    qr = _confirm(client, a)[0]["qr_payload"]
+    body = {"event_venue_id": w.event_venue_id, "scans": [
+        {"scan_id": str(uuid.uuid4()), "qr_payload": qr, "direction": "in", "device_id": "g",
+         "local_result": "rejected_revoked"}]}
+    out = client.post("/scans/batch", headers=w.staff.h, json=body).json()[0]
+    assert out["result"] == "rejected_revoked" and not out["flagged"]
+    occ = client.get(f"/event-venues/{w.event_venue_id}/occupancy", headers=w.organizer.h).json()
+    assert occ["checked_in_present"] == 0
+    # Accepted at the gate but unknown here (wrong venue): flagged.
+    other = build_world(client, capacity=2)
+    body = {"event_venue_id": other.event_venue_id, "scans": [
+        {"scan_id": str(uuid.uuid4()), "qr_payload": qr, "direction": "in", "device_id": "g",
+         "local_result": "accepted"}]}
+    out = client.post("/scans/batch", headers=other.staff.h, json=body).json()[0]
+    assert out["result"] == "rejected_wrong_venue" and out["flagged"]
+
+
+def test_only_supervisors_close_conflicts(client):
+    w = build_world(client, capacity=2)
+    a = _confirmed_party(client, w, size=1)
+    commit_close_draw(client, w)
+    qr = _confirm(client, a)[0]["qr_payload"]
+    scans = [{"scan_id": str(uuid.uuid4()), "qr_payload": qr, "direction": "in", "device_id": f"g{i}",
+              "local_result": "accepted"} for i in range(2)]
+    client.post("/scans/batch", headers=w.staff.h, json={"event_venue_id": w.event_venue_id, "scans": scans})
+    conflicts = client.get(f"/event-venues/{w.event_venue_id}/scan-conflicts", headers=w.organizer.h).json()
+    assert len(conflicts) == 1
+    note = {"note": "Vérifié sur place."}
+    assert client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.staff.h, json=note).status_code == 403
+    assert client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.venue_manager.h,
+                       json=note).status_code == 200
+
+
+def test_legacy_nafar1_ticket_still_accepted_online(client):
+    from app.security import ticket_qr_payload
+
+    w = build_world(client, capacity=2)
+    a = _confirmed_party(client, w, size=1)
+    commit_close_draw(client, w)
+    t = _confirm(client, a)[0]
+    legacy = ticket_qr_payload(uuid.UUID(t["id"]), uuid.UUID(t["event_venue_id"]))
+    assert _scan(client, w, qr_payload=legacy).json()["result"] == "accepted"
+
+
+def test_two_gates_typing_the_same_code_at_once_admit_two_people(client):
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app as asgi
+
+    w = build_world(client, capacity=4)
+    a = _confirmed_party(client, w, size=2)
+    commit_close_draw(client, w)
+    code = _confirm(client, a)[0]["backup_code"]
+    results = []
+
+    def go():
+        c = TestClient(asgi)
+        results.append(c.post(f"/event-venues/{w.event_venue_id}/scans", headers=w.staff.h, json={
+            "scan_id": str(uuid.uuid4()), "code": code, "direction": "in", "device_id": "g"}).json()["result"])
+
+    threads = [threading.Thread(target=go) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["accepted", "accepted", "rejected_already_inside"]

@@ -49,7 +49,24 @@ void main() {
     final second = await gate.scan(code: typed);
     expect([first.ticketId, second.ticketId], party);
     expect((await gate.scan(code: typed)).result, GateResult.alreadyInside);
-    expect((await gate.scan(code: 'ZZZZ-ZZZZ')).result, GateResult.invalid);
+    expect((await gate.scan(code: 'ZZZZZ-ZZZZZ')).result, GateResult.invalid);
+    // Leaving with the code lets out someone of the party who is inside.
+    final out = await gate.scan(code: typed, entry: false);
+    expect(out.result, GateResult.accepted);
+    expect(party, contains(out.ticketId));
+    expect((await gate.scan(code: typed)).result, GateResult.accepted);
+  });
+
+  test('someone inside can always leave, nobody leaves twice', () async {
+    final gate = await open();
+    expect((await gate.scan(qr: fx['qr_valid'] as String, entry: false)).result,
+        GateResult.notInside);
+    // Cancelled while inside (e.g. list refreshed): they may still leave.
+    gate.inside.add(fx['qr_revoked_ticket'] as String? ??
+        (await gate.ticketFromQr(fx['qr_revoked'] as String))!);
+    expect(
+        (await gate.scan(qr: fx['qr_revoked'] as String, entry: false)).result,
+        GateResult.accepted);
   });
 
   test('a tampered staff list is refused', () async {
@@ -60,9 +77,12 @@ void main() {
   });
 
   test('code normalisation matches the server', () {
-    expect(normalizeCode('ycqz-qrwb'), 'YCQZQRWB');
-    expect(normalizeCode('0O1I L234 5'), null);
-    expect(normalizeCode('o1il-2345'), '0111' '2345');
-    expect(normalizeCode('U1234567'), null);
+    expect(normalizeCode('ycqzq-rwb68'), 'YCQZQRWB68');
+    expect(normalizeCode(' ycqzq rwb68 '), 'YCQZQRWB68');
+    expect(normalizeCode('o1il-234567'), '0111' '234567');
+    expect(normalizeCode('ycqz-qrwb'), null); // old 8-character length
+    expect(normalizeCode('U123456789'), null); // U is not in the alphabet
+    expect(normalizeCode('ZZZZ\u00b2-ZZZZZ'), null); // non-ASCII digit
+    expect(normalizeCode('\uff39CQZQRWB68'), null); // full-width letter
   });
 }

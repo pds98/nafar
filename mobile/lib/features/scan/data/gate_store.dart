@@ -74,6 +74,13 @@ class GateStore {
   static const gatesKey = 'nafar.gates.v1';
   static const deviceKey = 'nafar.gate.device_id';
 
+  /// Ticket key id pinned by this device (one key for all entrances).
+  static const pinnedKey = 'nafar.gate.key_id';
+
+  Future<String?> readPinnedKeyId() => _store.read(pinnedKey);
+
+  Future<void> writePinnedKeyId(String keyId) => _store.write(pinnedKey, keyId);
+
   Future<GateSnapshot?> load(String eventVenueId) async {
     final raw = await _store.read(_key(eventVenueId));
     if (raw == null) return null;

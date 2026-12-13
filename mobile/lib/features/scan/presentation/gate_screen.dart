@@ -23,6 +23,7 @@ class _GateScreenState extends ConsumerState<GateScreen> {
   final _input = TextEditingController();
   bool _entry = true;
   bool _lastWasEntry = true;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -31,10 +32,18 @@ class _GateScreenState extends ConsumerState<GateScreen> {
   }
 
   Future<void> _check() async {
+    if (_busy) return; // the button and Enter must not both count
     final ctrl = ref.read(gateControllerProvider(widget.eventVenueId).notifier);
-    _lastWasEntry = _entry;
-    final d = await ctrl.check(_input.text, entry: _entry);
-    if (d != null && mounted) _input.clear();
+    setState(() {
+      _busy = true;
+      _lastWasEntry = _entry;
+    });
+    try {
+      final d = await ctrl.check(_input.text, entry: _entry);
+      if (d != null && mounted) _input.clear();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -93,6 +102,7 @@ class _GateScreenState extends ConsumerState<GateScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     textDirection: TextDirection.ltr,
+                    maxLength: GateController.maxInputLength,
                     decoration: InputDecoration(
                       labelText: l10n.gateInputLabel,
                       border: const OutlineInputBorder(),
@@ -100,7 +110,10 @@ class _GateScreenState extends ConsumerState<GateScreen> {
                     onSubmitted: (_) => _check(),
                   ),
                   const SizedBox(height: NafarSpacing.md),
-                  FilledButton(onPressed: _check, child: Text(l10n.gateCheck)),
+                  FilledButton(
+                    onPressed: _busy ? null : _check,
+                    child: Text(l10n.gateCheck),
+                  ),
                   const SizedBox(height: NafarSpacing.sm),
                   Text(
                     l10n.gateCameraSoon,

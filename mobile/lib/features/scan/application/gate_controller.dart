@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/models/scan.dart';
 import '../data/gate_store.dart';
 import '../data/scan_repository.dart';
@@ -55,12 +56,28 @@ class GateController extends StateNotifier<GateState> {
   GateController(this._eventVenueId, this._repo, this._store)
       : super(const GateState()) {
     unawaited(_init());
+    // Retry regularly: pending scans leave as soon as the network is back.
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => sync());
   }
 
   final String _eventVenueId;
   final ScanRepository _repo;
   final GateStore _store;
   String? _deviceId;
+  Timer? _timer;
+
+  /// Serialises gate decisions: a double tap must never lose a scan.
+  Future<void> _chain = Future<void>.value();
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _set(GateState next) {
+    if (mounted) state = next;
+  }
 
   Future<void> _init() async {
     _deviceId = await _store.readDeviceId();
@@ -70,16 +87,14 @@ class GateController extends StateNotifier<GateState> {
     }
     final snap = await _store.load(_eventVenueId);
     if (snap == null) {
-      if (mounted) state = state.copyWith(loading: false);
+      _set(state.copyWith(loading: false));
       return;
     }
     try {
       final gate = await _open(snap);
-      if (mounted) {
-        state = state.copyWith(loading: false, snapshot: snap, gate: gate);
-      }
+      _set(state.copyWith(loading: false, snapshot: snap, gate: gate));
     } on GateListError catch (e) {
-      if (mounted) state = state.copyWith(loading: false, error: e.reason);
+      _set(state.copyWith(loading: false, error: e.reason));
     }
   }
 
@@ -98,18 +113,22 @@ class GateController extends StateNotifier<GateState> {
 
   /// Downloads (or refreshes) the signed list. Needs the network once.
   Future<void> downloadList() async {
-    state = state.copyWith(loading: true, clearError: true);
+    _set(state.copyWith(loading: true, clearError: true));
     try {
       final key = await _repo.signingKey();
-      final previous = state.snapshot;
-      if (previous != null && previous.key.keyId != key.keyId) {
-        // The ticket key never changes silently; a rotation is announced.
-        state = state.copyWith(loading: false, error: 'key_changed');
+      // The ticket key never changes silently: it must match the key built
+      // into release apps, or else the first key this device ever pinned.
+      final expected = AppConfig.ticketKeyId.isNotEmpty
+          ? AppConfig.ticketKeyId
+          : await _store.readPinnedKeyId();
+      if (expected != null && expected != key.keyId) {
+        _set(state.copyWith(loading: false, error: 'key_changed'));
         return;
       }
+      final previous = state.snapshot;
       final manifest = await _repo.offlineManifest(_eventVenueId);
       if (manifest.keyId != key.keyId) {
-        state = state.copyWith(loading: false, error: 'signature');
+        _set(state.copyWith(loading: false, error: 'signature'));
         return;
       }
       final snap = GateSnapshot(
@@ -121,54 +140,110 @@ class GateController extends StateNotifier<GateState> {
         lastSync: previous?.lastSync,
       );
       final gate = await _open(snap);
-      await _store.save(_eventVenueId, snap);
-      state = state.copyWith(loading: false, snapshot: snap, gate: gate);
+      await _store.writePinnedKeyId(key.keyId);
+      // Scans made while the list was downloading must not be lost.
+      final latest = state.snapshot;
+      final merged = latest == null
+          ? snap
+          : snap.copyWith(
+              inside: {...latest.inside},
+              pending: latest.pending,
+              flagged: latest.flagged,
+              lastSync: latest.lastSync,
+            );
+      gate.inside
+        ..clear()
+        ..addAll(merged.inside);
+      await _store.save(_eventVenueId, merged);
+      _set(state.copyWith(loading: false, snapshot: merged, gate: gate));
     } on GateListError catch (e) {
-      state = state.copyWith(loading: false, error: e.reason);
+      _set(state.copyWith(loading: false, error: e.reason));
     } on ApiException catch (e) {
-      state = state.copyWith(loading: false, error: e);
+      _set(state.copyWith(loading: false, error: e));
     }
   }
 
-  /// [input] is a scanned QR payload or a typed SMS code.
-  Future<GateDecision?> check(String input, {required bool entry}) async {
+  /// [input] is a scanned QR payload or a typed SMS code. Decisions run one
+  /// after the other, so overlapping taps never drop a scan.
+  Future<GateDecision?> check(String input, {required bool entry}) {
+    final done = Completer<GateDecision?>();
+    _chain = _chain.then((_) async {
+      try {
+        done.complete(await _check(input, entry: entry));
+      } on Object catch (e, st) {
+        done.completeError(e, st);
+      }
+    });
+    return done.future;
+  }
+
+  Future<GateDecision?> _check(String input, {required bool entry}) async {
     final gate = state.gate;
-    final snap = state.snapshot;
     final text = input.trim();
-    if (gate == null || snap == null || text.isEmpty) return null;
+    if (gate == null || state.snapshot == null || text.isEmpty) return null;
     final isQr = text.startsWith('NAFAR');
+    final code = isQr ? null : normalizeCode(text);
+    if ((!isQr && code == null) || text.length > maxInputLength) {
+      // Not a NAFAR ticket nor a well-formed code: nobody was let in, and
+      // there is nothing worth sending to the server.
+      final d = const GateDecision(GateResult.invalid);
+      _set(state.copyWith(lastDecision: d));
+      return d;
+    }
     final decision = isQr
         ? await gate.scan(qr: text, entry: entry)
-        : await gate.scan(code: text, entry: entry);
+        : await gate.scan(code: code, entry: entry);
     final scan = ScanRequest(
       scanId: const Uuid().v4(),
       qrPayload: isQr ? text : null,
-      code: isQr ? null : text,
+      code: code,
       direction: entry ? ScanDirection.entry : ScanDirection.exit,
       deviceId: _deviceId ?? 'app',
       scannedAt: DateTime.now(),
       localResult: decision.result.apiValue,
     );
-    final next = snap.copyWith(
+    final current = state.snapshot!; // re-read after the awaits above
+    final next = current.copyWith(
       inside: {...gate.inside},
-      pending: [...snap.pending, scan],
+      pending: [...current.pending, scan],
     );
     await _store.save(_eventVenueId, next);
-    state = state.copyWith(snapshot: next, lastDecision: decision);
+    _set(state.copyWith(snapshot: next, lastDecision: decision));
     unawaited(sync());
     return decision;
   }
 
+  /// Longest input sent to the server (`ScanIn.qr_payload` max length).
+  static const maxInputLength = 200;
+
   /// Sends unsynced scans; safe to call any time (idempotent server-side).
   Future<void> sync() async {
     final snap = state.snapshot;
-    if (snap == null || snap.pending.isEmpty || state.syncing) return;
-    state = state.copyWith(syncing: true);
-    final sent = snap.pending;
+    if (!mounted || snap == null || snap.pending.isEmpty || state.syncing) {
+      return;
+    }
+    _set(state.copyWith(syncing: true));
     try {
-      final out = await _repo.batch(_eventVenueId, sent);
-      final done = {for (final o in out) o.scanId};
-      final flagged = out.where((o) => o.flagged && !o.replayed).length;
+      final sent = snap.pending;
+      var outcomes = <ScanOutcome>[];
+      final dropped = <String>{};
+      try {
+        outcomes = await _repo.batch(_eventVenueId, sent);
+      } on ApiException catch (e) {
+        if (e.isNetworkError || (e.statusCode ?? 500) >= 500) rethrow;
+        // A malformed scan must not block the whole queue forever: send them
+        // one by one and set aside those the server cannot read.
+        for (final s in sent) {
+          try {
+            outcomes.addAll(await _repo.batch(_eventVenueId, [s]));
+          } on ApiException catch (e2) {
+            if (e2.isNetworkError || (e2.statusCode ?? 500) >= 500) rethrow;
+            dropped.add(s.scanId);
+          }
+        }
+      }
+      final done = {for (final o in outcomes) o.scanId, ...dropped};
+      final flagged = outcomes.where((o) => o.flagged && !o.replayed).length;
       final current = state.snapshot ?? snap;
       final next = current.copyWith(
         pending:
@@ -177,10 +252,10 @@ class GateController extends StateNotifier<GateState> {
         lastSync: DateTime.now(),
       );
       await _store.save(_eventVenueId, next);
-      if (mounted) state = state.copyWith(snapshot: next, syncing: false);
-    } on ApiException {
-      // Offline: the scans stay queued on the device.
-      if (mounted) state = state.copyWith(syncing: false);
+      _set(state.copyWith(snapshot: next, syncing: false));
+    } on Object {
+      // Offline (or any other failure): the scans stay queued on the device.
+      _set(state.copyWith(syncing: false));
     }
   }
 }

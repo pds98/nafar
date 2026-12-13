@@ -28,6 +28,9 @@ class FakeScanRepository extends ScanRepository {
   final synced = <ScanRequest>[];
   Set<String> flagIds = <String>{};
 
+  /// Scan ids the server refuses to read (HTTP 422).
+  Set<String> unreadable = <String>{};
+
   void _net() {
     if (!online) {
       throw const ApiException(message: 'offline', isNetworkError: true);
@@ -56,6 +59,9 @@ class FakeScanRepository extends ScanRepository {
   Future<List<ScanOutcome>> batch(
       String eventVenueId, List<ScanRequest> scans) async {
     _net();
+    if (scans.any((s) => unreadable.contains(s.scanId))) {
+      throw const ApiException(message: 'unprocessable', statusCode: 422);
+    }
     synced.addAll(scans);
     return [
       for (final s in scans)
@@ -111,7 +117,65 @@ void main() {
       'rejected_invalid',
       'rejected_already_inside'
     ]);
-    expect(repo.synced.first.code, _fx['code']);
+    expect(repo.synced.first.code, (_fx['code'] as String).replaceAll('-', ''));
+    ctrl.dispose();
+  });
+
+  test('two quick checks are applied one after the other', () async {
+    final repo = FakeScanRepository()..online = false;
+    final ctrl = GateController(_evId, repo, GateStore(InMemorySecureStore()));
+    await _settle();
+    repo.online = true;
+    await ctrl.downloadList();
+    repo.online = false;
+    final qr = _fx['qr_valid'] as String;
+    final both = await Future.wait([
+      ctrl.check(qr, entry: true),
+      ctrl.check(qr, entry: true),
+    ]);
+    expect(both.map((d) => d!.result),
+        [GateResult.accepted, GateResult.alreadyInside]);
+    await _settle();
+    expect(ctrl.state.pending, 2);
+    ctrl.dispose();
+  });
+
+  test('typing mistakes are not queued for the server', () async {
+    final repo = FakeScanRepository();
+    final ctrl = GateController(_evId, repo, GateStore(InMemorySecureStore()));
+    await _settle();
+    await ctrl.downloadList();
+    repo.online = false;
+    for (final junk in ['hello', 'ABCD', 'x' * 300]) {
+      expect((await ctrl.check(junk, entry: true))!.result, GateResult.invalid);
+    }
+    await _settle();
+    expect(ctrl.state.pending, 0);
+    // A well-formed code is queued in its normalised form.
+    final typed = (_fx['code'] as String).toLowerCase();
+    expect((await ctrl.check(typed, entry: true))!.result, GateResult.accepted);
+    await _settle();
+    expect(ctrl.state.snapshot!.pending.single.code,
+        (_fx['code'] as String).replaceAll('-', ''));
+    ctrl.dispose();
+  });
+
+  test('a scan the server cannot read does not block the queue', () async {
+    final repo = FakeScanRepository();
+    final ctrl = GateController(_evId, repo, GateStore(InMemorySecureStore()));
+    await _settle();
+    await ctrl.downloadList();
+    repo.online = false;
+    await ctrl.check(_fx['qr_valid'] as String, entry: true);
+    await ctrl.check(_fx['code'] as String, entry: true);
+    await _settle();
+    expect(ctrl.state.pending, 2);
+    repo.unreadable = {ctrl.state.snapshot!.pending.first.scanId};
+    repo.online = true;
+    await ctrl.sync();
+    expect(ctrl.state.pending, 0);
+    expect(repo.synced.length, 1);
+    expect(ctrl.state.syncing, isFalse);
     ctrl.dispose();
   });
 
