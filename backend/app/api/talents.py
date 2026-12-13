@@ -36,7 +36,7 @@ from app.models import (
     utcnow,
 )
 from app.phone import normalize_phone
-from app.rbac import P, Target
+from app.rbac import P, Target, has_permission
 from app.schemas import (
     CandidateIdentityOut,
     CandidateIn,
@@ -49,6 +49,7 @@ from app.schemas import (
     ConsentIn,
     CriterionIn,
     DecisionIn,
+    DuplicateReviewIn,
     JurorIn,
     JurorOut,
     MySubmissionOut,
@@ -64,6 +65,7 @@ router = APIRouter(tags=["talents"])
 # consents given on an older version stay valid for what they covered, new ones use the new text.
 CONSENT_TEXT_VERSION = "2026-12"
 ADULT_AGE = 18
+MAX_CHILDREN = 12
 TUS_VERSION = "1.0.0"
 ANON_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L: read aloud in deliberation
 ACTIVE = (SubmissionStatus.UPLOADING, SubmissionStatus.PROCESSING, SubmissionStatus.READY,
@@ -216,6 +218,10 @@ def add_juror(comp_id: uuid.UUID, data: JurorIn, p: Principal = Depends(current_
                 user = None
     if user is None:
         raise not_found("user")
+    target = _comp_target(comp.id)
+    if any(has_permission(list(user.roles), perm, target) for perm in (P.RUBRIC_CONFIGURE, P.PROFILE_PUBLIC_APPROVE)):
+        # Committee members see identities (conflict matching): they cannot also judge anonymously.
+        raise conflict("committee_cannot_judge", "A committee member cannot be a juror of the same competition")
     exists = db.scalar(select(RoleAssignment.id).where(
         RoleAssignment.user_id == user.id, RoleAssignment.role == Role.JUROR,
         RoleAssignment.scope_type == ScopeType.COMPETITION, RoleAssignment.scope_id == str(comp.id)))
@@ -240,9 +246,18 @@ def start_judging(comp_id: uuid.UUID, p: Principal = Depends(current_principal),
         raise conflict("bad_status", f"Cannot start judging a {comp.status.value} competition")
     if len(jury_service.competition_jurors(db, comp.id)) < comp.jurors_per_submission:
         raise conflict("not_enough_jurors", f"At least {comp.jurors_per_submission} jurors are needed")
-    for sub in db.scalars(select(Submission).where(
-            Submission.competition_id == comp.id,
-            Submission.status.in_((SubmissionStatus.UPLOADING, SubmissionStatus.PROCESSING)))).all():
+    pending = db.scalar(select(func.count()).select_from(ConflictDeclaration).where(
+        ConflictDeclaration.competition_id == comp.id, ConflictDeclaration.reviewed_at.is_(None)))
+    if pending:
+        # Matching during judging would let a juror see which code disappeared: all before.
+        raise conflict("conflicts_pending", f"{pending} conflict declarations are not reviewed yet")
+    subs = db.scalars(select(Submission).where(
+        Submission.competition_id == comp.id,
+        Submission.status.in_((SubmissionStatus.UPLOADING, SubmissionStatus.PROCESSING)))
+        .order_by(Submission.id).with_for_update()).all()
+    if any(s.status == SubmissionStatus.PROCESSING for s in subs):
+        raise conflict("processing_pending", "Some complete uploads are still being prepared: try again shortly")
+    for sub in subs:  # never finished uploading
         sub.status, sub.status_reason = SubmissionStatus.REJECTED, "incomplete_at_close"
         if sub.media is not None:
             media.delete_files(sub.media)
@@ -283,31 +298,21 @@ def list_conflicts(comp_id: uuid.UUID, p: Principal = Depends(current_principal)
 @router.put("/conflicts/{conflict_id}/review", response_model=ConflictAdminOut)
 def review_conflict(conflict_id: uuid.UUID, data: ConflictReviewIn, p: Principal = Depends(current_principal),
                     db: Session = Depends(get_db)):
-    """Match a declaration to a candidate (or to nobody). A match takes that candidate's auditions
-    away from the juror, even mid-judging (their marks for it no longer count), and refills."""
+    """Match a declaration to a candidate (or to nobody), before judging: that candidate's auditions
+    will never be given to the juror."""
     decl = db.scalars(select(ConflictDeclaration).where(ConflictDeclaration.id == conflict_id).with_for_update()).first()
     if decl is None:
         raise not_found("conflict")
     _committee(p, decl.competition_id)
+    if decl.juror_user_id == p.id:
+        raise forbidden("Someone else reviews your own declaration")
     comp = _load_comp(db, decl.competition_id, lock=True)
-    if comp.status == CompetitionStatus.PUBLISHED:
-        raise conflict("bad_status", "Results are published")
+    if comp.status not in (CompetitionStatus.DRAFT, CompetitionStatus.OPEN):
+        raise conflict("bad_status", "Conflicts are reviewed before judging starts")
     if data.matched_candidate_id is not None and db.scalar(select(Submission.id).where(
             Submission.competition_id == comp.id, Submission.candidate_id == data.matched_candidate_id).limit(1)) is None:
         raise not_found("candidate")
     decl.matched_candidate_id, decl.reviewed_by, decl.reviewed_at = data.matched_candidate_id, p.id, utcnow()
-    if data.matched_candidate_id is not None:
-        now = utcnow()
-        for a in db.scalars(select(JuryAssignment).join(Submission).where(
-                Submission.competition_id == comp.id, Submission.candidate_id == data.matched_candidate_id,
-                JuryAssignment.juror_user_id == decl.juror_user_id, JuryAssignment.recused_at.is_(None))).all():
-            a.recused_at, a.recusal_reason = now, "conflict_matched"
-        db.flush()
-        if comp.status == CompetitionStatus.JUDGING:
-            for sub in db.scalars(select(Submission).where(Submission.competition_id == comp.id,
-                                                           Submission.candidate_id == data.matched_candidate_id,
-                                                           Submission.status == SubmissionStatus.READY)).all():
-                jury_service.fill(db, comp, sub)
     audit(db, p.id, "conflict.reviewed", "conflict_declaration", decl.id, matched=data.matched_candidate_id)
     db.commit()
     return next(c for c in list_conflicts(comp.id, p, db) if c.id == decl.id)
@@ -355,7 +360,7 @@ def decide(submission_id: uuid.UUID, data: DecisionIn, p: Principal = Depends(cu
         raise not_found("submission")
     p.require(P.QUALIFICATION_DECIDE, _comp_target(sub.competition_id))
     _committee(p, sub.competition_id)
-    comp = _load_comp(db, sub.competition_id)
+    comp = _load_comp(db, sub.competition_id, lock=True)  # serialised with publication
     if comp.status != CompetitionStatus.JUDGING:
         raise conflict("bad_status", "Decisions are taken while judging, before publication")
     if sub.status != SubmissionStatus.READY:
@@ -388,6 +393,30 @@ def publish(comp_id: uuid.UUID, p: Principal = Depends(current_principal), db: S
     db.commit()
     db.expire_all()
     return _comp_out(_load_comp(db, comp.id))
+
+
+@router.put("/submissions/{submission_id}/duplicate-review", response_model=ResultRowOut | None)
+def review_duplicate(submission_id: uuid.UUID, data: DuplicateReviewIn, p: Principal = Depends(current_principal),
+                     db: Session = Depends(get_db)):
+    """The committee listens to both and decides: a genuine new audition goes on, a copy is refused."""
+    sub = db.scalars(select(Submission).where(Submission.id == submission_id).with_for_update()).first()
+    if sub is None:
+        raise not_found("submission")
+    _committee(p, sub.competition_id)
+    comp = _load_comp(db, sub.competition_id, lock=True)
+    if sub.status != SubmissionStatus.DUPLICATE or comp.status == CompetitionStatus.PUBLISHED:
+        raise conflict("bad_status", "Only a held duplicate of an unpublished competition can be reviewed")
+    if data.accept:
+        sub.status, sub.status_reason = SubmissionStatus.READY, "duplicate_cleared"
+        db.flush()
+        if comp.status == CompetitionStatus.JUDGING:
+            jury_service.fill(db, comp, sub)
+    else:
+        sub.status, sub.status_reason = SubmissionStatus.REJECTED, "duplicate_confirmed"
+        _erase_media(sub)
+    audit(db, p.id, "submission.duplicate_reviewed", "submission", sub.id, accepted=data.accept)
+    db.commit()
+    return next((r for r in _results(db, _load_comp(db, comp.id)) if r.submission_id == sub.id), None)
 
 
 # ------------------------------------------------------------------ candidates and consent
@@ -423,6 +452,13 @@ def create_candidate(data: CandidateIn, p: Principal = Depends(current_principal
         if data.consent is None:
             raise conflict("consent_required", "Parental consent is required for a minor")
         _check_consent_version(data.consent)
+    mine = db.execute(select(Candidate.is_self, func.count()).where(Candidate.manager_user_id == p.id)
+                      .group_by(Candidate.is_self)).all()
+    counts = {bool(k): n for k, n in mine}
+    if data.is_self and counts.get(True):
+        raise conflict("already_registered", "You are already registered as a candidate")
+    if not data.is_self and counts.get(False, 0) >= MAX_CHILDREN:
+        raise conflict("too_many_children", f"At most {MAX_CHILDREN} children per parent account")
     c = Candidate(manager_user_id=p.id, is_self=data.is_self, full_name=data.full_name,
                   birth_date=data.birth_date, region=data.region)
     db.add(c)
@@ -449,11 +485,17 @@ def _own_candidate(db: Session, candidate_id: uuid.UUID, p: Principal) -> Candid
     return c
 
 
+def _erase_media(sub: Submission) -> None:
+    """Files and everything derived from the voice (waveform, fingerprint, duration)."""
+    if sub.media is not None:
+        media.delete_files(sub.media)
+        sub.media.peaks = sub.media.pcm_sha256 = sub.media.duration_s = None
+
+
 def _withdraw(db: Session, sub: Submission, actor: uuid.UUID, reason: str) -> None:
     """Take an audition out everywhere: files deleted, jury marks and assignments erased."""
     sub.status, sub.status_reason = SubmissionStatus.WITHDRAWN, reason
-    if sub.media is not None:
-        media.delete_files(sub.media)
+    _erase_media(sub)
     for a in db.scalars(select(JuryAssignment).where(JuryAssignment.submission_id == sub.id)).all():
         db.delete(a)  # cascades to its evaluation
     audit(db, actor, "submission.withdrawn", "submission", sub.id, reason=reason)
@@ -486,6 +528,9 @@ def revoke_consent(candidate_id: uuid.UUID, p: Principal = Depends(current_princ
             Submission.candidate_id == c.id, Submission.status.in_(ACTIVE),
             Competition.status != CompetitionStatus.PUBLISHED).with_for_update(of=Submission)).all():
         _withdraw(db, sub, p.id, "consent_revoked")
+    # Published competitions keep their decision, but the child's recordings go too.
+    for sub in db.scalars(select(Submission).where(Submission.candidate_id == c.id).with_for_update()).all():
+        _erase_media(sub)
     audit(db, p.id, "consent.revoked", "candidate", c.id)
     db.commit()
     return _candidate_out(db, c)
@@ -547,8 +592,9 @@ def create_submission(comp_id: uuid.UUID, data: SubmissionIn, request: Request,
     if not c.is_self and db.scalar(select(GuardianConsent.id).where(
             GuardianConsent.candidate_id == c.id, GuardianConsent.revoked_at.is_(None))) is None:
         raise conflict("consent_required", "Parental consent is required for a minor")
-    if db.scalar(select(Submission.id).where(Submission.competition_id == comp.id, Submission.candidate_id == c.id,
-                                             Submission.status != SubmissionStatus.WITHDRAWN)) is not None:
+    if db.scalar(select(Submission.id).where(
+            Submission.competition_id == comp.id, Submission.candidate_id == c.id,
+            Submission.status.not_in((SubmissionStatus.WITHDRAWN, SubmissionStatus.REJECTED)))) is not None:
         raise conflict("already_applied", "This candidate already has an audition in this competition")
     sub = Submission(competition_id=comp.id, candidate_id=c.id, submitted_by=p.id, riwaya=data.riwaya,
                      anon_code=_new_anon_code(db))
@@ -653,6 +699,8 @@ async def tus_patch(asset_id: uuid.UUID, request: Request,
     _require_tus(tus_resumable)
     if content_type != "application/offset+octet-stream":
         raise DomainError(415, "bad_content_type", "Content-Type: application/offset+octet-stream")
+    await run_in_threadpool(_load_upload, db, asset_id, p)  # strangers get 404 before sending megabytes
+    db.rollback()
     body = bytearray()
     async for chunk in request.stream():
         body += chunk

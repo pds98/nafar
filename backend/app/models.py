@@ -747,6 +747,10 @@ class Candidate(Base):
     """
 
     __tablename__ = "candidates"
+    __table_args__ = (
+        # an adult applies once, as themself; children are added one by one by their parent
+        Index("uq_candidate_self", "manager_user_id", unique=True, postgresql_where=text("is_self")),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     manager_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
@@ -779,9 +783,9 @@ class Submission(Base):
 
     __tablename__ = "submissions"
     __table_args__ = (
-        # one live audition per candidate and competition (a withdrawn one may be replaced)
+        # one live audition per candidate and competition (a withdrawn or rejected one may be replaced)
         Index("uq_submission_candidate", "competition_id", "candidate_id", unique=True,
-              postgresql_where=text("status <> 'withdrawn'")),
+              postgresql_where=text("status NOT IN ('withdrawn', 'rejected')")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -825,6 +829,7 @@ class MediaAsset(Base):
     peaks: Mapped[list | None] = mapped_column(JSON)  # 64 values 0..100: the waveform jurors see
     pcm_sha256: Mapped[str | None] = mapped_column(String(64), index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # worker lease
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -843,7 +848,8 @@ class JuryAssignment(Base):
     recusal_reason: Mapped[str | None] = mapped_column(String(40))
 
     submission: Mapped[Submission] = relationship()
-    evaluation: Mapped["Evaluation | None"] = relationship(back_populates="assignment", uselist=False)
+    evaluation: Mapped["Evaluation | None"] = relationship(back_populates="assignment", uselist=False,
+                                                           cascade="all, delete-orphan", passive_deletes=True)
 
 
 class Evaluation(Base):

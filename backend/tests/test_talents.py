@@ -387,3 +387,84 @@ def test_juror_of_one_competition_sees_nothing_of_another(client):
     assert client.post(f"/competitions/{cid_b}/conflicts", headers=jurors_a[0].h,
                        json={"person_name": "Quelqu'un", "relation": "voisin"}).status_code == 403
     assert ScopeType.COMPETITION and Submission  # imported models used above
+
+
+def test_revoking_consent_after_marks_erases_everything(client):
+    cid, committee, jurors = committee_competition(client, jurors=1, per=1)
+    parent = make_user(Role.LISTENER)
+    cand = candidate(client, parent, "Enfant fictif", "Fatick", minor=True)
+    sid = apply(client, parent, cid, cand, audition_file(1000))
+    process()
+    client.post(f"/competitions/{cid}/start-judging", headers=committee.h)
+    a = client.get("/jury/assignments", headers=jurors[0].h).json()[0]
+    client.put(f"/jury/assignments/{a['id']}/evaluation", headers=jurors[0].h,
+               json={"scores": {"tajwid": 20, "makharij": 20, "souffle": 20}, "feedback": "Retour écrit du juré."})
+    r = client.post(f"/talent/candidates/{cand}/consent/revoke", headers=parent.h)
+    assert r.status_code == 200, r.text
+    assert my_sub(client, parent, sid)["status"] == "withdrawn"
+    assert client.get("/jury/assignments", headers=jurors[0].h).json() == []
+    with SessionLocal() as db:
+        from app.models import Evaluation, JuryAssignment
+
+        asset = db.query(MediaAsset).filter_by(submission_id=uuid.UUID(sid)).one()
+        assert (asset.anon_path, asset.peaks, asset.pcm_sha256, asset.duration_s) == (None, None, None, None)
+        assert db.query(JuryAssignment).count() == 0 and db.query(Evaluation).count() == 0
+
+
+def test_a_rejected_file_can_be_replaced_and_a_withdrawal_during_processing_keeps_nothing(client):
+    cid, _, _ = committee_competition(client)
+    me = make_user(Role.LISTENER)
+    cand = candidate(client, me, "Récitant fictif", "Kolda")
+    assert client.post("/talent/candidates", headers=me.h, json={
+        "is_self": True, "full_name": "Encore moi", "birth_date": "1990-01-01", "region": "Kolda"}).json()["detail"][
+        "code"] == "already_registered"
+    sid = apply(client, me, cid, cand, audition_file(1100, seconds=2))  # too short
+    process()
+    assert my_sub(client, me, sid)["status_reason"] == "too_short"
+    sid2 = apply(client, me, cid, cand, audition_file(1100))  # a new try is allowed
+    # Withdrawn while the worker anonymises it: the worker's result is thrown away.
+    from app.services.media import _claim, _finish, anonymise
+
+    with SessionLocal() as db:
+        asset_id, raw = _claim(db)
+        out = anonymise(media.abs_path(raw), media.abs_path("anon/race-test.m4a"))
+        assert client.post(f"/talent/submissions/{sid2}/withdraw", headers=me.h).status_code == 200
+        _finish(db, asset_id, ("anon/race-test.m4a", *out))
+    assert not media.abs_path("anon/race-test.m4a").exists()
+    assert my_sub(client, me, sid2)["status"] == "withdrawn"
+
+
+def test_judging_waits_for_processing_and_conflicts_and_committee_cannot_judge(client):
+    cid, committee, jurors = committee_competition(client, jurors=1, per=1)
+    other_committee = make_user(Role.COMMITTEE)
+    r = client.post(f"/competitions/{cid}/jurors", headers=committee.h, json={"user_id": str(other_committee.id)})
+    assert r.json()["detail"]["code"] == "committee_cannot_judge"
+    me = make_user(Role.LISTENER)
+    apply(client, me, cid, candidate(client, me, "Récitant fictif", "Matam"), audition_file(1200))
+    r = client.post(f"/competitions/{cid}/start-judging", headers=committee.h)
+    assert r.json()["detail"]["code"] == "processing_pending"  # a complete upload is never thrown away
+    process()
+    client.post(f"/competitions/{cid}/conflicts", headers=jurors[0].h, json={"person_name": "Voisin", "relation": "voisin"})
+    assert client.post(f"/competitions/{cid}/start-judging", headers=committee.h).json()["detail"]["code"] == \
+        "conflicts_pending"
+    decl = client.get(f"/competitions/{cid}/conflicts", headers=committee.h).json()[0]
+    client.put(f"/conflicts/{decl['id']}/review", headers=committee.h, json={"matched_candidate_id": None})
+    assert client.post(f"/competitions/{cid}/start-judging", headers=committee.h).status_code == 200
+    r = client.post(f"/competitions/{cid}/conflicts", headers=jurors[0].h, json={"person_name": "Autre", "relation": "ami"})
+    assert r.json()["detail"]["code"] == "judging_started"  # no matching mid-judging: it would reveal a code
+    a = client.get("/jury/assignments", headers=jurors[0].h).json()[0]
+    audio = client.get(a["audio_url"], headers=jurors[0].h)
+    assert "last-modified" not in audio.headers and "etag" not in audio.headers
+
+
+def test_the_committee_rules_on_held_duplicates(client):
+    cid, committee, _ = committee_competition(client, jurors=3, per=3)
+    a, b = make_user(Role.LISTENER), make_user(Role.LISTENER)
+    apply(client, a, cid, candidate(client, a, "Premier fictif", "Dakar"), audio := audition_file(1300))
+    s2 = apply(client, b, cid, candidate(client, b, "Second fictif", "Dakar"), audio)
+    process()
+    assert my_sub(client, b, s2)["status"] == "duplicate"
+    client.post(f"/competitions/{cid}/start-judging", headers=committee.h)
+    r = client.put(f"/submissions/{s2}/duplicate-review", headers=committee.h, json={"accept": True})
+    assert r.status_code == 200 and r.json()["status"] == "ready"
+    assert client.get(f"/competitions/{cid}/admin", headers=committee.h).json()["missing_juror_slots"] == 0

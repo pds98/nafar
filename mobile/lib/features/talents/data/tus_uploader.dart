@@ -97,13 +97,19 @@ class TusUploader {
   }) async {
     _cancelled = false;
     final total = source.length;
-    final url = await _transport.create(submissionId, total);
-    var offset = await _transport.offset(url);
-    onProgress?.call(offset, total);
+    String? url;
+    var offset = 0;
+    var needOffset = true;
     var failures = 0;
-    while (offset < total) {
-      if (_cancelled) return;
+    while (!_cancelled) {
       try {
+        url ??= await _transport.create(submissionId, total);
+        if (needOffset) {
+          offset = await _transport.offset(url); // where the server stopped
+          needOffset = false;
+          onProgress?.call(offset, total);
+        }
+        if (offset >= total) return;
         final n = (total - offset) < chunkSize ? total - offset : chunkSize;
         final bytes = await source.read(offset, n);
         offset = await _transport.patch(url, offset, bytes);
@@ -111,19 +117,14 @@ class TusUploader {
         onProgress?.call(offset, total);
       } on Object catch (e) {
         final api = ApiException.from(e);
-        // 409: the server holds a different offset (a piece got through
-        // after all). Other client errors will not heal by retrying.
+        // A cut, a server hiccup, or a piece that got through after all
+        // (409 offset_mismatch). Anything else will not heal by retrying.
         final retryable = api.isNetworkError ||
-            api.statusCode == 409 ||
+            (api.statusCode == 409 && api.code == 'offset_mismatch') ||
             (api.statusCode ?? 0) >= 500;
         if (!retryable || ++failures > maxRetries) throw api;
         await Future<void>.delayed(_backoff(failures));
-        try {
-          offset = await _transport.offset(url);
-          onProgress?.call(offset, total);
-        } on Object {
-          // still offline: the next loop turn tries again
-        }
+        needOffset = true;
       }
     }
   }

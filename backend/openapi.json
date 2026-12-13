@@ -4011,7 +4011,7 @@
      "talents"
     ],
     "summary": "Review Conflict",
-    "description": "Match a declaration to a candidate (or to nobody). A match takes that candidate's auditions\naway from the juror, even mid-judging (their marks for it no longer count), and refills.",
+    "description": "Match a declaration to a candidate (or to nobody), before judging: that candidate's auditions\nwill never be given to the juror.",
     "operationId": "review_conflict_conflicts__conflict_id__review_put",
     "security": [
      {
@@ -4207,6 +4207,73 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/submissions/{submission_id}/duplicate-review": {
+   "put": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Review Duplicate",
+    "description": "The committee listens to both and decides: a genuine new audition goes on, a copy is refused.",
+    "operationId": "review_duplicate_submissions__submission_id__duplicate_review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "submission_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Submission Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DuplicateReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/ResultRowOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Review Duplicate Submissions  Submission Id  Duplicate Review Put"
         }
        }
       }
@@ -6589,6 +6656,19 @@
     },
     "type": "object",
     "title": "DrawIn"
+   },
+   "DuplicateReviewIn": {
+    "properties": {
+     "accept": {
+      "type": "boolean",
+      "title": "Accept"
+     }
+    },
+    "type": "object",
+    "required": [
+     "accept"
+    ],
+    "title": "DuplicateReviewIn"
    },
    "EstimateIn": {
     "properties": {

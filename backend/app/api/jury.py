@@ -8,8 +8,7 @@ Exit criterion of the increment: a juror marks 20 auditions without ever receivi
 
 import uuid
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -108,9 +107,10 @@ def audio(assignment_id: uuid.UUID, p: Principal = Depends(current_principal), d
     asset = a.submission.media
     if asset is None or not asset.anon_path:
         raise not_found("audio")
-    return FileResponse(media.abs_path(asset.anon_path), media_type="audio/mp4",
-                        filename=f"{a.submission.anon_code}.m4a",
-                        headers={"Cache-Control": "private, no-store"})
+    # Plain bytes: no Last-Modified or ETag that could hint at when the candidate sent it.
+    return Response(media.abs_path(asset.anon_path).read_bytes(), media_type="audio/mp4",
+                    headers={"Cache-Control": "private, no-store",
+                             "Content-Disposition": f'inline; filename="{a.submission.anon_code}.m4a"'})
 
 
 @router.put("/jury/assignments/{assignment_id}/evaluation", response_model=EvaluationOut)
@@ -165,8 +165,11 @@ def declare_conflict(comp_id: uuid.UUID, data: ConflictIn, p: Principal = Depend
     against the candidates; you are never told whether someone matched."""
     _juror_of(p, comp_id)
     comp = db.get(Competition, comp_id)
-    if comp is None or comp.status == CompetitionStatus.PUBLISHED:
+    if comp is None:
         raise not_found("competition")
+    if comp.status not in (CompetitionStatus.DRAFT, CompetitionStatus.OPEN):
+        # During judging, use "I recognise this voice" on the audition itself.
+        raise conflict("judging_started", "Declare conflicts before judging starts")
     d = ConflictDeclaration(competition_id=comp_id, juror_user_id=p.id, person_name=data.person_name.strip(),
                             relation=data.relation.strip())
     db.add(d)

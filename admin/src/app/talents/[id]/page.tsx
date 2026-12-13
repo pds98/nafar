@@ -470,6 +470,17 @@ function Results({
     void load();
   }, [load]);
 
+  async function reviewDuplicate(row: ResultRowOut, accept: boolean) {
+    setError(null);
+    try {
+      await api.reviewDuplicate(row.submission_id, accept);
+      await load();
+      onDecided();
+    } catch (e) {
+      setError(e);
+    }
+  }
+
   async function decide(row: ResultRowOut, decision: Decision) {
     setError(null);
     try {
@@ -518,7 +529,25 @@ function Results({
                 <td className="mono">{r.anon_code}</td>
                 <td>
                   {r.status === "duplicate" ? (
-                    <span className="badge warn">doublon</span>
+                    <div className="stack" style={{ gap: 4 }}>
+                      <span className="badge warn">doublon à examiner</span>
+                      {comp.status !== "published" && (
+                        <div className="row">
+                          <button
+                            className="secondary"
+                            onClick={() => reviewDuplicate(r, true)}
+                          >
+                            Nouvelle audition
+                          </button>
+                          <button
+                            className="secondary"
+                            onClick={() => reviewDuplicate(r, false)}
+                          >
+                            Copie : refuser
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     `${r.evaluations}/${r.expected}`
                   )}

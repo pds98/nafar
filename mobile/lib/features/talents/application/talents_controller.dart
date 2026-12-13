@@ -138,6 +138,8 @@ class TalentsController extends StateNotifier<TalentsState> {
       _clearUpload(submissionId);
       await load();
     } on Object catch (e) {
+      if (!mounted)
+        return; // left the screen: it resumes from the server's offset next time
       final last = state.uploads[submissionId];
       _setUpload(
         submissionId,

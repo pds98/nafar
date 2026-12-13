@@ -33,6 +33,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_candidates_manager_user_id"), "candidates", ["manager_user_id"], unique=False)
+    op.create_index(
+        "uq_candidate_self", "candidates", ["manager_user_id"], unique=True, postgresql_where=sa.text("is_self")
+    )
     op.create_table(
         "competitions",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -210,7 +213,7 @@ def upgrade() -> None:
         "submissions",
         ["competition_id", "candidate_id"],
         unique=True,
-        postgresql_where=sa.text("status <> 'withdrawn'"),
+        postgresql_where=sa.text("status NOT IN ('withdrawn', 'rejected')"),
     )
     op.create_table(
         "jury_assignments",
@@ -242,6 +245,7 @@ def upgrade() -> None:
         sa.Column("peaks", sa.JSON(), nullable=True),
         sa.Column("pcm_sha256", sa.String(length=64), nullable=True),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("claimed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("processed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["submission_id"], ["submissions.id"], ondelete="CASCADE"),
@@ -271,7 +275,9 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_jury_assignments_juror_user_id"), table_name="jury_assignments")
     op.drop_table("jury_assignments")
     op.drop_index(
-        "uq_submission_candidate", table_name="submissions", postgresql_where=sa.text("status <> 'withdrawn'")
+        "uq_submission_candidate",
+        table_name="submissions",
+        postgresql_where=sa.text("status NOT IN ('withdrawn', 'rejected')"),
     )
     op.drop_index(op.f("ix_submissions_competition_id"), table_name="submissions")
     op.drop_index(op.f("ix_submissions_candidate_id"), table_name="submissions")
@@ -285,6 +291,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_conflict_declarations_competition_id"), table_name="conflict_declarations")
     op.drop_table("conflict_declarations")
     op.drop_table("competitions")
+    op.drop_index("uq_candidate_self", table_name="candidates", postgresql_where=sa.text("is_self"))
     op.drop_index(op.f("ix_candidates_manager_user_id"), table_name="candidates")
     op.drop_table("candidates")
     # ### end Alembic commands ###

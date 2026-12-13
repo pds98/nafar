@@ -552,6 +552,10 @@ export class ApiError extends Error {
 const ERROR_MESSAGES_FR: Record<string, string> = {
   invalid_credentials: "Identifiants incorrects.",
   invalid_token: "Session expirée. Veuillez vous reconnecter.",
+  committee_cannot_judge: "Un membre du comité ne peut pas être juré du même concours.",
+  conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
+  processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
+  judging_started: "L'évaluation a commencé : utilisez « Je reconnais cette voix » sur l'audition.",
   rubric_frozen: "La grille est figée depuis le début de l'évaluation.",
   rubric_missing: "Définissez la grille avant d'ouvrir les candidatures.",
   not_enough_jurors: "Pas assez de jurés pour le nombre de jurés par audition.",
@@ -1020,6 +1024,12 @@ export const api = {
   results: (id: string) => request<ResultRowOut[]>(`/competitions/${enc(id)}/results`),
   decide: (submissionId: string, decision: Decision, note: string) =>
     request<ResultRowOut>(`/submissions/${enc(submissionId)}/decision`, { method: "PUT", body: { decision, note } }),
+  /** Held duplicate: accept (a genuine new audition) or refuse (a copy). */
+  reviewDuplicate: (submissionId: string, accept: boolean) =>
+    request<ResultRowOut | null>(`/submissions/${enc(submissionId)}/duplicate-review`, {
+      method: "PUT",
+      body: { accept },
+    }),
   publishResults: (id: string) => request<CompetitionOut>(`/competitions/${enc(id)}/publish`, { method: "POST" }),
 
   // talents: jury

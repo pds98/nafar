@@ -254,20 +254,32 @@ ce que le juré reçoit, audio compris).
   l'`Upload-Offset` attendu, 409 sinon). Morceaux de 8 Mo au plus côté serveur, 256 Ko côté appli ;
   l'appli redemande l'offset après chaque coupure et ne renvoie rien deux fois.
 - **Anonymisation** (worker, ffmpeg) : copie AAC mono sans vidéo (ni visage ni pochette), toutes les
-  métadonnées retirées, drapeaux bit-exact (même pas la version de l'encodeur) ; l'original est
-  supprimé. Durée 5 s à 15 min. Empreinte SHA-256 du son décodé (8 kHz mono) : le même
+  métadonnées retirées, drapeaux bit-exact (même pas la version de l'encodeur), date du fichier
+  remise à zéro ; l'original est supprimé. Durée 5 s à 15 min, mesurée sur le son décodé (pas sur
+  l'en-tête du fichier) et décodage coupé à 15 min. ffmpeg ne lit que des fichiers locaux, dans des
+  formats audio connus (pas de liste de lecture ni d'accès réseau), avec un délai maximum. Le worker
+  prend un fichier en bail court, travaille hors transaction, puis réécrit en vérifiant que
+  l'audition n'a pas été retirée entre-temps (sinon il efface sa copie) ; les fichiers ne sont
+  supprimés qu'après validation de la transaction. Empreinte SHA-256 du son décodé (8 kHz mono) : le même
   enregistrement retagué ou réencapsulé est reconnu comme doublon et mis de côté pour le comité ; un
-  nouvel enregistrement de la même personne n'est pas un doublon.
-- **Jury** : le comité nomme les jurés d'un concours (rôle juré, portée `competition`). Au lancement
+  nouvel enregistrement de la même personne n'est pas un doublon. Le comité écoute et tranche
+  (nouvelle audition ou copie refusée). Un fichier refusé peut être remplacé par une nouvelle
+  candidature ; un adulte n'a qu'un profil de candidat, un parent au plus 12 enfants.
+- **Jury** : le comité nomme les jurés d'un concours (rôle juré, portée `competition`) ; un membre
+  du comité, qui voit les identités, ne peut pas être juré du même concours. Au lancement
   de l'évaluation, chaque audition prête va à N jurés (charge équilibrée, départage aléatoire). Un
   juré ne reçoit jamais l'audition d'un candidat qu'il gère ou dont il est le tuteur, ni celle d'un
   candidat que le comité a rapproché de l'une de ses déclarations de conflit (le juré n'est pas
-  informé du rapprochement). « Je reconnais cette voix » le récuse : l'audition passe à un autre
+  informé du rapprochement). Déclarations et rapprochements se font avant l'évaluation, qui ne
+  démarre pas tant qu'une déclaration n'est pas examinée ni qu'un envoi complet est en préparation :
+  pendant l'évaluation, un rapprochement ferait disparaître un code et le révélerait.
+  « Je reconnais cette voix » le récuse : l'audition passe à un autre
   juré. Notes indépendantes, sur chaque critère, définitives une fois envoyées, jamais montrées aux
   autres jurés ; total pondéré sur 100. Les notes ne sont pas écrites dans le journal d'audit.
 - **Décision et publication** : le comité qualifie ou non chaque audition, avec un motif, une fois
   toutes les notes reçues (audité). À la publication, le candidat voit la décision, la moyenne et les
-  retours écrits, sans savoir quel juré a écrit quoi ; jamais ses notes avant.
+  retours écrits, sans savoir quel juré a écrit quoi ; jamais ses notes avant. Retirer l'accord
+  parental efface aussi les enregistrements des concours déjà publiés (la décision reste).
 - **Riwaya** : chaque concours est en Hafs ou en Warsh, jamais les deux.
 - **Limites** : stockage local (`NAFAR_MEDIA_DIR`, volume partagé entre l'API et le worker) en
   attendant un stockage objet chiffré ; l'appli choisit un fichier audio (l'enregistrement direct

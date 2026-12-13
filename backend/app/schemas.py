@@ -824,6 +824,10 @@ class ResultRowOut(BaseModel):
     decision_note: str | None
 
 
+class DuplicateReviewIn(BaseModel):
+    accept: bool  # true: a genuine new audition; false: a copy, refused
+
+
 class DecisionIn(BaseModel):
     decision: Decision
     note: str = Field(min_length=3, max_length=2000)

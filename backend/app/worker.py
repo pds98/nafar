@@ -45,8 +45,7 @@ def run_once() -> dict[str, int]:
             log.exception("snapshot_lights failed")
     with SessionLocal() as db:
         try:
-            out["media"] = process_pending(db)  # anonymise complete audition uploads (ffmpeg)
-            db.commit()
+            out["media"] = process_pending(db)  # anonymise complete audition uploads (commits itself)
         except Exception:
             db.rollback()
             log.exception("process_pending failed")
