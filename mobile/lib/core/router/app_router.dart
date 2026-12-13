@@ -14,6 +14,8 @@ import '../../features/live/presentation/live_screen.dart';
 import '../../features/my_applications/presentation/my_applications_screen.dart';
 import '../../features/my_space/presentation/my_space_screen.dart';
 import '../../features/quran/presentation/quran_screen.dart';
+import '../../features/scan/presentation/gate_screen.dart';
+import '../../features/scan/presentation/gates_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
@@ -157,6 +159,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'settings',
                     builder: (_, __) => const SettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'gates',
+                    builder: (_, __) => const GatesScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: ':eventVenueId',
+                        builder: (_, state) => GateScreen(
+                          eventVenueId: state.pathParameters['eventVenueId']!,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

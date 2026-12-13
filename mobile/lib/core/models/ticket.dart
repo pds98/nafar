@@ -13,8 +13,8 @@ enum TicketStatus {
       };
 }
 
-/// `TicketOut`. One ticket per seat; the QR payload is MAC-signed server-side
-/// and verifiable offline by scanners (see `GET /event-venues/{id}/offline-manifest`).
+/// `TicketOut`. One ticket per seat; the QR payload carries an Ed25519
+/// signature that staff devices verify offline with NAFAR's public key.
 class Ticket {
   const Ticket({
     required this.id,
@@ -24,6 +24,7 @@ class Ticket {
     required this.status,
     required this.eventId,
     this.eventVenueId = '',
+    this.backupCode,
   });
 
   factory Ticket.fromJson(Json j) => Ticket(
@@ -34,6 +35,7 @@ class Ticket {
         seatIndex: jInt(j, 'seat_index'),
         status: TicketStatus.parse(jStringOrNull(j, 'status')),
         qrPayload: jString(j, 'qr_payload'),
+        backupCode: jStringOrNull(j, 'backup_code'),
       );
 
   final String id;
@@ -44,6 +46,10 @@ class Ticket {
   final TicketStatus status;
   final String qrPayload;
 
+  /// 8-character code sent by SMS (`XXXX-XXXX`), shared by the whole party:
+  /// staff type it when there is no phone to show (one entry per person).
+  final String? backupCode;
+
   Json toJson() => <String, dynamic>{
         'id': id,
         'application_id': applicationId,
@@ -52,5 +58,6 @@ class Ticket {
         'seat_index': seatIndex,
         'status': status == TicketStatus.unknown ? null : status.name,
         'qr_payload': qrPayload,
+        if (backupCode != null) 'backup_code': backupCode,
       };
 }

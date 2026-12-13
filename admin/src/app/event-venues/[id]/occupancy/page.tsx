@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type OccupancyOut as Occupancy } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
+import { ScanConflicts } from "@/components/ScanConflicts";
 
 const POLL_MS = 10_000;
 
@@ -189,6 +190,7 @@ export default function OccupancyPage() {
             </div>
           </section>
 
+          <ScanConflicts eventVenueId={id} />
           <section className="card">
             <h2>À distance</h2>
             <div className="stats">

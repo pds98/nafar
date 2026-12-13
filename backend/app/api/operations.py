@@ -17,21 +17,29 @@ from app.models import (
     ApplicationMode,
     ApplicationStatus,
     AuditLog,
+    Event,
+    EventStatus,
     EventVenue,
     RoleAssignment,
+    Scan,
     User,
 )
 from app.rbac import ROLES_NEEDING_COMMITTEE_APPROVAL, P
 from app.schemas import (
     EstimateIn,
+    GateOut,
     ManifestOut,
     OccupancyOut,
     RoleAssignIn,
     RoleOut,
     ScanBatchIn,
+    ScanConflictOut,
     ScanIn,
     ScanOut,
+    ScanReviewIn,
+    SigningKeyOut,
 )
+from app.security import b64u, ticket_key_id, ticket_public_key_raw
 from app.services import reservations, scans
 from app.services.notifications import dispatch_outbox
 
@@ -70,6 +78,61 @@ def offline_manifest(event_venue_id: uuid.UUID, p: Principal = Depends(current_p
                      db: Session = Depends(get_db)):
     p.require(P.TICKET_SCAN, ev_target(_ev(db, event_venue_id)))
     return scans.manifest(db, event_venue_id)
+
+
+@router.get("/me/gates", response_model=list[GateOut])
+def my_gates(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Entrances (event x venue) this person may scan for, for events that are not over."""
+    rows = db.execute(
+        select(EventVenue, Event).join(Event, Event.id == EventVenue.event_id)
+        .where(Event.status.in_([EventStatus.REGISTRATION_CLOSED, EventStatus.ALLOCATED,
+                                 EventStatus.POSTPONED, EventStatus.REGISTRATION_OPEN]))
+        .order_by(Event.starts_at)).all()
+    out = []
+    for ev, event in rows:
+        if p.can(P.TICKET_SCAN, ev_target(ev)):
+            starts = reservations.venue_starts_at(db, ev, event) or event.starts_at
+            out.append(GateOut(event_venue_id=ev.id, event_title=event.title, venue_name=ev.venue.name,
+                               city=ev.venue.city, starts_at=starts))
+    return out
+
+
+@router.get("/tickets/signing-key", response_model=SigningKeyOut)
+def signing_key():
+    """Public: the Ed25519 key that signs tickets and staff lists. Devices keep it to work offline."""
+    return SigningKeyOut(key_id=ticket_key_id(), public_key=b64u(ticket_public_key_raw()))
+
+
+@router.get("/event-venues/{event_venue_id}/scan-conflicts", response_model=list[ScanConflictOut])
+def scan_conflicts(event_venue_id: uuid.UUID, include_reviewed: bool = False,
+                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Offline scans accepted at a gate but refused at sync (e.g. one ticket admitted by two devices)."""
+    p.require(P.TICKET_SCAN, ev_target(_ev(db, event_venue_id)))
+    q = select(Scan).where(Scan.event_venue_id == event_venue_id, Scan.flagged).order_by(Scan.scanned_at)
+    if not include_reviewed:
+        q = q.where(Scan.reviewed_by.is_(None))
+    return [ScanConflictOut(scan_id=s.id, ticket_id=s.ticket_id, direction=s.direction, result=s.result,
+                            method=s.method, device_id=s.device_id, scanned_at=s.scanned_at,
+                            received_at=s.received_at, reviewed=s.reviewed_by is not None,
+                            review_note=s.review_note) for s in db.scalars(q).all()]
+
+
+@router.post("/scans/{scan_id}/review", response_model=ScanConflictOut)
+def review_scan_conflict(scan_id: uuid.UUID, data: ScanReviewIn, p: Principal = Depends(current_principal),
+                         db: Session = Depends(get_db)):
+    s = db.scalars(select(Scan).where(Scan.id == scan_id).with_for_update()).first()
+    if s is None or not s.flagged:
+        raise not_found("scan_conflict")
+    p.require(P.TICKET_SCAN, ev_target(_ev(db, s.event_venue_id)))
+    if s.reviewed_by is not None:
+        raise conflict("already_reviewed", "This conflict was already reviewed")
+    s.reviewed_by = p.id
+    s.review_note = data.note
+    audit(db, p.id, "scan.conflict_reviewed", "scan", s.id, note=data.note)
+    db.commit()
+    return ScanConflictOut(scan_id=s.id, ticket_id=s.ticket_id, direction=s.direction, result=s.result,
+                           method=s.method, device_id=s.device_id, scanned_at=s.scanned_at,
+                           received_at=s.received_at, reviewed=True, review_note=s.review_note)
 
 
 @router.get("/event-venues/{event_venue_id}/occupancy", response_model=OccupancyOut)

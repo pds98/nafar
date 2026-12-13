@@ -129,3 +129,35 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
   (la place libérée va à la liste d'attente) ; refusé entre la clôture et le tirage.
 - **Libération automatique** : le service `worker` libère les offres expirées, sert la liste
   d'attente et envoie les SMS toutes les 30 s (verrous SKIP LOCKED : plusieurs workers possibles).
+
+## 8. Phase 2, incrément 4 — billets, SMS, scan hors ligne
+
+Critère de sortie : **2 000 personnes entrent par 4 appareils hors ligne ; chaque entrée est
+synchronisée une seule fois, chaque double admission est signalée, aucun faux billet n'entre**
+(`backend/tests/test_tickets_offline.py::test_entry_of_2000_people_on_4_offline_gates`).
+
+- **Billets v2** : QR `NAFAR2.<billet>.<lieu>.<signature>` (identifiants et signature en base64url),
+  signature **Ed25519** sur `NAFAR2:<billet uuid>:<lieu uuid>`. Un appareil d'agent vérifie avec la
+  seule clé publique (`GET /tickets/signing-key`) : aucun secret sur le téléphone. Les billets
+  `NAFAR1` (HMAC) restent acceptés en ligne. Clé privée : `NAFAR_TICKET_SIGNING_KEY` (graine de 32
+  octets en base64), obligatoire hors dev.
+- **Code SMS de secours** (8 caractères, base32 Crockford, affiché `XXXX-XXXX`) : dérivé de
+  l'identifiant de la demande avec le secret des billets, envoyé dans le SMS de confirmation, valable
+  pour tout le groupe (un passage par personne). La base ne garde qu'une empreinte HMAC pour la
+  recherche, et la liste des agents une empreinte PBKDF2 salée (20 000 itérations) : un téléphone
+  perdu ne révèle pas les codes. La saisie tolère minuscules, espaces, tirets, O/0 et I/L/1.
+- **Liste signée des agents** (`GET /event-venues/{id}/offline-manifest`) : `payload` JSON signé tel
+  quel (billets valides, annulés, empreintes des codes), vérifié par l'appli avant usage ; une liste
+  modifiée ou signée par une autre clé est refusée, et l'appli refuse un changement de clé silencieux.
+- **Hors ligne** : chaque appareil décide seul (il ne connaît que ses propres entrées), garde ses
+  passages même après redémarrage et les envoie dès que le réseau revient (`POST /scans/batch`,
+  idempotent par `scan_id`, avec `local_result`). Un passage accepté à la porte mais refusé par le
+  serveur (même billet à deux portes, billet annulé après le téléchargement de la liste) est
+  **signalé** : liste dans l'admin (page d'occupation, « Passages à vérifier ») et
+  `GET /event-venues/{id}/scan-conflicts`, clôture tracée avec `POST /scans/{id}/review`.
+- **Billet imprimable** : `GET /applications/{id}/tickets.pdf` (une page A4 par place, QR + code de
+  secours, en français, anglais ou wolof ; l'arabe suivra avec une police intégrée).
+- **Appli** : code de secours sous le QR du billet ; « Mon espace › Contrôle des entrées » pour les
+  agents (saisie du code ou du contenu du QR, entrée/sortie, file de synchronisation, cas signalés).
+  Le scan par caméra viendra avec l'appli des agents (dossiers natifs à créer).
+

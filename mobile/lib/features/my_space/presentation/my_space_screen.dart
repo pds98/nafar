@@ -80,6 +80,14 @@ class MySpaceScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.tickets),
           ),
+          if (me != null &&
+              (me.hasRole('event_staff') || me.hasRole('platform_admin')))
+            ListTile(
+              leading: const Icon(Icons.door_front_door_outlined),
+              title: Text(l10n.gatesTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(Routes.gates),
+            ),
           ListTile(
             leading: const Icon(Icons.settings_outlined),
             title: Text(l10n.settingsTitle),

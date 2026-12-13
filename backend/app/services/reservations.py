@@ -30,7 +30,7 @@ from app.models import (
     utcnow,
 )
 from app.schemas import ApplicationIn, ApplicationOut, TicketOut
-from app.security import ticket_qr_payload
+from app.security import backup_code, code_lookup_hash, code_offline_hash, format_code, ticket_qr_payload_v2
 from app.services import capacity
 from app.services.notifications import notify_user
 
@@ -68,6 +68,7 @@ def to_out(db: Session, app: Application) -> ApplicationOut:
 
 def tickets_out(db: Session, app: Application) -> list[TicketOut]:
     tickets = db.scalars(select(Ticket).where(Ticket.application_id == app.id).order_by(Ticket.seat_index)).all()
+    code = format_code(backup_code(app.id)) if app.backup_code_lookup else None
     return [
         TicketOut(
             id=t.id,
@@ -76,7 +77,8 @@ def tickets_out(db: Session, app: Application) -> list[TicketOut]:
             event_venue_id=t.event_venue_id,
             seat_index=t.seat_index,
             status=t.status,
-            qr_payload=ticket_qr_payload(t.id, t.event_venue_id),
+            qr_payload=ticket_qr_payload_v2(t.id, t.event_venue_id),
+            backup_code=code,
         )
         for t in tickets
     ]
@@ -222,9 +224,14 @@ def confirm(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
     app.status = ApplicationStatus.CONFIRMED
     for i in range(app.party_size):
         db.add(Ticket(application_id=app.id, event_venue_id=app.event_venue_id, seat_index=i + 1))
+    code = backup_code(app.id)
+    app.backup_code_lookup = code_lookup_hash(code)
+    app.backup_code_offline = code_offline_hash(code, app.event_venue_id)
     db.flush()
     audit(db, actor_id, "application.confirmed", "application", app.id, seats=app.party_size)
-    notify_user(db, app.user_id, "reservation_confirmed", seats=app.party_size)
+    # The SMS carries the backup code (redacted from the outbox once sent): enough to get in
+    # without a smartphone.
+    notify_user(db, app.user_id, "reservation_confirmed", seats=app.party_size, code=format_code(code))
     return app
 
 

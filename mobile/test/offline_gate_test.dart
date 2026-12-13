@@ -1,0 +1,68 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/features/scan/domain/offline_gate.dart';
+
+/// Vectors signed by the backend (test/fixtures/offline_gate_vectors.json):
+/// the Dart gate must agree with the server byte for byte.
+void main() {
+  final fx = jsonDecode(
+    File('test/fixtures/offline_gate_vectors.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final manifest = fx['manifest'] as Map<String, dynamic>;
+
+  Future<OfflineGate> open({String? payload}) => OfflineGate.open(
+        publicKeyB64u: fx['public_key'] as String,
+        payload: payload ?? manifest['payload'] as String,
+        signatureB64u: manifest['signature'] as String,
+      );
+
+  test('a genuine ticket gets in once, then exits', () async {
+    final gate = await open();
+    expect(gate.ticketCount, 3);
+    final d = await gate.scan(qr: fx['qr_valid'] as String);
+    expect(d.result, GateResult.accepted);
+    expect(d.ticketId, fx['qr_valid_ticket']);
+    expect((await gate.scan(qr: fx['qr_valid'] as String)).result,
+        GateResult.alreadyInside);
+    expect((await gate.scan(qr: fx['qr_valid'] as String, entry: false)).result,
+        GateResult.accepted);
+  });
+
+  test('forged, revoked and other-venue tickets are refused', () async {
+    final gate = await open();
+    expect((await gate.scan(qr: fx['qr_forged'] as String)).result,
+        GateResult.invalid);
+    expect((await gate.scan(qr: fx['qr_other_venue'] as String)).result,
+        GateResult.invalid);
+    expect((await gate.scan(qr: fx['qr_revoked'] as String)).result,
+        GateResult.revoked);
+    expect((await gate.scan(qr: 'NAFAR1.x.y')).result, GateResult.invalid);
+  });
+
+  test('the SMS code lets the whole party in, one person at a time', () async {
+    final gate = await open();
+    final typed = (fx['code'] as String).toLowerCase().replaceAll('-', ' ');
+    final party = (fx['code_party'] as List).cast<String>();
+    final first = await gate.scan(code: typed);
+    final second = await gate.scan(code: typed);
+    expect([first.ticketId, second.ticketId], party);
+    expect((await gate.scan(code: typed)).result, GateResult.alreadyInside);
+    expect((await gate.scan(code: 'ZZZZ-ZZZZ')).result, GateResult.invalid);
+  });
+
+  test('a tampered staff list is refused', () async {
+    final body = jsonDecode(manifest['payload'] as String) as Map;
+    (body['valid_tickets'] as List).add('00000000-0000-4000-8000-000000000000');
+    expect(
+        () => open(payload: jsonEncode(body)), throwsA(isA<GateListError>()));
+  });
+
+  test('code normalisation matches the server', () {
+    expect(normalizeCode('ycqz-qrwb'), 'YCQZQRWB');
+    expect(normalizeCode('0O1I L234 5'), null);
+    expect(normalizeCode('o1il-2345'), '0111' '2345');
+    expect(normalizeCode('U1234567'), null);
+  });
+}

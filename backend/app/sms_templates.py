@@ -40,10 +40,13 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "wo": "NAFAR : am nga palaas ci « {event} ». Dëggalal ko ci appli bi balaa {deadline}.",
     },
     "reservation_confirmed": {
-        "fr": "NAFAR : réservation confirmée ({seats} place(s)). Votre billet est dans l'appli.",
-        "en": "NAFAR: booking confirmed ({seats} seat(s)). Your ticket is in the app.",
-        "ar": "نفر: تم تأكيد الحجز ({seats} مكان). تذكرتك في التطبيق.",
-        "wo": "NAFAR : sa palaas dëggu na ({seats}). Sa tikke mu ngi ci appli bi.",
+        "fr": "NAFAR : réservation confirmée ({seats} place(s)). Code d'entrée : {code} (un passage par personne). "
+              "Billet aussi dans l'appli.",
+        "en": "NAFAR: booking confirmed ({seats} seat(s)). Entry code: {code} (one entry per person). "
+              "Ticket also in the app.",
+        "ar": "نفر: تم تأكيد الحجز ({seats} مكان). رمز الدخول: {code} (دخول واحد لكل شخص). التذكرة أيضًا في التطبيق.",
+        "wo": "NAFAR : sa palaas dëggu na ({seats}). Kod bu duggu : {code} (benn dugg ci ku nekk). "
+              "Sa tikke itam mu ngi ci appli bi.",
     },
     "offer_expired": {
         "fr": "NAFAR : le délai de confirmation est passé, la place a été proposée à une autre personne.",

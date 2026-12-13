@@ -1,11 +1,16 @@
+import base64
 import hashlib
 import hmac
 import uuid
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from app.config import get_settings
 
@@ -65,3 +70,107 @@ def parse_qr_payload(payload: str) -> tuple[uuid.UUID, str] | None:
         return uuid.UUID(parts[1]), parts[2]
     except ValueError:
         return None
+
+
+# ---- tickets v2: Ed25519, verifiable offline with the public key only -------------------------
+# QR payload = "NAFAR2.<ticket id>.<event_venue id>.<signature>" (ids and signature base64url, no
+# padding). The signature covers b"NAFAR2:<ticket uuid>:<event_venue uuid>".
+QR_V2_PREFIX = "NAFAR2"
+
+
+def b64u(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _unb64u(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+@lru_cache
+def _signing_key() -> Ed25519PrivateKey:
+    s = get_settings()
+    seed = base64.b64decode(s.ticket_signing_key) if s.ticket_signing_key else \
+        hashlib.sha256(f"nafar-dev-ticket-key:{s.ticket_secret}".encode()).digest()
+    if len(seed) != 32:
+        raise RuntimeError("NAFAR_TICKET_SIGNING_KEY must be the base64 of a 32-byte Ed25519 seed")
+    return Ed25519PrivateKey.from_private_bytes(seed)
+
+
+def ticket_public_key_raw() -> bytes:
+    return _signing_key().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+
+
+def ticket_key_id() -> str:
+    return hashlib.sha256(ticket_public_key_raw()).hexdigest()[:16]
+
+
+def sign_bytes(message: bytes) -> str:
+    return b64u(_signing_key().sign(message))
+
+
+def verify_signature(message: bytes, signature_b64u: str) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(ticket_public_key_raw()).verify(_unb64u(signature_b64u), message)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
+def _ticket_message(ticket_id: uuid.UUID, event_venue_id: uuid.UUID) -> bytes:
+    return f"{QR_V2_PREFIX}:{ticket_id}:{event_venue_id}".encode()
+
+
+def ticket_qr_payload_v2(ticket_id: uuid.UUID, event_venue_id: uuid.UUID) -> str:
+    sig = sign_bytes(_ticket_message(ticket_id, event_venue_id))
+    return f"{QR_V2_PREFIX}.{b64u(ticket_id.bytes)}.{b64u(event_venue_id.bytes)}.{sig}"
+
+
+def parse_qr_v2(payload: str) -> tuple[uuid.UUID, uuid.UUID] | None:
+    """Return (ticket id, event_venue id) when the signature is valid, else None."""
+    parts = payload.strip().split(".")
+    if len(parts) != 4 or parts[0] != QR_V2_PREFIX:
+        return None
+    try:
+        ticket_id, ev_id = uuid.UUID(bytes=_unb64u(parts[1])), uuid.UUID(bytes=_unb64u(parts[2]))
+    except ValueError:
+        return None
+    if not verify_signature(_ticket_message(ticket_id, ev_id), parts[3]):
+        return None
+    return ticket_id, ev_id
+
+
+# ---- SMS backup code: 8 characters, for people without a smartphone ---------------------------
+# Derived from the application id with the ticket secret (nothing to store or leak in clear);
+# the database keeps only a keyed lookup hash, and staff lists a slow salted hash.
+CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O, U
+OFFLINE_CODE_ITERATIONS = 20_000
+
+
+def backup_code(application_id: uuid.UUID) -> str:
+    digest = hmac.new(get_settings().ticket_secret.encode(), f"backup-code:{application_id}".encode(),
+                      hashlib.sha256).digest()
+    n = int.from_bytes(digest[:5], "big")  # 40 bits = 8 base32 characters
+    return "".join(CODE_ALPHABET[(n >> (5 * i)) & 31] for i in reversed(range(8)))
+
+
+def normalize_code(text: str) -> str | None:
+    cleaned = "".join(ch for ch in text.upper() if ch.isalnum())
+    cleaned = cleaned.translate(str.maketrans({"O": "0", "I": "1", "L": "1"}))
+    if len(cleaned) != 8 or any(ch not in CODE_ALPHABET for ch in cleaned):
+        return None
+    return cleaned
+
+
+def format_code(code: str) -> str:
+    return f"{code[:4]}-{code[4:]}"
+
+
+def code_lookup_hash(code: str) -> str:
+    return hmac.new(get_settings().ticket_secret.encode(), f"backup-lookup:{code}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def code_offline_hash(code: str, event_venue_id: uuid.UUID) -> str:
+    """PBKDF2 so that a lost staff device does not reveal every code (2^40 x 20 000 hashes)."""
+    return hashlib.pbkdf2_hmac("sha256", code.encode(), f"nafar-code:{event_venue_id}".encode(),
+                               OFFLINE_CODE_ITERATIONS).hex()
