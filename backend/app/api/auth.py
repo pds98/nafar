@@ -30,6 +30,8 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     )
     user.roles.append(RoleAssignment(role=Role.LISTENER, scope_type=ScopeType.PLATFORM))
     db.add(user)
+    if user.phone:
+        phone_identity.phone_lock(db, user.phone)
     try:
         db.flush()
     except IntegrityError:
@@ -59,9 +61,11 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
             pass
     else:
         ident = ident.lower()
-    rl_id = keyed_hash(ident)
-    ratelimit.hit("login_ip", keyed_hash(client_ip(request)), limit=50, window_s=900)
-    ratelimit.hit("login", rl_id, limit=10, window_s=900)
+    ip = client_ip(request)
+    rl_id = keyed_hash(f"{ident}|{ip}")
+    ratelimit.hit("login", rl_id, limit=10, window_s=900)  # per (account, IP): no remote lockout
+    ratelimit.hit("login_ip", keyed_hash(ip), limit=50, window_s=900)
+    ratelimit.hit("login_account", keyed_hash(ident), limit=100, window_s=3600)  # distributed guessing
     user = db.scalars(select(User).where(or_(User.phone == ident, User.email == ident))).first()
     if user is None or not user.is_active or not verify_password(data.password, user.password_hash):
         raise DomainError(401, "invalid_credentials", "Invalid credentials")
@@ -74,11 +78,14 @@ def otp_request(data: OtpRequestIn, request: Request, db: Session = Depends(get_
     """Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.
 
     Limits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide
-    (2000 / hour) to contain SMS-pumping costs once a real provider is connected.
+    (20000 / hour, a cost circuit-breaker for SMS pumping once a real provider is connected).
+    Per-phone limits are keyed with the client IP so a stranger can't lock a victim out;
+    the database still caps codes at 5 per phone per hour.
     """
-    ratelimit.hit("otp_request_global", "all", limit=2000, window_s=3600)
+    # narrowest limits first, so requests already refused don't eat the shared budget
+    ratelimit.hit("otp_request", keyed_hash(f"{data.phone}|{client_ip(request)}"), limit=3, window_s=600)
     ratelimit.hit("otp_request_ip", keyed_hash(client_ip(request)), limit=20, window_s=3600)
-    ratelimit.hit("otp_request", keyed_hash(data.phone), limit=3, window_s=600)
+    ratelimit.hit("otp_request_global", "all", limit=20000, window_s=3600)
     otp, code = phone_identity.issue_code(db, data.phone)
     db.commit()
     s = get_settings()

@@ -21,7 +21,7 @@ class AuthController extends AsyncNotifier<bool> {
   Future<void> login(String identifier, String password) async {
     final token =
         await ref.read(authRepositoryProvider).login(identifier, password);
-    await ref.read(secureStoreProvider).writeToken(token);
+    await ref.read(secureStoreProvider).storeSession(token);
     state = const AsyncData<bool>(true);
   }
 
@@ -29,7 +29,7 @@ class AuthController extends AsyncNotifier<bool> {
   /// [ApiException] (e.g. `full_name_required`, `otp_invalid`).
   Future<OtpSession> verifyOtp(OtpVerifyRequest request) async {
     final session = await ref.read(authRepositoryProvider).verifyOtp(request);
-    await ref.read(secureStoreProvider).writeToken(session.accessToken);
+    await ref.read(secureStoreProvider).storeSession(session.accessToken);
     state = const AsyncData<bool>(true);
     return session;
   }
@@ -43,6 +43,7 @@ class AuthController extends AsyncNotifier<bool> {
     final store = ref.read(secureStoreProvider);
     await store.deleteToken();
     await store.delete(SecureStore.ticketsCacheKey);
+    await store.delete(SecureStore.ticketsOwnerKey);
     state = const AsyncData<bool>(false);
   }
 

@@ -9,6 +9,7 @@ from typing import Annotated
 
 from pydantic import BeforeValidator
 
+DEFAULT_COUNTRY_CODE = "+221"
 _E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
 
@@ -19,7 +20,10 @@ def normalize_phone(raw: str) -> str:
     if s.startswith("00"):
         s = "+" + s[2:]
     elif not s.startswith("+"):
-        s = "+" + s  # numbers are stored with their country code; the apps add +221 by default
+        if len(s) == 9 and s[0] in "73":
+            s = DEFAULT_COUNTRY_CODE + s  # Senegalese national number (77…, 78…, 76…, 70…, 75…, 33…)
+        else:
+            s = "+" + s  # already carries its country code, e.g. 221771234567
     if not _E164.match(s):
         raise ValueError("phone must be an international number, e.g. +221771234567")
     return s

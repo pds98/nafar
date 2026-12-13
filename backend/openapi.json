@@ -94,7 +94,7 @@
      "auth"
     ],
     "summary": "Otp Request",
-    "description": "Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.\n\nLimits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide\n(2000 / hour) to contain SMS-pumping costs once a real provider is connected.",
+    "description": "Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.\n\nLimits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide\n(20000 / hour, a cost circuit-breaker for SMS pumping once a real provider is connected).\nPer-phone limits are keyed with the client IP so a stranger can't lock a victim out;\nthe database still caps codes at 5 per phone per hour.",
     "operationId": "otp_request_auth_otp_request_post",
     "requestBody": {
      "content": {

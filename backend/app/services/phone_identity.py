@@ -45,11 +45,20 @@ def new_code() -> str:
     return f"{secrets.randbelow(10**6):06d}"
 
 
+def phone_lock(db: Session, phone: str) -> None:
+    """Serialise everything that reads-then-writes one phone's codes or account."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(phone))))
+
+
 def issue_code(db: Session, phone: str) -> tuple[PhoneOtp, str]:
+    phone_lock(db, phone)
     recent = db.scalar(select(func.count()).select_from(PhoneOtp).where(
         PhoneOtp.phone == phone, PhoneOtp.created_at > utcnow() - timedelta(hours=1)))
     if (recent or 0) >= OTP_MAX_PER_PHONE_PER_HOUR:
         raise DomainError(429, "otp_rate_limited", "Too many codes requested for this phone; try later")
+    # Only the newest code is ever valid: retire any earlier unused one.
+    db.execute(update(PhoneOtp).where(PhoneOtp.phone == phone, PhoneOtp.used_at.is_(None),
+                                      PhoneOtp.expires_at > utcnow()).values(expires_at=utcnow()))
     code = new_code()
     otp = PhoneOtp(phone=phone, code_hash=otp_hash(phone, code), expires_at=utcnow() + OTP_TTL)
     db.add(otp)
@@ -57,29 +66,32 @@ def issue_code(db: Session, phone: str) -> tuple[PhoneOtp, str]:
     return otp, code
 
 
-def _count_wrong_attempt(otp_id: uuid.UUID) -> None:
-    # own short transaction, so the count survives the failed request's rollback
+def _spend_attempt(otp_id: uuid.UUID) -> bool:
+    """Atomically count one attempt (right or wrong) before comparing; False once 5 are used.
+    Runs in its own transaction so the count survives the failed request's rollback, and the
+    conditional UPDATE makes concurrent guesses unable to exceed the limit."""
     with SessionLocal() as s:
-        s.execute(update(PhoneOtp).where(PhoneOtp.id == otp_id).values(attempts=PhoneOtp.attempts + 1))
+        ok = s.execute(
+            update(PhoneOtp)
+            .where(PhoneOtp.id == otp_id, PhoneOtp.attempts < OTP_MAX_ATTEMPTS)
+            .values(attempts=PhoneOtp.attempts + 1)
+            .returning(PhoneOtp.id)
+        ).first()
         s.commit()
+        return ok is not None
 
 
 def check_code(db: Session, phone: str, code: str) -> PhoneOtp | None:
     """Return the live, matching code row (locked) WITHOUT consuming it; None if wrong/expired/locked."""
-    otp = db.scalars(
-        select(PhoneOtp)
-        .where(PhoneOtp.phone == phone, PhoneOtp.used_at.is_(None), PhoneOtp.expires_at > utcnow())
-        .order_by(PhoneOtp.created_at.desc())
-        .with_for_update()
-    ).first()
-    if otp is None or otp.attempts >= OTP_MAX_ATTEMPTS:
+    live = select(PhoneOtp).where(PhoneOtp.phone == phone, PhoneOtp.used_at.is_(None),
+                                  PhoneOtp.expires_at > utcnow()).order_by(PhoneOtp.created_at.desc())
+    candidate = db.scalars(live).first()
+    if candidate is None or not _spend_attempt(candidate.id):
         return None
-    if not hmac.compare_digest(otp.code_hash, otp_hash(phone, code)):
-        otp_id = otp.id
-        db.rollback()  # release our row lock before the counting transaction takes it
-        _count_wrong_attempt(otp_id)
+    if not hmac.compare_digest(candidate.code_hash, otp_hash(phone, code)):
         return None
-    return otp
+    otp = db.scalars(live.where(PhoneOtp.id == candidate.id).with_for_update()).first()
+    return otp  # None if a concurrent request consumed it meanwhile
 
 
 def find_by_phone(db: Session, phone: str, lock: bool = False) -> User | None:
@@ -99,8 +111,7 @@ def _create(db: Session, phone: str, full_name: str, language: str, assisted: bo
 def resolve_owner(db: Session, phone: str, full_name: str | None, actor_id: uuid.UUID | None,
                   language: str = "fr", assisted: bool = False) -> tuple[User, bool]:
     """Called only after the phone was proven by OTP. -> (account of the proven owner, created)."""
-    # serialise concurrent sign-ups of the same new number
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(phone))))
+    phone_lock(db, phone)  # also taken by password sign-up, so the two can't race
     user = find_by_phone(db, phone, lock=True)
     if user is None:
         if not full_name:

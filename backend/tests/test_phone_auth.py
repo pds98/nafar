@@ -118,3 +118,50 @@ def test_login_brute_force_is_rate_limited(client):
 
 def test_e164_required(client):
     assert client.post("/auth/otp/request", json={"phone": "12345"}).status_code == 422
+
+
+def test_senegal_national_number_gets_221():
+    from app.phone import normalize_phone
+
+    assert normalize_phone("77 123 45 67") == "+221771234567"
+    assert normalize_phone("221771234567") == "+221771234567"
+    assert normalize_phone("0033612345678") == "+33612345678"
+
+
+def test_new_code_retires_previous_one(client):
+    phone = "+221771000010"
+    first = _request(client, phone)
+    second = _request(client, phone)
+    if first != second:
+        r = client.post("/auth/otp/verify", json={"phone": phone, "code": first, "full_name": "Aa Bb"})
+        assert r.status_code == 422
+    r = client.post("/auth/otp/verify", json={"phone": phone, "code": second, "full_name": "Aa Bb"})
+    assert r.status_code == 200
+
+
+def test_concurrent_wrong_guesses_cannot_exceed_five(client):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+
+    from app.db import engine
+    from app.main import app
+
+    phone = "+221771000011"
+    code = _request(client, phone)
+    wrong = _wrong(code)
+    barrier = threading.Barrier(8)
+
+    def guess(i):
+        barrier.wait()
+        c = TestClient(app)
+        return c.post("/auth/otp/verify", json={"phone": phone, "code": wrong, "full_name": "Aa Bb"}).status_code
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(guess, range(8)))
+    with engine.connect() as c:
+        attempts = c.execute(text("SELECT max(attempts) FROM phone_otps WHERE phone = :p"), {"p": phone}).scalar()
+    assert attempts == 5
+    assert client.post("/auth/otp/verify", json={"phone": phone, "code": code, "full_name": "Aa Bb"}).status_code == 422

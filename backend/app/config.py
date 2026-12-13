@@ -29,7 +29,8 @@ _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-sec
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
-    if s.env != "dev" and ({s.jwt_secret, s.ticket_secret, s.otp_secret} & _DEV_SECRETS or len(s.jwt_secret) < 32):
+    secrets_ = (s.jwt_secret, s.ticket_secret, s.otp_secret)
+    if s.env != "dev" and (set(secrets_) & _DEV_SECRETS or min(len(x) for x in secrets_) < 32):
         raise RuntimeError("Set strong NAFAR_JWT_SECRET, NAFAR_TICKET_SECRET and NAFAR_OTP_SECRET outside dev")
     if s.env == "prod" and s.sms_simulated:
         raise RuntimeError("SMS cannot be simulated in prod: assisted registration relies on real OTP delivery")
