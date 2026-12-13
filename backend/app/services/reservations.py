@@ -21,6 +21,7 @@ from app.models import (
     ApplicationStatus,
     CapacityStatus,
     Event,
+    EventSession,
     EventStatus,
     EventVenue,
     Ticket,
@@ -140,15 +141,25 @@ def as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def offer_deadline(event: Event) -> datetime:
-    """Confirmation window, but never later than the start of the event."""
+def venue_starts_at(db: Session, ev: EventVenue, event: Event) -> datetime | None:
+    """When the seats of this venue are used: its session's start, else the event's start."""
+    if ev.session_id is not None:
+        session = db.get(EventSession, ev.session_id)
+        if session is not None and session.starts_at is not None:
+            return as_utc(session.starts_at)
+    return as_utc(event.starts_at) if event.starts_at else None
+
+
+def offer_deadline(db: Session, app: Application, event: Event) -> datetime:
+    """Confirmation window, but never later than the start of the seat's session."""
     deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
-    return min(deadline, as_utc(event.starts_at)) if event.starts_at else deadline
+    starts = venue_starts_at(db, db.get(EventVenue, app.event_venue_id), event)
+    return min(deadline, starts) if starts else deadline
 
 
 def offer(db: Session, app: Application, event: Event) -> None:
     app.status = ApplicationStatus.SELECTED
-    app.confirm_deadline = offer_deadline(event)
+    app.confirm_deadline = offer_deadline(db, app, event)
     notify_user(db, app.user_id, "seat_offered", event=event.title, deadline=app.confirm_deadline.isoformat())
 
 
@@ -163,8 +174,9 @@ def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | 
     event = db.get(Event, ev.event_id)
     if event.status not in (EventStatus.ALLOCATED, EventStatus.REGISTRATION_CLOSED, EventStatus.POSTPONED):
         return 0
-    if event.starts_at is not None and as_utc(event.starts_at) <= utcnow():
-        return 0  # nobody can confirm a seat for an event that has already started
+    starts = venue_starts_at(db, ev, event)
+    if starts is not None and starts <= utcnow():
+        return 0  # nobody can confirm a seat for a session that has already started
     promoted = 0
     candidates = db.scalars(
         select(Application)
@@ -220,6 +232,11 @@ def decline(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
         Ticket.application_id == app.id, Ticket.is_inside))
     if inside:
         raise conflict("holder_inside", "Some members of this party are inside the venue; scan them out first")
+    if app.status == ApplicationStatus.APPLIED and app.mode == ApplicationMode.PHYSICAL:
+        event = db.get(Event, app.event_id)
+        if event.status != EventStatus.REGISTRATION_OPEN:
+            # The entries are frozen for the lottery; a withdrawal now would block the draw.
+            raise conflict("entries_frozen", "Registration is closed: you can decline once the draw is done")
     freed = app.status in SEAT_HOLDING_STATUSES
     _release(db, app, ApplicationStatus.DECLINED)
     audit(db, actor_id, "application.declined", "application", app.id, freed_seats=app.party_size if freed else 0)

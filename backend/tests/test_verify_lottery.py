@@ -4,9 +4,13 @@ import copy
 import json
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
-from app.models import Role
+from sqlalchemy import select, update
+
+from app.db import SessionLocal
+from app.models import AllocationCategory, Application, Role
 from tests.conftest import make_user
 from tests.helpers import apply, build_world, commit_close_draw
 from tools.verify_lottery import verify
@@ -30,6 +34,8 @@ def test_external_observer_replays_the_draw_exactly(client, tmp_path):
     run = drawn_run(client)
     assert run["draw_quotas"] == {"accessibility": 4, "families": 8}
     assert run["draw_capacity"] == 12
+    assert run["algorithm_version"] == "nafar-lottery-v2"
+    assert run["draw_category_order"] == ["accessibility", "families"]
     outcomes = {r["outcome"] for r in run["results"]}
     assert outcomes == {"selected", "waitlisted"}
     assert verify(run) == []
@@ -62,6 +68,16 @@ def test_replay_detects_tampering(client, tmp_path):
     assert any("replay gives" in e for e in errs) and any("results_digest" in e for e in errs)
     # Dropping an entry (someone removed after registration closed).
     assert any("entries_digest" in e for e in broken(lambda r: r["results"].pop()))
+    # An applicant moved to another category after registration closed.
+    def move(r):
+        r["results"][0]["category_code"] = "families" if r["results"][0]["category_code"] == "accessibility" \
+            else "accessibility"
+    assert any("entries_digest" in e for e in broken(move))
+    # Categories drawn in another order than published.
+    assert any("published order" in e for e in broken(lambda r: r["draw_category_order"].reverse()))
+    # Entropy announced at commit but not used.
+    assert any("entropy" in e for e in broken(lambda r: r.update(entropy_source="loto du 1er mars",
+                                                                  public_entropy=None)))
     # Publishing different free seats than the draw really used.
     assert any("replay gives" in e for e in broken(lambda r: r["draw_quotas"].update(families=0)))
     assert any("replay gives" in e for e in broken(lambda r: r.update(draw_capacity=1)))
@@ -82,3 +98,20 @@ def test_undrawn_run_is_not_verifiable(client):
     run = client.get(f"/allocation-runs/{r.json()['run_id']}").json()
     assert run["seed"] is None
     assert verify(run) == ["the lottery has not been drawn yet: the seed is only revealed at the draw"]
+
+
+def test_server_refuses_to_draw_after_a_category_move(client):
+    w = build_world(client, capacity=4, quotas={"accessibility": 2, "general": 2})
+    a = make_user(Role.LISTENER)
+    app_id = apply(client, w, a, category="general").json()["id"]
+    r = client.post(f"/event-venues/{w.event_venue_id}/allocation/commit", headers=w.organizer.h)
+    run_id = r.json()["run_id"]
+    assert client.post(f"/events/{w.event_id}/close-registration", headers=w.organizer.h).status_code == 200
+    with SessionLocal() as db:
+        cat = db.scalars(select(AllocationCategory).where(
+            AllocationCategory.event_venue_id == uuid.UUID(w.event_venue_id),
+            AllocationCategory.code == "accessibility")).one()
+        db.execute(update(Application).where(Application.id == uuid.UUID(app_id)).values(category_id=cat.id))
+        db.commit()
+    r = client.post(f"/allocation-runs/{run_id}/draw", headers=w.organizer2.h, json={"public_entropy": "x"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "entries_changed"

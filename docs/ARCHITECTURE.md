@@ -21,15 +21,19 @@
 Invariant central : `0 <= held_seats <= approved_capacity` (lieu) et `<= quota_seats` (catégorie),
 où *held* = offertes en attente de confirmation + confirmées.
 
-## 3. Tirage au sort `nafar-lottery-v1`
+## 3. Tirage au sort `nafar-lottery-v2`
 
 1. Inscriptions ouvertes → un organisateur **engage** une graine secrète : seul `sha256(seed)` est
    publié, avec la **source d'entropie publique** qui sera utilisée (ex. résultat d'un tirage public
    à une date donnée).
-2. Clôture → `entries_digest` (empreinte des inscriptions) est figé et publié.
+2. Clôture → `entries_digest` (empreinte des inscriptions : identifiant haché, catégorie, taille du
+   groupe ; la v1 ne couvrait pas la catégorie) est figé et publié. Plus aucun retrait ni changement
+   de catégorie jusqu'au tirage. La graine doit être engagée avant l'heure de clôture annoncée.
 3. Tirage par **une autre personne** que celle qui a engagé la graine, avec la valeur d'entropie annoncée.
-   `final_seed = sha256(seed:public_entropy)` ; par catégorie (priorité), tri par
+   `final_seed = sha256(seed:public_entropy)` ; par catégorie (priorité, ordre publié dans
+   `draw_category_order`), tri par
    `sha256(final_seed:sha256(application_id))` ; sélection *first-fit* tant que le groupe entier tient.
+   Pas de tirage une fois la séance commencée.
 4. Publication : graine, entropie, résultats (identifiants hachés uniquement), places libres par
    catégorie (`draw_quotas`) et pour le lieu (`draw_capacity`) au moment du tirage, et
    `results_digest = sha256` des lignes `rang:hash:catégorie:taille:résultat`. Tout tiers peut
@@ -104,10 +108,12 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
 
 - **Rejeu par un observateur externe** : `backend/tools/verify_lottery.py` lit uniquement la page
   publique `GET /allocation-runs/{id}` (URL ou fichier JSON) et vérifie la graine contre
-  `seed_hash`, les inscriptions contre `entries_digest`, l'ordre dans chaque catégorie, chaque
+  `seed_hash`, l'usage de l'entropie annoncée, les inscriptions contre `entries_digest`, l'ordre
+  des catégories et l'ordre dans chaque catégorie, chaque
   résultat (*first-fit* contre `draw_quotas` et `draw_capacity`) et `results_digest`. Code de
   sortie 0 si tout concorde, 1 sinon. Un test le lance dans un interpréteur isolé et vérifie qu'il
-  détecte une graine, une entropie, un résultat, une inscription ou des quotas falsifiés.
+  détecte une graine, une entropie, un résultat, une inscription, une catégorie, un ordre ou des
+  quotas falsifiés.
 - **Fenêtre de candidature** : après `registration_closes_at`, les demandes sont refusées
   (`registration_window_closed`). Une demande en cours bloque la clôture jusqu'à son enregistrement
   (verrou partagé sur l'événement), donc l'empreinte figée à la clôture est définitive.
@@ -115,7 +121,9 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
   rang et un groupe plus petit derrière lui peut prendre les places (tirage et liste d'attente).
 - **Accessibilité** : catégorie à quota propre, déclarative ; le besoin (`accessibility_needs`) est
   transmis au lieu. Vérification à l'entrée par le personnel, pas de justificatif en ligne.
-- **Échéance de confirmation** : fenêtre de l'événement (1 h à 14 j), jamais après son début ;
-  plus aucune promotion de la liste d'attente une fois l'événement commencé.
+- **Échéance de confirmation** : fenêtre de l'événement (1 h à 14 j), jamais après le début de la
+  séance du lieu ; plus aucune promotion de la liste d'attente une fois cette séance commencée.
+- **Retrait** : possible tant que les inscriptions sont ouvertes, puis de nouveau après le tirage
+  (la place libérée va à la liste d'attente) ; refusé entre la clôture et le tirage.
 - **Libération automatique** : le service `worker` libère les offres expirées, sert la liste
   d'attente et envoie les SMS toutes les 30 s (verrous SKIP LOCKED : plusieurs workers possibles).

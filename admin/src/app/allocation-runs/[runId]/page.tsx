@@ -6,7 +6,7 @@ import { api, type AllocationRunOut as AllocationRun } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
 
-/** seed_hash = lowercase hex SHA-256 of the UTF-8 seed string (nafar-lottery-v1). */
+/** seed_hash = lowercase hex SHA-256 of the UTF-8 seed string (nafar-lottery-v1 and v2). */
 async function sha256Hex(input: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return Array.from(new Uint8Array(buf))
@@ -172,11 +172,11 @@ export default function AllocationRunPage() {
               </td>
             </tr>
             <tr>
-              <th>Places libres par catégorie au tirage</th>
+              <th>Places libres par catégorie au tirage (dans l&apos;ordre du tirage)</th>
               <td>
                 {run.draw_quotas ? (
-                  Object.entries(run.draw_quotas)
-                    .map(([code, n]) => `${code} : ${n}`)
+                  (run.draw_category_order ?? Object.keys(run.draw_quotas))
+                    .map((code) => `${code} : ${run.draw_quotas?.[code] ?? 0}`)
                     .join(" · ")
                 ) : (
                   <span className="muted">—</span>

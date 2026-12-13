@@ -2476,6 +2476,20 @@
       ],
       "title": "Draw Capacity"
      },
+     "draw_category_order": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draw Category Order"
+     },
      "committed_at": {
       "type": "string",
       "format": "date-time",

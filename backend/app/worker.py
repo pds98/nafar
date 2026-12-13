@@ -44,9 +44,12 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     while True:
-        out = run_once()
-        if out["expired"] or out["sent"]:
-            log.info("pass done: %s", out)
+        try:
+            out = run_once()
+            if out["expired"] or out["sent"]:
+                log.info("pass done: %s", out)
+        except Exception:  # e.g. the database is unreachable: log, wait, try again
+            log.exception("worker pass failed")
         if args.once:
             return
         time.sleep(args.interval)

@@ -32,6 +32,7 @@ services:
   worker:
     build: ./backend
     command: python -m app.worker --interval 30
+    restart: unless-stopped
     environment:
       NAFAR_DATABASE_URL: postgresql+psycopg://nafar:nafar@db:5432/nafar
       NAFAR_REDIS_URL: redis://redis:6379/0
