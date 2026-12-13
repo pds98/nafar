@@ -219,7 +219,9 @@ def test_only_supervisors_close_conflicts(client):
               "local_result": "accepted"} for i in range(2)]
     client.post("/scans/batch", headers=w.staff.h, json={"event_venue_id": w.event_venue_id, "scans": scans})
     conflicts = client.get(f"/event-venues/{w.event_venue_id}/scan-conflicts", headers=w.organizer.h).json()
-    assert len(conflicts) == 1
+    assert len(conflicts) == 1 and conflicts[0]["can_review"]
+    seen_by_gate = client.get(f"/event-venues/{w.event_venue_id}/scan-conflicts", headers=w.staff.h).json()
+    assert not seen_by_gate[0]["can_review"]
     note = {"note": "Vérifié sur place."}
     assert client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.staff.h, json=note).status_code == 403
     assert client.post(f"/scans/{conflicts[0]['scan_id']}/review", headers=w.venue_manager.h,
@@ -261,3 +263,61 @@ def test_two_gates_typing_the_same_code_at_once_admit_two_people(client):
     for t in threads:
         t.join()
     assert sorted(results) == ["accepted", "accepted", "rejected_already_inside"]
+
+
+def test_exit_at_another_gate_synced_first_keeps_the_count_right(client):
+    """Gate A lets someone in, gate B lets them out; B's phone finds the network first."""
+    from datetime import UTC, datetime, timedelta
+
+    w = build_world(client, capacity=2)
+    a = _confirmed_party(client, w, size=1)
+    commit_close_draw(client, w)
+    qr = _confirm(client, a)[0]["qr_payload"]
+    t0 = datetime.now(UTC) - timedelta(hours=1)
+
+    def sync(direction, at, gate):
+        body = {"event_venue_id": w.event_venue_id, "scans": [
+            {"scan_id": str(uuid.uuid4()), "qr_payload": qr, "direction": direction, "device_id": gate,
+             "scanned_at": at.isoformat(), "local_result": "accepted"}]}
+        return client.post("/scans/batch", headers=w.staff.h, json=body).json()[0]
+
+    out_b = sync("out", t0 + timedelta(minutes=30), "gate-b")
+    in_a = sync("in", t0, "gate-a")
+    assert out_b["result"] == in_a["result"] == "accepted"
+    assert not out_b["flagged"] and not in_a["flagged"]
+    occ = client.get(f"/event-venues/{w.event_venue_id}/occupancy", headers=w.organizer.h).json()
+    assert occ["checked_in_present"] == 0
+    # They come back later, online: admitted once, the second time refused.
+    assert _scan(client, w, qr_payload=qr).json()["result"] == "accepted"
+    assert _scan(client, w, qr_payload=qr).json()["result"] == "rejected_already_inside"
+    # An offline entry older than that online one is a second use of the ticket: flagged.
+    late = sync("in", t0 + timedelta(minutes=45), "gate-c")
+    assert late["result"] == "rejected_already_inside" and late["flagged"]
+
+
+def test_cancelled_party_inside_can_still_leave_with_the_code(client):
+    w = build_world(client, capacity=4)
+    a = _confirmed_party(client, w, size=2)
+    commit_close_draw(client, w)
+    code = _confirm(client, a)[0]["backup_code"]
+    app_id = client.get("/me/applications", headers=a.h).json()[0]["id"]
+    assert client.post(f"/applications/{app_id}/decline", headers=a.h).status_code == 200
+    # The list still knows the code (tickets revoked): no entry, but an exit is recognised.
+    m = client.get(f"/event-venues/{w.event_venue_id}/offline-manifest", headers=w.staff.h).json()
+    gate = OfflineGate("gate-x", _pubkey(client), m)
+    assert gate.scan(code=code) == "rejected_revoked"
+    assert gate.scan(code=code, direction="out") == "accepted"
+    assert gate.scan(code="ZZZZZ-ZZZZZ", direction="out") == "rejected_invalid"
+
+
+def test_malformed_signing_key_stops_startup(monkeypatch):
+    from app.config import get_settings
+
+    for bad in ("not base64!", base64.b64encode(b"short").decode()):
+        monkeypatch.setenv("NAFAR_TICKET_SIGNING_KEY", bad)
+        get_settings.cache_clear()
+        with pytest.raises(RuntimeError, match="32-byte"):
+            get_settings()
+    monkeypatch.delenv("NAFAR_TICKET_SIGNING_KEY")
+    get_settings.cache_clear()
+    get_settings()

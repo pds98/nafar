@@ -9,7 +9,9 @@ import '../../../core/models/scan.dart';
 /// What a gate keeps on the device so it survives restarts without network:
 /// the signed list, the public key, who is inside, and unsynced scans.
 ///
-/// Kept on logout on purpose: unsynced entries must never be lost.
+/// Kept on logout on purpose: unsynced entries must never be lost. Scoped to
+/// the signed-in staff account, so another account on the same phone never
+/// sees (nor syncs under its own name) someone else's gate data.
 class GateSnapshot {
   const GateSnapshot({
     required this.key,
@@ -70,19 +72,27 @@ class GateStore {
 
   final SecureStore _store;
 
-  static String _key(String eventVenueId) => 'nafar.gate.v2.$eventVenueId';
-  static const gatesKey = 'nafar.gates.v1';
+  /// Staff account owning the gate data (token subject, readable offline).
+  Future<String> _owner() async =>
+      await _store.currentSubject() ?? 'signed-out';
+
+  Future<String> _key(String eventVenueId) async =>
+      'nafar.gate.v3.${await _owner()}.$eventVenueId';
+
+  Future<String> _gatesKey() async => 'nafar.gates.v2.${await _owner()}';
   static const deviceKey = 'nafar.gate.device_id';
 
-  /// Ticket key id pinned by this device (one key for all entrances).
-  static const pinnedKey = 'nafar.gate.key_id';
+  /// NAFAR ticket public key pinned by this device (one key for all
+  /// entrances, whoever is signed in).
+  static const pinnedKey = 'nafar.gate.public_key';
 
-  Future<String?> readPinnedKeyId() => _store.read(pinnedKey);
+  Future<String?> readPinnedPublicKey() => _store.read(pinnedKey);
 
-  Future<void> writePinnedKeyId(String keyId) => _store.write(pinnedKey, keyId);
+  Future<void> writePinnedPublicKey(String publicKey) =>
+      _store.write(pinnedKey, publicKey);
 
   Future<GateSnapshot?> load(String eventVenueId) async {
-    final raw = await _store.read(_key(eventVenueId));
+    final raw = await _store.read(await _key(eventVenueId));
     if (raw == null) return null;
     try {
       return GateSnapshot.fromJson(asJson(jsonDecode(raw)));
@@ -91,11 +101,11 @@ class GateStore {
     }
   }
 
-  Future<void> save(String eventVenueId, GateSnapshot s) =>
-      _store.write(_key(eventVenueId), jsonEncode(s.toJson()));
+  Future<void> save(String eventVenueId, GateSnapshot s) async =>
+      _store.write(await _key(eventVenueId), jsonEncode(s.toJson()));
 
   Future<List<Gate>?> loadGates() async {
-    final raw = await _store.read(gatesKey);
+    final raw = await _store.read(await _gatesKey());
     if (raw == null) return null;
     try {
       return (jsonDecode(raw) as List)
@@ -106,8 +116,8 @@ class GateStore {
     }
   }
 
-  Future<void> saveGates(List<Gate> gates) =>
-      _store.write(gatesKey, jsonEncode(gates.map((g) => g.toJson()).toList()));
+  Future<void> saveGates(List<Gate> gates) async => _store.write(
+      await _gatesKey(), jsonEncode(gates.map((g) => g.toJson()).toList()));
 
   Future<String?> readDeviceId() => _store.read(deviceKey);
 

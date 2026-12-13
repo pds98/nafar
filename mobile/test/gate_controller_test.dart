@@ -31,6 +31,12 @@ class FakeScanRepository extends ScanRepository {
   /// Scan ids the server refuses to read (HTTP 422).
   Set<String> unreadable = <String>{};
 
+  /// Status returned for every batch (e.g. 401 once the session expired).
+  int? refuseWith;
+
+  /// Public key served instead of NAFAR's (with NAFAR's key id).
+  String? servedKey;
+
   void _net() {
     if (!online) {
       throw const ApiException(message: 'offline', isNetworkError: true);
@@ -41,7 +47,8 @@ class FakeScanRepository extends ScanRepository {
   Future<SigningKey> signingKey() async {
     _net();
     return SigningKey(
-        keyId: _fx['key_id'] as String, publicKey: _fx['public_key'] as String);
+        keyId: _fx['key_id'] as String,
+        publicKey: servedKey ?? _fx['public_key'] as String);
   }
 
   @override
@@ -59,6 +66,9 @@ class FakeScanRepository extends ScanRepository {
   Future<List<ScanOutcome>> batch(
       String eventVenueId, List<ScanRequest> scans) async {
     _net();
+    if (refuseWith != null) {
+      throw ApiException(message: 'refused', statusCode: refuseWith);
+    }
     if (scans.any((s) => unreadable.contains(s.scanId))) {
       throw const ApiException(message: 'unprocessable', statusCode: 422);
     }
@@ -179,6 +189,85 @@ void main() {
     ctrl.dispose();
   });
 
+  test('a signed-out session keeps every scan queued', () async {
+    final repo = FakeScanRepository();
+    final ctrl = GateController(_evId, repo, GateStore(InMemorySecureStore()));
+    await _settle();
+    await ctrl.downloadList();
+    repo.refuseWith = 401;
+    await ctrl.check(_fx['qr_valid'] as String, entry: true);
+    await _settle();
+    await ctrl.sync();
+    expect(ctrl.state.pending, 1);
+    repo.refuseWith = null;
+    await ctrl.sync();
+    expect(ctrl.state.pending, 0);
+    ctrl.dispose();
+  });
+
+  test('a different key under NAFAR\'s key id is refused', () async {
+    final repo = FakeScanRepository()
+      ..servedKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    final ctrl = GateController(_evId, repo, GateStore(InMemorySecureStore()));
+    await _settle();
+    await ctrl.downloadList();
+    expect(ctrl.state.gate, isNull);
+    ctrl.dispose();
+    // A key the server signs with is accepted, then pinned: a later swap fails.
+    final store = GateStore(InMemorySecureStore());
+    final ok = GateController(_evId, FakeScanRepository(), store);
+    await _settle();
+    await ok.downloadList();
+    expect(ok.state.gate, isNotNull);
+    expect(await GateController.keyIdOf(_fx['public_key'] as String),
+        _fx['key_id']);
+    ok.dispose();
+    final swapped = GateController(_evId, repo, store);
+    await _settle();
+    await swapped.downloadList();
+    expect(swapped.state.error, 'key_changed');
+    swapped.dispose();
+  });
+
+  test('a scan that could not be saved is undone', () async {
+    final secure = _FlakyStore();
+    final ctrl = GateController(_evId, FakeScanRepository(), GateStore(secure));
+    await _settle();
+    await ctrl.downloadList();
+    secure.failWrites = true;
+    final qr = _fx['qr_valid'] as String;
+    await expectLater(ctrl.check(qr, entry: true), throwsA(isA<StateError>()));
+    secure.failWrites = false;
+    expect((await ctrl.check(qr, entry: true))!.result, GateResult.accepted);
+    ctrl.dispose();
+  });
+
+  test('another staff account on the phone does not get these scans', () async {
+    String token(String sub) => 'x.${base64Url.encode(utf8.encode(
+          jsonEncode({'sub': sub}),
+        )).replaceAll('=', '')}.y';
+    final secure = InMemorySecureStore();
+    final repo = FakeScanRepository()..online = true;
+    await secure.writeToken(token('agent-a'));
+    final a = GateController(_evId, repo, GateStore(secure));
+    await _settle();
+    await a.downloadList();
+    repo.online = false;
+    await a.check(_fx['qr_valid'] as String, entry: true);
+    await _settle();
+    a.dispose();
+    await secure.writeToken(token('agent-b'));
+    final b = GateController(_evId, repo, GateStore(secure));
+    await _settle();
+    expect(b.state.snapshot, isNull);
+    b.dispose();
+    await secure.writeToken(token('agent-a'));
+    final back = GateController(_evId, repo, GateStore(secure));
+    await _settle();
+    expect(back.state.pending, 1);
+    back.dispose();
+  });
+
   testWidgets('gate screen shows the decision in plain words', (tester) async {
     final repo = FakeScanRepository();
     await tester.pumpWidget(testApp(
@@ -197,4 +286,14 @@ void main() {
     expect(find.text('Accès autorisé. Bienvenue !'), findsOneWidget);
     expect(find.text('Tout est synchronisé'), findsOneWidget);
   });
+}
+
+class _FlakyStore extends InMemorySecureStore {
+  bool failWrites = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrites) throw StateError('disk full');
+    return super.write(key, value);
+  }
 }

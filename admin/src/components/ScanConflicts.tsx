@@ -6,7 +6,8 @@ import { formatDateTime } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
 
 const RESULT_FR: Record<string, string> = {
-  rejected_already_inside: "Billet déjà entré (utilisé à deux entrées hors ligne ?)",
+  rejected_already_inside:
+    "Billet déjà entré (utilisé à deux entrées hors ligne ?)",
   rejected_not_inside: "Sortie d'une personne non enregistrée à l'intérieur",
   rejected_revoked: "Billet annulé, accepté avec une liste ancienne",
 };
@@ -32,6 +33,9 @@ export function ScanConflicts({ eventVenueId }: { eventVenueId: string }) {
 
   useEffect(() => {
     void load();
+    // Gates sync whenever they find the network: keep the list fresh while the page is open.
+    const timer = window.setInterval(() => void load(), 30_000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   if (forbidden) return null; // reserved to entrance staff of this venue
@@ -40,9 +44,10 @@ export function ScanConflicts({ eventVenueId }: { eventVenueId: string }) {
     <section className="card">
       <h2>Passages à vérifier</h2>
       <p className="muted">
-        Entrées acceptées par un appareil hors ligne puis refusées à la synchronisation (par exemple un même billet
-        présenté à deux portes). La personne est peut-être à l&apos;intérieur : vérifiez sur place, puis notez ce qui a
-        été fait.
+        Entrées acceptées par un appareil hors ligne puis refusées à la
+        synchronisation (par exemple un même billet présenté à deux portes). La
+        personne est peut-être à l&apos;intérieur : vérifiez sur place, puis
+        notez ce qui a été fait.
       </p>
       <ErrorAlert error={error} />
       {items === null ? (
@@ -71,7 +76,13 @@ export function ScanConflicts({ eventVenueId }: { eventVenueId: string }) {
   );
 }
 
-function ConflictRow({ item, onDone }: { item: ScanConflictOut; onDone: () => Promise<void> }) {
+function ConflictRow({
+  item,
+  onDone,
+}: {
+  item: ScanConflictOut;
+  onDone: () => Promise<void>;
+}) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -94,27 +105,35 @@ function ConflictRow({ item, onDone }: { item: ScanConflictOut; onDone: () => Pr
     <tr>
       <td>{formatDateTime(item.scanned_at)}</td>
       <td>
-        {item.direction === "in" ? "Entrée" : "Sortie"} : {RESULT_FR[item.result] ?? item.result}
+        {item.direction === "in" ? "Entrée" : "Sortie"} :{" "}
+        {RESULT_FR[item.result] ?? item.result}
       </td>
       <td>{item.method === "code" ? "Code SMS" : "QR"}</td>
       <td>
         <code>{item.device_id}</code>
       </td>
       <td>
-        <form onSubmit={submit} className="inline-form">
-          <input
-            aria-label="Suite donnée"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Ex. vérifié, personne raccompagnée"
-            minLength={3}
-            maxLength={500}
-            required
-          />
-          <button className="btn secondary" disabled={busy || note.trim().length < 3}>
-            Marquer vérifié
-          </button>
-        </form>
+        {!item.can_review ? (
+          <span className="muted">À clôturer par un superviseur</span>
+        ) : (
+          <form onSubmit={submit} className="inline-form">
+            <input
+              aria-label="Suite donnée"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Ex. vérifié, personne raccompagnée"
+              minLength={3}
+              maxLength={500}
+              required
+            />
+            <button
+              className="btn secondary"
+              disabled={busy || note.trim().length < 3}
+            >
+              Marquer vérifié
+            </button>
+          </form>
+        )}
         <ErrorAlert error={error} />
       </td>
     </tr>

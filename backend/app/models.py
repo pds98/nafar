@@ -429,6 +429,8 @@ class Ticket(Base):
     seat_index: Mapped[int] = mapped_column(Integer)
     status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus, "ticket_status"), default=TicketStatus.VALID)
     is_inside: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Device time of the scan that set is_inside: offline scans synced late never override a newer one.
+    state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

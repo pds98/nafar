@@ -22,9 +22,11 @@ def upgrade() -> None:
     op.add_column("scans", sa.Column("reviewed_by", sa.Uuid(), sa.ForeignKey("users.id"), nullable=True))
     op.add_column("scans", sa.Column("review_note", sa.Text(), nullable=True))
     op.create_index("ix_scans_flagged", "scans", ["flagged"])
+    op.add_column("tickets", sa.Column("state_at", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("tickets", "state_at")
     op.drop_index("ix_scans_flagged", table_name="scans")
     op.drop_column("scans", "review_note")
     op.drop_column("scans", "reviewed_by")

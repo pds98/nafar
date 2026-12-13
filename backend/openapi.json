@@ -4374,6 +4374,11 @@
        }
       ],
       "title": "Review Note"
+     },
+     "can_review": {
+      "type": "boolean",
+      "title": "Can Review",
+      "default": false
      }
     },
     "type": "object",

@@ -86,7 +86,8 @@ class OfflineGate:
                 if result == "accepted":
                     self.inside.add(ticket)
             else:
-                result = "accepted" if ticket in self.inside else "rejected_not_inside"
+                # A gate never holds anyone in: the person may have entered at another gate.
+                result = "accepted"
                 self.inside.discard(ticket)
         self.queue.append({"scan_id": str(uuid.uuid4()), "direction": direction, "device_id": self.device_id,
                            "scanned_at": datetime.now(timezone.utc).isoformat(), "local_result": result,

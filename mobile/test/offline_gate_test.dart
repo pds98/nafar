@@ -57,16 +57,22 @@ void main() {
     expect((await gate.scan(code: typed)).result, GateResult.accepted);
   });
 
-  test('someone inside can always leave, nobody leaves twice', () async {
+  test('a gate always lets people out, even if they came in elsewhere',
+      () async {
     final gate = await open();
     expect((await gate.scan(qr: fx['qr_valid'] as String, entry: false)).result,
-        GateResult.notInside);
+        GateResult.accepted);
     // Cancelled while inside (e.g. list refreshed): they may still leave.
     gate.inside.add(fx['qr_revoked_ticket'] as String? ??
         (await gate.ticketFromQr(fx['qr_revoked'] as String))!);
     expect(
         (await gate.scan(qr: fx['qr_revoked'] as String, entry: false)).result,
         GateResult.accepted);
+  });
+
+  test('a signed list in an unknown shape is refused, not half-opened',
+      () async {
+    expect(() => open(payload: 'not json'), throwsA(isA<GateListError>()));
   });
 
   test('a tampered staff list is refused', () async {

@@ -1,3 +1,5 @@
+import base64
+import binascii
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,6 +39,13 @@ def get_settings() -> Settings:
         raise RuntimeError("Set strong NAFAR_JWT_SECRET, NAFAR_TICKET_SECRET and NAFAR_OTP_SECRET outside dev")
     if s.env != "dev" and not s.ticket_signing_key:
         raise RuntimeError("Set NAFAR_TICKET_SIGNING_KEY (base64 Ed25519 seed) outside dev")
+    if s.ticket_signing_key:
+        try:
+            seed = base64.b64decode(s.ticket_signing_key, validate=True)
+        except (binascii.Error, ValueError):
+            seed = b""
+        if len(seed) != 32:
+            raise RuntimeError("NAFAR_TICKET_SIGNING_KEY must be the base64 of a 32-byte Ed25519 seed")
     if s.env == "prod" and s.sms_simulated:
         raise RuntimeError("SMS cannot be simulated in prod: assisted registration relies on real OTP delivery")
     return s

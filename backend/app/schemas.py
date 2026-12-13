@@ -414,6 +414,7 @@ class ScanConflictOut(BaseModel):
     received_at: datetime
     reviewed: bool
     review_note: str | None
+    can_review: bool = False  # whether the caller may close it (scan:review)
 
 
 class ScanReviewIn(BaseModel):

@@ -109,7 +109,8 @@ def scan_conflicts(event_venue_id: uuid.UUID, include_reviewed: bool = False,
                    p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Offline scans accepted at a gate but refused at sync (e.g. one ticket admitted by two devices)."""
     target = ev_target(_ev(db, event_venue_id))
-    if not (p.can(P.SCAN_REVIEW, target) or p.can(P.TICKET_SCAN, target)):
+    can_review = p.can(P.SCAN_REVIEW, target)
+    if not (can_review or p.can(P.TICKET_SCAN, target)):
         raise forbidden()
     q = select(Scan).where(Scan.event_venue_id == event_venue_id, Scan.flagged).order_by(Scan.scanned_at)
     if not include_reviewed:
@@ -117,7 +118,7 @@ def scan_conflicts(event_venue_id: uuid.UUID, include_reviewed: bool = False,
     return [ScanConflictOut(scan_id=s.id, ticket_id=s.ticket_id, direction=s.direction, result=s.result,
                             method=s.method, device_id=s.device_id, scanned_at=s.scanned_at,
                             received_at=s.received_at, reviewed=s.reviewed_by is not None,
-                            review_note=s.review_note) for s in db.scalars(q).all()]
+                            review_note=s.review_note, can_review=can_review) for s in db.scalars(q).all()]
 
 
 @router.post("/scans/{scan_id}/review", response_model=ScanConflictOut)
@@ -136,7 +137,8 @@ def review_scan_conflict(scan_id: uuid.UUID, data: ScanReviewIn, p: Principal = 
     db.commit()
     return ScanConflictOut(scan_id=s.id, ticket_id=s.ticket_id, direction=s.direction, result=s.result,
                            method=s.method, device_id=s.device_id, scanned_at=s.scanned_at,
-                           received_at=s.received_at, reviewed=True, review_note=s.review_note)
+                           received_at=s.received_at, reviewed=True, review_note=s.review_note,
+                           can_review=True)
 
 
 @router.get("/event-venues/{event_venue_id}/occupancy", response_model=OccupancyOut)

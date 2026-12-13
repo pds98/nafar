@@ -11,7 +11,11 @@ import 'package:cryptography/cryptography.dart';
 ///
 /// Same rules as the server reference (backend/tests/offline_gate.py): each
 /// device only knows its own entries, so a ticket admitted at two gates while
-/// offline is accepted twice here and flagged by the server at sync.
+/// offline is accepted twice here and flagged by the server at sync. Exits are
+/// always let through (the person may have come in at another gate).
+///
+/// Legacy `NAFAR1` tickets are not checked here: since v2 the app shows every
+/// holder a `NAFAR2` code, and the server still accepts `NAFAR1` online.
 class OfflineGate {
   OfflineGate._({
     required this.eventVenueId,
@@ -48,15 +52,36 @@ class OfflineGate {
     required String signatureB64u,
     Set<String>? inside,
   }) async {
-    final publicKey = SimplePublicKey(
-      unb64u(publicKeyB64u),
-      type: KeyPairType.ed25519,
-    );
-    final ok = await _ed25519.verify(
-      utf8.encode(payload),
-      signature: Signature(unb64u(signatureB64u), publicKey: publicKey),
-    );
+    final SimplePublicKey publicKey;
+    final bool ok;
+    try {
+      publicKey = SimplePublicKey(
+        unb64u(publicKeyB64u),
+        type: KeyPairType.ed25519,
+      );
+      ok = await _ed25519.verify(
+        utf8.encode(payload),
+        signature: Signature(unb64u(signatureB64u), publicKey: publicKey),
+      );
+    } on Object {
+      throw const GateListError('signature');
+    }
     if (!ok) throw const GateListError('signature');
+    try {
+      return _parse(payload, publicKey, inside);
+    } on GateListError {
+      rethrow;
+    } on Object {
+      // Signed but unreadable (e.g. a newer list format): never half-open it.
+      throw const GateListError('format');
+    }
+  }
+
+  static OfflineGate _parse(
+    String payload,
+    SimplePublicKey publicKey,
+    Set<String>? inside,
+  ) {
     final body = jsonDecode(payload) as Map<String, dynamic>;
     if (body['format'] != 'nafar-manifest-v2') {
       throw const GateListError('format');
@@ -137,9 +162,9 @@ class OfflineGate {
       inside.add(ticket);
       return GateDecision(GateResult.accepted, ticketId: ticket);
     }
-    if (!inside.remove(ticket)) {
-      return GateDecision(GateResult.notInside, ticketId: ticket);
-    }
+    // A gate never holds anyone in: they may have entered at another gate.
+    // The server orders entries and exits by device time when they sync.
+    inside.remove(ticket);
     return GateDecision(GateResult.accepted, ticketId: ticket);
   }
 

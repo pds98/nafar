@@ -295,6 +295,8 @@ export interface ScanConflictOut {
   received_at: string;
   reviewed: boolean;
   review_note: string | null;
+  /** Whether the caller may close it (supervisors); gate staff only see it. */
+  can_review: boolean;
 }
 
 /** OccupancyOut */

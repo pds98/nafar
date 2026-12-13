@@ -151,6 +151,11 @@ synchronisée une seule fois, chaque double admission est signalée, aucun faux 
 - **Liste signée des agents** (`GET /event-venues/{id}/offline-manifest`) : `payload` JSON signé tel
   quel (billets valides, annulés, empreintes des codes), vérifié par l'appli avant usage ; une liste
   modifiée ou signée par une autre clé est refusée, et l'appli refuse un changement de clé silencieux.
+- **Ordre des passages** : chaque billet garde l'heure (appareil) du passage qui a fixé son état ;
+  un passage hors ligne synchronisé plus tard et plus ancien ne l'écrase jamais (entrée à la porte A
+  puis sortie à la porte B, même si B se synchronise d'abord). Une heure d'appareil en avance est
+  ramenée à l'heure du serveur. Une porte hors ligne laisse toujours sortir : la personne a pu
+  entrer ailleurs, et une sortie n'est jamais signalée.
 - **Hors ligne** : chaque appareil décide seul (il ne connaît que ses propres entrées), garde ses
   passages même après redémarrage et les envoie dès que le réseau revient (`POST /scans/batch`,
   idempotent par `scan_id`, avec `local_result`). Le serveur respecte la décision de la porte : un
@@ -161,7 +166,15 @@ synchronisée une seule fois, chaque double admission est signalée, aucun faux 
   (`POST /scans/{id}/review`, note obligatoire, tracée) demande la permission `scan:review`
   (coordination régionale, organisateur, responsable du lieu) : un agent de porte voit les cas mais
   ne les clôt pas. L'appli envoie ses passages toutes les 30 s, l'un après l'autre si le serveur
-  refuse un lot, et met de côté un passage illisible plutôt que de bloquer la file.
+  refuse un lot, et ne met de côté qu'un passage illisible (400/422) ; une session expirée ou un
+  accès retiré laisse tout en file. Les données de porte sur le téléphone sont rangées par compte
+  d'agent. L'appli épingle la clé publique elle-même (pas seulement son identifiant) et recalcule
+  l'identifiant ; une version publiée sans `TICKET_KEY_ID` refuse d'ouvrir une porte.
+- **Limites** : `NAFAR_TICKET_SECRET` ne doit pas changer pendant un événement (il dérive les codes
+  SMS et les anciens billets `NAFAR1`) ; une rotation demandera un numéro de version de clé. Les
+  réservations confirmées avant la migration 0008 n'ont pas de code SMS (aucune donnée réelle à ce
+  jour : le pilote n'a pas commencé). Les billets `NAFAR1` ne sont vérifiés qu'en ligne : l'appli
+  montre un `NAFAR2` à chaque détenteur.
 - **Billet imprimable** : `GET /applications/{id}/tickets.pdf` (une page A4 par place, QR + code de
   secours, en français, anglais ou wolof ; l'arabe suivra avec une police intégrée).
 - **Appli** : code de secours sous le QR du billet ; « Mon espace › Contrôle des entrées » pour les
