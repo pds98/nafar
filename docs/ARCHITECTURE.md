@@ -233,3 +233,44 @@ moins de 10 s.
 - **Limites** : pas encore de passerelle WebSocket (les écrans interrogent l'état toutes les 3 à
   5 s, mis en cache 2 s) ; pas de marqueurs de versets (ils attendent un texte coranique validé par
   le comité) ; salons, Surprise et Highlights viennent en Phase 3.
+
+## 10. Phase 2, incrément 6 — talents et jury
+
+Critère de sortie : un juré note 20 auditions sans jamais recevoir d'identité dans l'API
+(`tests/test_talents.py`, qui cherche noms, régions, identifiants et métadonnées du fichier dans tout
+ce que le juré reçoit, audio compris).
+
+- **Séparation identité / jugement** : `candidates` (qui) ne sont jamais lus par `app/api/jury.py`.
+  Le juré n'atteint que `jury_assignments`, le code anonyme tiré au hasard (`ABC-DEF`, sans 0/O ni
+  1/I/L), la grille, la forme d'onde (64 pics) et la copie anonymisée de l'audio. Aucun modèle de
+  réponse côté jury n'a de champ pour un nom, une région, un âge ou un compte. Les résultats du comité
+  sont aussi par code, triés par code, jamais classés.
+- **Candidats et accord parental** : un adulte candidate pour lui-même ; pour un mineur, c'est le
+  parent ou tuteur, avec un accord explicite sur un texte versionné (`CONSENT_TEXT_VERSION`). L'accord
+  est révocable à tout moment : les auditions non publiées sont retirées, leurs fichiers supprimés et
+  les affectations et notes du jury effacées.
+- **Envoi reprenable** : protocole tus 1.0.0 (création + cœur) : `POST /talent/submissions/{id}/upload`
+  (`Upload-Length`), `HEAD /uploads/{id}` (où en est le serveur), `PATCH /uploads/{id}` (morceau à
+  l'`Upload-Offset` attendu, 409 sinon). Morceaux de 8 Mo au plus côté serveur, 256 Ko côté appli ;
+  l'appli redemande l'offset après chaque coupure et ne renvoie rien deux fois.
+- **Anonymisation** (worker, ffmpeg) : copie AAC mono sans vidéo (ni visage ni pochette), toutes les
+  métadonnées retirées, drapeaux bit-exact (même pas la version de l'encodeur) ; l'original est
+  supprimé. Durée 5 s à 15 min. Empreinte SHA-256 du son décodé (8 kHz mono) : le même
+  enregistrement retagué ou réencapsulé est reconnu comme doublon et mis de côté pour le comité ; un
+  nouvel enregistrement de la même personne n'est pas un doublon.
+- **Jury** : le comité nomme les jurés d'un concours (rôle juré, portée `competition`). Au lancement
+  de l'évaluation, chaque audition prête va à N jurés (charge équilibrée, départage aléatoire). Un
+  juré ne reçoit jamais l'audition d'un candidat qu'il gère ou dont il est le tuteur, ni celle d'un
+  candidat que le comité a rapproché de l'une de ses déclarations de conflit (le juré n'est pas
+  informé du rapprochement). « Je reconnais cette voix » le récuse : l'audition passe à un autre
+  juré. Notes indépendantes, sur chaque critère, définitives une fois envoyées, jamais montrées aux
+  autres jurés ; total pondéré sur 100. Les notes ne sont pas écrites dans le journal d'audit.
+- **Décision et publication** : le comité qualifie ou non chaque audition, avec un motif, une fois
+  toutes les notes reçues (audité). À la publication, le candidat voit la décision, la moyenne et les
+  retours écrits, sans savoir quel juré a écrit quoi ; jamais ses notes avant.
+- **Riwaya** : chaque concours est en Hafs ou en Warsh, jamais les deux.
+- **Limites** : stockage local (`NAFAR_MEDIA_DIR`, volume partagé entre l'API et le worker) en
+  attendant un stockage objet chiffré ; l'appli choisit un fichier audio (l'enregistrement direct
+  dans l'appli viendra ensuite) ; l'envoi s'arrête si l'on quitte l'écran (il reprend au retour) ;
+  l'empreinte ne reconnaît pas une même récitation réenregistrée ; profils publics et appréciation du
+  public : Phase 3.

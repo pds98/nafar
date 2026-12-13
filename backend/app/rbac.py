@@ -118,6 +118,7 @@ class Target:
     event_id: str | None = None
     venue_id: str | None = None
     region: str | None = None
+    competition_id: str | None = None
 
 
 def scope_covers(assignment: RoleAssignment, target: Target) -> bool:
@@ -130,7 +131,9 @@ def scope_covers(assignment: RoleAssignment, target: Target) -> bool:
         return target.venue_id is not None and sid == target.venue_id
     if st == ScopeType.REGION:
         return target.region is not None and sid is not None and sid.lower() == target.region.lower()
-    return False  # school / family / competition scopes are not used by Phase 1 permissions
+    if st == ScopeType.COMPETITION:
+        return target.competition_id is not None and sid == target.competition_id
+    return False  # school / family scopes are not used yet
 
 
 def has_permission(assignments: list[RoleAssignment], perm: P, target: Target | None = None) -> bool:

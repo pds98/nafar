@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
@@ -10,15 +10,19 @@ from app.models import (
     ApplicationMode,
     ApplicationStatus,
     CapacityStatus,
+    CompetitionStatus,
+    Decision,
     EventStatus,
     LiveStatus,
     RelayStatus,
+    Riwaya,
     Role,
     ScanDirection,
     ScanResult,
     ScopeType,
     SensitiveActionKind,
     SensitiveActionStatus,
+    SubmissionStatus,
     TicketStatus,
     VenueKind,
     VenueStatus,
@@ -616,3 +620,213 @@ class ChecklistItemOut(BaseModel):
 class ChecklistItemIn(BaseModel):
     done: bool
     note: str | None = Field(default=None, max_length=500)
+
+
+# ------------------------------------------------------------------ talents and jury (increment 6)
+class CriterionIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z][a-z0-9_]{1,39}$")
+    label: str = Field(min_length=2, max_length=200)
+    description: str = Field(default="", max_length=1000)
+    max_points: int = Field(ge=1, le=100)
+    weight: int = Field(default=1, ge=1, le=10)
+
+
+class CriterionOut(ORM):
+    code: str
+    label: str
+    description: str
+    max_points: int
+    weight: int
+
+
+class CompetitionIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    riwaya: Riwaya
+    closes_at: AwareDatetime
+    min_age: int | None = Field(default=None, ge=3, le=120)
+    max_age: int | None = Field(default=None, ge=3, le=120)
+    jurors_per_submission: int = Field(default=3, ge=1, le=9)
+
+    @model_validator(mode="after")
+    def _ages(self):
+        if self.min_age is not None and self.max_age is not None and self.min_age > self.max_age:
+            raise ValueError("min_age must not exceed max_age")
+        return self
+
+
+class CompetitionOut(ORM):
+    id: uuid.UUID
+    title: str
+    description: str
+    riwaya: Riwaya
+    status: CompetitionStatus
+    closes_at: datetime
+    min_age: int | None
+    max_age: int | None
+    jurors_per_submission: int
+    criteria: list[CriterionOut]
+    judging_started_at: datetime | None
+    published_at: datetime | None
+
+
+class JurorOut(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    assigned: int
+    evaluated: int
+
+
+class CompetitionAdminOut(CompetitionOut):
+    submissions_by_status: dict[str, int]
+    jurors: list[JurorOut]
+    missing_juror_slots: int
+
+
+class JurorIn(BaseModel):
+    """The account to name as juror: its id, or the phone (E.164) or e-mail it signs in with."""
+
+    user_id: uuid.UUID | None = None
+    contact: str | None = Field(default=None, min_length=5, max_length=254)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.user_id is None) == (self.contact is None):
+            raise ValueError("give user_id or contact")
+        return self
+
+
+class ConsentIn(BaseModel):
+    """The parent or guardian ticks the consent text of this version (shown in the app)."""
+
+    accepted: Literal[True]
+    text_version: str = Field(min_length=1, max_length=20)
+
+
+class CandidateIn(BaseModel):
+    is_self: bool
+    full_name: str = Field(min_length=2, max_length=200)
+    birth_date: date
+    region: str = Field(min_length=2, max_length=100)
+    consent: ConsentIn | None = None
+
+
+class CandidateOut(BaseModel):
+    id: uuid.UUID
+    is_self: bool
+    full_name: str
+    birth_date: date
+    region: str
+    is_minor: bool
+    consent_active: bool
+    consent_granted_at: datetime | None
+
+
+class SubmissionIn(BaseModel):
+    candidate_id: uuid.UUID
+    riwaya: Riwaya
+
+
+class MySubmissionOut(BaseModel):
+    id: uuid.UUID
+    competition_id: uuid.UUID
+    competition_title: str
+    competition_status: CompetitionStatus
+    candidate_id: uuid.UUID
+    candidate_name: str
+    riwaya: Riwaya
+    status: SubmissionStatus
+    status_reason: str | None
+    upload_url: str | None  # tus endpoint while uploading
+    upload_offset: int | None
+    upload_length: int | None
+    created_at: datetime
+    # Only once the committee has published the results (never marks before that).
+    decision: Decision | None = None
+    mean_total: float | None = None
+    feedback: list[str] | None = None
+
+
+class JuryAssignmentOut(BaseModel):
+    """Everything a juror receives: no name, no region, no age, no account, no file metadata."""
+
+    id: uuid.UUID
+    anon_code: str
+    competition_id: uuid.UUID
+    competition_title: str
+    riwaya: Riwaya
+    criteria: list[CriterionOut]
+    duration_s: float | None
+    peaks: list[int]
+    audio_url: str
+    evaluation: "EvaluationOut | None"
+
+
+class EvaluationIn(BaseModel):
+    scores: dict[str, int]
+    feedback: str = Field(min_length=10, max_length=2000)
+
+
+class EvaluationOut(BaseModel):
+    scores: dict[str, int]
+    total: float
+    feedback: str
+    submitted_at: datetime
+
+
+class RecuseIn(BaseModel):
+    reason: Literal["recognised_voice", "conflict"]
+
+
+class ConflictIn(BaseModel):
+    person_name: str = Field(min_length=2, max_length=200)
+    relation: str = Field(min_length=2, max_length=100)
+
+
+class ConflictOut(BaseModel):
+    id: uuid.UUID
+    person_name: str
+    relation: str
+    created_at: datetime
+    reviewed: bool
+
+
+class ConflictAdminOut(ConflictOut):
+    juror_user_id: uuid.UUID
+    juror_name: str
+    matched_candidate_id: uuid.UUID | None
+    reviewed_at: datetime | None
+
+
+class ConflictReviewIn(BaseModel):
+    matched_candidate_id: uuid.UUID | None  # null: no candidate concerned
+
+
+class CandidateIdentityOut(BaseModel):
+    """Committee only (to match conflict declarations); never served to jurors."""
+
+    candidate_id: uuid.UUID
+    full_name: str
+    region: str
+    birth_year: int
+
+
+class ResultRowOut(BaseModel):
+    submission_id: uuid.UUID
+    anon_code: str
+    status: SubmissionStatus
+    evaluations: int
+    expected: int
+    mean_total: float | None
+    spread: float | None  # highest minus lowest total: large gaps deserve a discussion
+    criteria_means: dict[str, float]
+    decision: Decision | None
+    decision_note: str | None
+
+
+class DecisionIn(BaseModel):
+    decision: Decision
+    note: str = Field(min_length=3, max_length=2000)
+
+
+JuryAssignmentOut.model_rebuild()

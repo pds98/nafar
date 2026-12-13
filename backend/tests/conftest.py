@@ -2,6 +2,10 @@ import os
 
 os.environ.setdefault("NAFAR_DATABASE_URL", "postgresql+psycopg://nafar:nafar@localhost:5432/nafar_test")
 os.environ.setdefault("NAFAR_REDIS_URL", "redis://localhost:6379/15")
+if "NAFAR_MEDIA_DIR" not in os.environ:  # audition files of the test run stay out of the repo
+    import tempfile
+
+    os.environ["NAFAR_MEDIA_DIR"] = tempfile.mkdtemp(prefix="nafar-media-")
 
 import uuid  # noqa: E402
 from dataclasses import dataclass  # noqa: E402

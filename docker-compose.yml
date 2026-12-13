@@ -24,7 +24,9 @@ services:
       NAFAR_REDIS_URL: redis://redis:6379/0
       NAFAR_JWT_SECRET: dev-only-jwt-secret-change-me-0123456789
       NAFAR_TICKET_SECRET: dev-only-ticket-secret-change-me
+      NAFAR_MEDIA_DIR: /media
     ports: ["8000:8000"]
+    volumes: [media:/media]  # audition files, shared with the worker that anonymises them
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_started}
@@ -38,6 +40,8 @@ services:
       NAFAR_REDIS_URL: redis://redis:6379/0
       NAFAR_JWT_SECRET: dev-only-jwt-secret-change-me-0123456789
       NAFAR_TICKET_SECRET: dev-only-ticket-secret-change-me
+      NAFAR_MEDIA_DIR: /media
+    volumes: [media:/media]
     depends_on:
       db: {condition: service_healthy}
       api: {condition: service_started}
@@ -54,3 +58,4 @@ services:
 
 volumes:
   pgdata:
+  media:

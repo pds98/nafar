@@ -13,13 +13,17 @@ from app.db import SessionLocal
 from app.models import (
     AllocationCategory,
     CapacityStatus,
+    Competition,
+    CompetitionStatus,
     Event,
     EventStatus,
     EventVenue,
     LiveSession,
     RelaySegment,
+    Riwaya,
     Role,
     RoleAssignment,
+    RubricCriterion,
     ScopeType,
     User,
     Venue,
@@ -54,7 +58,7 @@ def main():
         coord = user(db, "Coordination Dakar Démo", "coord@demo.nafar.test", Role.REGIONAL_COORD, ScopeType.REGION, "Dakar")
         user(db, "Admin Démo", "admin@demo.nafar.test", Role.PLATFORM_ADMIN)
         user(db, "Auditeur Démo", "auditeur@demo.nafar.test", Role.LISTENER)
-        user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
+        committee = user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
 
         venues = [
             ("Grande salle fictive de Diamniadio", VenueKind.ARENA, "Diamniadio", 14.72, -17.18, 8000, 6000,
@@ -97,6 +101,24 @@ def main():
         live.segments = [RelaySegment(position=i + 1, city=c, country=cc, reciter_name=f"Récitant fictif {i + 1}")
                          for i, (c, cc) in enumerate([("Dakar", "SN"), ("Saint-Louis", "SN"), ("Montréal", "CA")])]
         db.add(live)
+        # Nafar Talents: an open competition with an EXAMPLE grid (to be validated by the real committee)
+        # and three jurors scoped to it. No recording is seeded: auditions come from real people only.
+        comp = Competition(title="[DÉMO] Concours régional de récitation", riwaya=Riwaya.HAFS,
+                           description="Concours fictif pour tester les candidatures et le jury anonyme.",
+                           status=CompetitionStatus.OPEN, closes_at=event.starts_at, min_age=7, max_age=25,
+                           jurors_per_submission=3, created_by=committee.id)
+        comp.criteria = [
+            RubricCriterion(position=i, code=code, label=label, max_points=pts, weight=w)
+            for i, (code, label, pts, w) in enumerate([
+                ("tajwid", "Règles de tajwid (exemple)", 40, 2),
+                ("makharij", "Articulation des lettres (exemple)", 30, 1),
+                ("memorisation", "Mémorisation (exemple)", 20, 1),
+                ("souffle", "Souffle et régularité (exemple)", 10, 1),
+            ])]
+        db.add(comp)
+        db.flush()
+        for n in (1, 2, 3):
+            user(db, f"Juré Démo {n}", f"jure{n}@demo.nafar.test", Role.JUROR, ScopeType.COMPETITION, str(comp.id))
         db.commit()
         print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
 

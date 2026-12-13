@@ -428,5 +428,72 @@
     }
   },
   "liveLightsFew": "Les premières lumières s'allument",
-  "liveLightSignIn": "Connectez-vous pour allumer votre lumière (une par personne)."
+  "liveLightSignIn": "Connectez-vous pour allumer votre lumière (une par personne).",
+  "talentsTitle": "Nafar Talents",
+  "talentsIntro": "Présentez une récitation au comité. Le jury l'écoute sans voir de nom, de visage ni de région.",
+  "talentsApply": "Candidater",
+  "talentsMySubmissions": "Mes auditions",
+  "talentsNoSubmission": "Aucune audition pour le moment.",
+  "talentsNoOpenCompetition": "Aucun concours ouvert pour le moment.",
+  "talentsCandidates": "Candidats",
+  "talentsStatusUploading": "En attente de l'enregistrement",
+  "talentsStatusProcessing": "Préparation de l'écoute anonyme",
+  "talentsStatusReady": "Transmise au jury",
+  "talentsStatusDuplicate": "À vérifier par le comité (enregistrement déjà reçu)",
+  "talentsStatusRejected": "Refusée",
+  "talentsStatusWithdrawn": "Retirée",
+  "talentsReasonFile": "Le fichier n'a pas pu être lu comme un enregistrement audio (5 s à 15 min).",
+  "talentsReasonLate": "L'envoi n'était pas terminé à la clôture.",
+  "talentsSendRecording": "Envoyer l'enregistrement",
+  "talentsResumeUpload": "Reprendre l'envoi",
+  "talentsUploadFailed": "Connexion perdue. L'envoi reprendra là où il s'est arrêté.",
+  "talentsDecisionQualified": "Qualifié(e)",
+  "talentsDecisionNotQualified": "Non qualifié(e) cette fois",
+  "talentsFeedback": "Retours du jury",
+  "talentsConsentActive": "Votre accord parental est en vigueur.",
+  "talentsConsentRevoked": "Accord parental retiré.",
+  "talentsRevokeConsent": "Retirer mon accord",
+  "talentsRevokeConfirm": "Retirer votre accord ? Les auditions non publiées seront retirées et leurs enregistrements supprimés.",
+  "talentsCancel": "Annuler",
+  "talentsConfirm": "Confirmer",
+  "talentsChooseCompetition": "Concours",
+  "talentsWho": "Qui récite ?",
+  "talentsExisting": "Un candidat déjà enregistré",
+  "talentsMe": "Moi (18 ans ou plus)",
+  "talentsMyChild": "Mon enfant (moins de 18 ans)",
+  "talentsFullName": "Nom complet",
+  "talentsBirthDate": "Date de naissance",
+  "talentsRegion": "Région",
+  "talentsConsentText": "Je suis le parent ou le tuteur légal. J'autorise NAFAR à recevoir l'enregistrement de mon enfant pour ce concours. Le jury l'écoute anonymement ; aucun profil public sans mon accord et celui du comité. Je peux retirer mon accord à tout moment : les enregistrements seront alors supprimés.",
+  "talentsConsentCheckbox": "J'ai lu et j'accepte",
+  "talentsSubmitApplication": "Valider la candidature",
+  "talentsErrGuardian": "Pour un enfant de moins de 18 ans, c'est le parent ou le tuteur qui candidate (choisissez « Mon enfant »).",
+  "talentsErrAdult": "À partir de 18 ans, la personne candidate avec son propre compte.",
+  "talentsErrConsent": "L'accord parental est nécessaire.",
+  "talentsErrAge": "L'âge du candidat ne correspond pas à ce concours.",
+  "talentsErrClosed": "Les candidatures sont closes pour ce concours.",
+  "talentsUploadProgress": "Envoi : {percent} %",
+  "@talentsUploadProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "talentsRiwaya": "Riwaya : {riwaya}",
+  "@talentsRiwaya": {
+    "placeholders": {
+      "riwaya": {
+        "type": "String"
+      }
+    }
+  },
+  "talentsClosesOn": "Clôture le {date}",
+  "@talentsClosesOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -3454,6 +3454,1437 @@
     }
    }
   },
+  "/competitions": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "List Competitions",
+    "operationId": "list_competitions_competitions_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CompetitionOut"
+         },
+         "type": "array",
+         "title": "Response List Competitions Competitions Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Create Competition",
+    "operationId": "create_competition_competitions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompetitionIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/competitions/{comp_id}": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Get Competition",
+    "operationId": "get_competition_competitions__comp_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/rubric": {
+   "put": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Set Rubric",
+    "description": "The committee's grid. Frozen once judging starts, so every audition is marked on the same grid.",
+    "operationId": "set_rubric_competitions__comp_id__rubric_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/CriterionIn"
+        },
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/open": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Open Competition",
+    "operationId": "open_competition_competitions__comp_id__open_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/admin": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Competition Admin",
+    "operationId": "competition_admin_competitions__comp_id__admin_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionAdminOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/jurors": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Add Juror",
+    "description": "The committee names the jurors of a competition (role juror, scoped to this competition).",
+    "operationId": "add_juror_competitions__comp_id__jurors_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JurorIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionAdminOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/start-judging": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Start Judging",
+    "description": "Closes applications and hands every ready audition to its jurors.",
+    "operationId": "start_judging_competitions__comp_id__start_judging_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionAdminOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/candidates": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Competition Candidates",
+    "description": "Identities, for the committee only: to match what jurors declared.",
+    "operationId": "competition_candidates_competitions__comp_id__candidates_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CandidateIdentityOut"
+         },
+         "title": "Response Competition Candidates Competitions  Comp Id  Candidates Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/conflicts": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "List Conflicts",
+    "operationId": "list_conflicts_competitions__comp_id__conflicts_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ConflictAdminOut"
+         },
+         "title": "Response List Conflicts Competitions  Comp Id  Conflicts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "Declare Conflict",
+    "description": "Name the people you are close to (family, students, school...). The committee matches them\nagainst the candidates; you are never told whether someone matched.",
+    "operationId": "declare_conflict_competitions__comp_id__conflicts_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConflictIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/conflicts/{conflict_id}/review": {
+   "put": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Review Conflict",
+    "description": "Match a declaration to a candidate (or to nobody). A match takes that candidate's auditions\naway from the juror, even mid-judging (their marks for it no longer count), and refills.",
+    "operationId": "review_conflict_conflicts__conflict_id__review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "conflict_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Conflict Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConflictReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictAdminOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/results": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Results",
+    "description": "Anonymous codes and marks for deliberation; still no identity here.",
+    "operationId": "results_competitions__comp_id__results_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ResultRowOut"
+         },
+         "title": "Response Results Competitions  Comp Id  Results Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/submissions/{submission_id}/decision": {
+   "put": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Decide",
+    "description": "Final qualification by people, once every juror has marked the audition; audited.",
+    "operationId": "decide_submissions__submission_id__decision_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "submission_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Submission Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResultRowOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/publish": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Publish",
+    "operationId": "publish_competitions__comp_id__publish_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompetitionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/talent/candidates": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "My Candidates",
+    "operationId": "my_candidates_talent_candidates_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CandidateOut"
+         },
+         "type": "array",
+         "title": "Response My Candidates Talent Candidates Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Create Candidate",
+    "description": "An adult applies for themself; a parent or guardian applies for a minor, with consent.",
+    "operationId": "create_candidate_talent_candidates_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CandidateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CandidateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/talent/candidates/{candidate_id}/consent": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Grant Consent",
+    "operationId": "grant_consent_talent_candidates__candidate_id__consent_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "candidate_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Candidate Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConsentIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CandidateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/talent/candidates/{candidate_id}/consent/revoke": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Revoke Consent",
+    "description": "Revocable at any time: every audition not yet published is withdrawn and its files deleted.",
+    "operationId": "revoke_consent_talent_candidates__candidate_id__consent_revoke_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "candidate_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Candidate Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CandidateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/submissions": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Create Submission",
+    "operationId": "create_submission_competitions__comp_id__submissions_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubmissionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MySubmissionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/talent/submissions": {
+   "get": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "My Submissions",
+    "operationId": "my_submissions_talent_submissions_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MySubmissionOut"
+         },
+         "type": "array",
+         "title": "Response My Submissions Talent Submissions Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/talent/submissions/{submission_id}/withdraw": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Withdraw",
+    "operationId": "withdraw_talent_submissions__submission_id__withdraw_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "submission_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Submission Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MySubmissionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/talent/submissions/{submission_id}/upload": {
+   "post": {
+    "tags": [
+     "talents"
+    ],
+    "summary": "Tus Create",
+    "description": "Create (or find again) the upload of an audition. Location is where the pieces go.",
+    "operationId": "tus_create_talent_submissions__submission_id__upload_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "submission_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Submission Id"
+      }
+     },
+     {
+      "name": "Upload-Length",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Upload-Length"
+      }
+     },
+     {
+      "name": "Tus-Resumable",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tus-Resumable"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jury/assignments": {
+   "get": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "My Assignments",
+    "description": "Pending first, then marked ones; ordered by anonymous code, never by upload or name.",
+    "operationId": "my_assignments_jury_assignments_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "competition_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Competition Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/JuryAssignmentOut"
+         },
+         "title": "Response My Assignments Jury Assignments Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jury/assignments/{assignment_id}": {
+   "get": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "One Assignment",
+    "operationId": "one_assignment_jury_assignments__assignment_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "assignment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Assignment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JuryAssignmentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jury/assignments/{assignment_id}/evaluation": {
+   "put": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "Evaluate",
+    "description": "Independent marks on every criterion of the grid; final once sent (no later edits).",
+    "operationId": "evaluate_jury_assignments__assignment_id__evaluation_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "assignment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Assignment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EvaluationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EvaluationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jury/assignments/{assignment_id}/recuse": {
+   "post": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "Recuse",
+    "description": "\"I recognise this voice\" or another conflict: the audition goes to another juror.\nThe juror says nothing about whom they recognised.",
+    "operationId": "recuse_jury_assignments__assignment_id__recuse_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "assignment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Assignment Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecuseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/competitions/{comp_id}/my-conflicts": {
+   "get": {
+    "tags": [
+     "jury"
+    ],
+    "summary": "My Conflicts",
+    "operationId": "my_conflicts_competitions__comp_id__my_conflicts_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comp_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comp Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ConflictOut"
+         },
+         "title": "Response My Conflicts Competitions  Comp Id  My Conflicts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -4048,6 +5479,137 @@
     ],
     "title": "AssistedOtpOut"
    },
+   "CandidateIdentityOut": {
+    "properties": {
+     "candidate_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Candidate Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "birth_year": {
+      "type": "integer",
+      "title": "Birth Year"
+     }
+    },
+    "type": "object",
+    "required": [
+     "candidate_id",
+     "full_name",
+     "region",
+     "birth_year"
+    ],
+    "title": "CandidateIdentityOut",
+    "description": "Committee only (to match conflict declarations); never served to jurors."
+   },
+   "CandidateIn": {
+    "properties": {
+     "is_self": {
+      "type": "boolean",
+      "title": "Is Self"
+     },
+     "full_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Full Name"
+     },
+     "birth_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Birth Date"
+     },
+     "region": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 2,
+      "title": "Region"
+     },
+     "consent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsentIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "is_self",
+     "full_name",
+     "birth_date",
+     "region"
+    ],
+    "title": "CandidateIn"
+   },
+   "CandidateOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "is_self": {
+      "type": "boolean",
+      "title": "Is Self"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "birth_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Birth Date"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "is_minor": {
+      "type": "boolean",
+      "title": "Is Minor"
+     },
+     "consent_active": {
+      "type": "boolean",
+      "title": "Consent Active"
+     },
+     "consent_granted_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Consent Granted At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "is_self",
+     "full_name",
+     "birth_date",
+     "region",
+     "is_minor",
+     "consent_active",
+     "consent_granted_at"
+    ],
+    "title": "CandidateOut"
+   },
    "CapacityStatus": {
     "type": "string",
     "enum": [
@@ -4251,6 +5813,549 @@
     ],
     "title": "CommitOut"
    },
+   "CompetitionAdminOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "status": {
+      "$ref": "#/components/schemas/CompetitionStatus"
+     },
+     "closes_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Closes At"
+     },
+     "min_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Age"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "jurors_per_submission": {
+      "type": "integer",
+      "title": "Jurors Per Submission"
+     },
+     "criteria": {
+      "items": {
+       "$ref": "#/components/schemas/CriterionOut"
+      },
+      "type": "array",
+      "title": "Criteria"
+     },
+     "judging_started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Judging Started At"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     },
+     "submissions_by_status": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Submissions By Status"
+     },
+     "jurors": {
+      "items": {
+       "$ref": "#/components/schemas/JurorOut"
+      },
+      "type": "array",
+      "title": "Jurors"
+     },
+     "missing_juror_slots": {
+      "type": "integer",
+      "title": "Missing Juror Slots"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "description",
+     "riwaya",
+     "status",
+     "closes_at",
+     "min_age",
+     "max_age",
+     "jurors_per_submission",
+     "criteria",
+     "judging_started_at",
+     "published_at",
+     "submissions_by_status",
+     "jurors",
+     "missing_juror_slots"
+    ],
+    "title": "CompetitionAdminOut"
+   },
+   "CompetitionIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Description",
+      "default": ""
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "closes_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Closes At"
+     },
+     "min_age": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 120.0,
+        "minimum": 3.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Age"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 120.0,
+        "minimum": 3.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "jurors_per_submission": {
+      "type": "integer",
+      "maximum": 9.0,
+      "minimum": 1.0,
+      "title": "Jurors Per Submission",
+      "default": 3
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "riwaya",
+     "closes_at"
+    ],
+    "title": "CompetitionIn"
+   },
+   "CompetitionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "status": {
+      "$ref": "#/components/schemas/CompetitionStatus"
+     },
+     "closes_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Closes At"
+     },
+     "min_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Age"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "jurors_per_submission": {
+      "type": "integer",
+      "title": "Jurors Per Submission"
+     },
+     "criteria": {
+      "items": {
+       "$ref": "#/components/schemas/CriterionOut"
+      },
+      "type": "array",
+      "title": "Criteria"
+     },
+     "judging_started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Judging Started At"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "description",
+     "riwaya",
+     "status",
+     "closes_at",
+     "min_age",
+     "max_age",
+     "jurors_per_submission",
+     "criteria",
+     "judging_started_at",
+     "published_at"
+    ],
+    "title": "CompetitionOut"
+   },
+   "CompetitionStatus": {
+    "type": "string",
+    "enum": [
+     "draft",
+     "open",
+     "judging",
+     "published"
+    ],
+    "title": "CompetitionStatus"
+   },
+   "ConflictAdminOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "person_name": {
+      "type": "string",
+      "title": "Person Name"
+     },
+     "relation": {
+      "type": "string",
+      "title": "Relation"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "reviewed": {
+      "type": "boolean",
+      "title": "Reviewed"
+     },
+     "juror_user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Juror User Id"
+     },
+     "juror_name": {
+      "type": "string",
+      "title": "Juror Name"
+     },
+     "matched_candidate_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Matched Candidate Id"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "person_name",
+     "relation",
+     "created_at",
+     "reviewed",
+     "juror_user_id",
+     "juror_name",
+     "matched_candidate_id",
+     "reviewed_at"
+    ],
+    "title": "ConflictAdminOut"
+   },
+   "ConflictIn": {
+    "properties": {
+     "person_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Person Name"
+     },
+     "relation": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 2,
+      "title": "Relation"
+     }
+    },
+    "type": "object",
+    "required": [
+     "person_name",
+     "relation"
+    ],
+    "title": "ConflictIn"
+   },
+   "ConflictOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "person_name": {
+      "type": "string",
+      "title": "Person Name"
+     },
+     "relation": {
+      "type": "string",
+      "title": "Relation"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "reviewed": {
+      "type": "boolean",
+      "title": "Reviewed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "person_name",
+     "relation",
+     "created_at",
+     "reviewed"
+    ],
+    "title": "ConflictOut"
+   },
+   "ConflictReviewIn": {
+    "properties": {
+     "matched_candidate_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Matched Candidate Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "matched_candidate_id"
+    ],
+    "title": "ConflictReviewIn"
+   },
+   "ConsentIn": {
+    "properties": {
+     "accepted": {
+      "type": "boolean",
+      "const": true,
+      "title": "Accepted"
+     },
+     "text_version": {
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 1,
+      "title": "Text Version"
+     }
+    },
+    "type": "object",
+    "required": [
+     "accepted",
+     "text_version"
+    ],
+    "title": "ConsentIn",
+    "description": "The parent or guardian ticks the consent text of this version (shown in the app)."
+   },
+   "CriterionIn": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,39}$",
+      "title": "Code"
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Label"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Description",
+      "default": ""
+     },
+     "max_points": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Max Points"
+     },
+     "weight": {
+      "type": "integer",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Weight",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "label",
+     "max_points"
+    ],
+    "title": "CriterionIn"
+   },
+   "CriterionOut": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code"
+     },
+     "label": {
+      "type": "string",
+      "title": "Label"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "max_points": {
+      "type": "integer",
+      "title": "Max Points"
+     },
+     "weight": {
+      "type": "integer",
+      "title": "Weight"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "label",
+     "description",
+     "max_points",
+     "weight"
+    ],
+    "title": "CriterionOut"
+   },
    "DashboardLiveOut": {
     "properties": {
      "session_id": {
@@ -4440,6 +6545,33 @@
     ],
     "title": "DashboardVenueOut"
    },
+   "Decision": {
+    "type": "string",
+    "enum": [
+     "qualified",
+     "not_qualified"
+    ],
+    "title": "Decision"
+   },
+   "DecisionIn": {
+    "properties": {
+     "decision": {
+      "$ref": "#/components/schemas/Decision"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 3,
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision",
+     "note"
+    ],
+    "title": "DecisionIn"
+   },
    "DrawIn": {
     "properties": {
      "public_entropy": {
@@ -4471,6 +6603,61 @@
      "estimated_attendance"
     ],
     "title": "EstimateIn"
+   },
+   "EvaluationIn": {
+    "properties": {
+     "scores": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Scores"
+     },
+     "feedback": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 10,
+      "title": "Feedback"
+     }
+    },
+    "type": "object",
+    "required": [
+     "scores",
+     "feedback"
+    ],
+    "title": "EvaluationIn"
+   },
+   "EvaluationOut": {
+    "properties": {
+     "scores": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Scores"
+     },
+     "total": {
+      "type": "number",
+      "title": "Total"
+     },
+     "feedback": {
+      "type": "string",
+      "title": "Feedback"
+     },
+     "submitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Submitted At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "scores",
+     "total",
+     "feedback",
+     "submitted_at"
+    ],
+    "title": "EvaluationOut"
    },
    "EventIn": {
     "properties": {
@@ -4976,6 +7163,146 @@
     ],
     "title": "HeartbeatIn"
    },
+   "JurorIn": {
+    "properties": {
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id"
+     },
+     "contact": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254,
+        "minLength": 5
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contact"
+     }
+    },
+    "type": "object",
+    "title": "JurorIn",
+    "description": "The account to name as juror: its id, or the phone (E.164) or e-mail it signs in with."
+   },
+   "JurorOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "assigned": {
+      "type": "integer",
+      "title": "Assigned"
+     },
+     "evaluated": {
+      "type": "integer",
+      "title": "Evaluated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "full_name",
+     "assigned",
+     "evaluated"
+    ],
+    "title": "JurorOut"
+   },
+   "JuryAssignmentOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "anon_code": {
+      "type": "string",
+      "title": "Anon Code"
+     },
+     "competition_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Competition Id"
+     },
+     "competition_title": {
+      "type": "string",
+      "title": "Competition Title"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "criteria": {
+      "items": {
+       "$ref": "#/components/schemas/CriterionOut"
+      },
+      "type": "array",
+      "title": "Criteria"
+     },
+     "duration_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration S"
+     },
+     "peaks": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Peaks"
+     },
+     "audio_url": {
+      "type": "string",
+      "title": "Audio Url"
+     },
+     "evaluation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EvaluationOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "anon_code",
+     "competition_id",
+     "competition_title",
+     "riwaya",
+     "criteria",
+     "duration_s",
+     "peaks",
+     "audio_url",
+     "evaluation"
+    ],
+    "title": "JuryAssignmentOut",
+    "description": "Everything a juror receives: no name, no region, no age, no account, no file metadata."
+   },
    "LightOut": {
     "properties": {
      "lit": {
@@ -5242,6 +7569,143 @@
     ],
     "title": "ManifestOut",
     "description": "Signed staff list for offline gates.\n\n`payload` is a JSON string, signed as-is (no re-serialisation on the device):\n{\"format\", \"event_venue_id\", \"generated_at\", \"valid_tickets\": [ids], \"revoked_tickets\": [ids],\n \"codes\": [{\"hash\": pbkdf2 hex, \"tickets\": [ids by seat]}], \"code_iterations\"}.\nVerify `signature` (Ed25519, base64url) with the key from GET /tickets/signing-key."
+   },
+   "MySubmissionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "competition_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Competition Id"
+     },
+     "competition_title": {
+      "type": "string",
+      "title": "Competition Title"
+     },
+     "competition_status": {
+      "$ref": "#/components/schemas/CompetitionStatus"
+     },
+     "candidate_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Candidate Id"
+     },
+     "candidate_name": {
+      "type": "string",
+      "title": "Candidate Name"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "status": {
+      "$ref": "#/components/schemas/SubmissionStatus"
+     },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
+     "upload_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Url"
+     },
+     "upload_offset": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Offset"
+     },
+     "upload_length": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Length"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "decision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Decision"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mean_total": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mean Total"
+     },
+     "feedback": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Feedback"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "competition_id",
+     "competition_title",
+     "competition_status",
+     "candidate_id",
+     "candidate_name",
+     "riwaya",
+     "status",
+     "status_reason",
+     "upload_url",
+     "upload_offset",
+     "upload_length",
+     "created_at"
+    ],
+    "title": "MySubmissionOut"
    },
    "NearbyIn": {
     "properties": {
@@ -5685,6 +8149,23 @@
     ],
     "title": "RecitationIn"
    },
+   "RecuseIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "enum": [
+       "recognised_voice",
+       "conflict"
+      ],
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "RecuseIn"
+   },
    "RegisterIn": {
     "properties": {
      "full_name": {
@@ -5903,6 +8384,102 @@
      "url"
     ],
     "title": "RenditionOut"
+   },
+   "ResultRowOut": {
+    "properties": {
+     "submission_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Submission Id"
+     },
+     "anon_code": {
+      "type": "string",
+      "title": "Anon Code"
+     },
+     "status": {
+      "$ref": "#/components/schemas/SubmissionStatus"
+     },
+     "evaluations": {
+      "type": "integer",
+      "title": "Evaluations"
+     },
+     "expected": {
+      "type": "integer",
+      "title": "Expected"
+     },
+     "mean_total": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mean Total"
+     },
+     "spread": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spread"
+     },
+     "criteria_means": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Criteria Means"
+     },
+     "decision": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Decision"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "decision_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decision Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "submission_id",
+     "anon_code",
+     "status",
+     "evaluations",
+     "expected",
+     "mean_total",
+     "spread",
+     "criteria_means",
+     "decision",
+     "decision_note"
+    ],
+    "title": "ResultRowOut"
+   },
+   "Riwaya": {
+    "type": "string",
+    "enum": [
+     "hafs",
+     "warsh"
+    ],
+    "title": "Riwaya"
    },
    "Role": {
     "type": "string",
@@ -6357,6 +8934,36 @@
      "public_key"
     ],
     "title": "SigningKeyOut"
+   },
+   "SubmissionIn": {
+    "properties": {
+     "candidate_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Candidate Id"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     }
+    },
+    "type": "object",
+    "required": [
+     "candidate_id",
+     "riwaya"
+    ],
+    "title": "SubmissionIn"
+   },
+   "SubmissionStatus": {
+    "type": "string",
+    "enum": [
+     "uploading",
+     "processing",
+     "ready",
+     "duplicate",
+     "rejected",
+     "withdrawn"
+    ],
+    "title": "SubmissionStatus"
    },
    "TicketOut": {
     "properties": {

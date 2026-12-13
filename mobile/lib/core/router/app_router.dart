@@ -19,6 +19,8 @@ import '../../features/scan/presentation/gates_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
+import '../../features/talents/presentation/apply_talent_screen.dart';
+import '../../features/talents/presentation/talents_screen.dart';
 import 'routes.dart';
 
 export 'routes.dart';
@@ -159,6 +161,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'settings',
                     builder: (_, __) => const SettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'talents',
+                    builder: (_, __) => const TalentsScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'apply',
+                        builder: (_, __) => const ApplyTalentScreen(),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: 'gates',

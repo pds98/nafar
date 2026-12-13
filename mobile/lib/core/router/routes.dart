@@ -23,6 +23,10 @@ abstract final class Routes {
   static const tickets = '/me/tickets';
   static const settings = '/me/settings';
 
+  /// Nafar Talents: auditions, candidates, parental consent.
+  static const talents = '/me/talents';
+  static const talentsApply = '/me/talents/apply';
+
   /// Entrance control (event staff).
   static const gates = '/me/gates';
 

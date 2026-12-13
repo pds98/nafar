@@ -10,5 +10,6 @@ mobile/.dart_tool/
 mobile/build/
 mobile/.flutter-plugins*
 dump.rdb
+backend/var/
 mobile/lib/l10n/app_localizations*.dart
 mobile/pubspec.lock

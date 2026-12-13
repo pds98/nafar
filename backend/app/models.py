@@ -15,12 +15,13 @@ Conventions
 
 import enum
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -659,3 +660,221 @@ class VenueChecklistItem(Base):
     note: Mapped[str | None] = mapped_column(Text)
     checked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------------------------------------
+# Talents and jury (Phase 2, increment 6)
+#
+# Identity and judging are kept apart on purpose:
+#   candidates (who)  <- submissions (anon_code) -> media_assets (anonymised audio only)
+#                                                -> jury_assignments -> evaluations
+# Jurors only ever reach assignments, the anonymised audio and the rubric. Public appreciation,
+# when it comes, gets its own table with no key towards evaluations.
+# ---------------------------------------------------------------------------------------------
+class Riwaya(str, enum.Enum):
+    HAFS = "hafs"
+    WARSH = "warsh"
+
+
+class CompetitionStatus(str, enum.Enum):
+    DRAFT = "draft"  # the committee prepares the rubric and the jury
+    OPEN = "open"  # candidates apply and upload
+    JUDGING = "judging"  # applications closed, jurors evaluate anonymously
+    PUBLISHED = "published"  # decisions and feedback visible to candidates
+
+
+class SubmissionStatus(str, enum.Enum):
+    UPLOADING = "uploading"
+    PROCESSING = "processing"  # complete upload, anonymisation pending
+    READY = "ready"  # anonymised audio available to jurors
+    DUPLICATE = "duplicate"  # same audio as another submission: held for the committee
+    REJECTED = "rejected"  # unreadable file, too long, no audio, or incomplete when judging began
+    WITHDRAWN = "withdrawn"  # by the candidate, or consent revoked
+
+
+class Decision(str, enum.Enum):
+    QUALIFIED = "qualified"
+    NOT_QUALIFIED = "not_qualified"
+
+
+class Competition(Base):
+    __tablename__ = "competitions"
+    __table_args__ = (CheckConstraint("jurors_per_submission BETWEEN 1 AND 9", name="competition_jurors_range"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    riwaya: Mapped[Riwaya] = mapped_column(_enum(Riwaya, "riwaya"))  # never mixed within a competition
+    status: Mapped[CompetitionStatus] = mapped_column(_enum(CompetitionStatus, "competition_status"),
+                                                      default=CompetitionStatus.DRAFT)
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    min_age: Mapped[int | None] = mapped_column(Integer)
+    max_age: Mapped[int | None] = mapped_column(Integer)
+    jurors_per_submission: Mapped[int] = mapped_column(Integer, default=3)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    judging_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    criteria: Mapped[list["RubricCriterion"]] = relationship(
+        cascade="all, delete-orphan", order_by="RubricCriterion.position")
+
+
+class RubricCriterion(Base):
+    """One line of the committee's grid: points from 0 to max_points, weighted in the total."""
+
+    __tablename__ = "rubric_criteria"
+    __table_args__ = (
+        UniqueConstraint("competition_id", "code", name="uq_rubric_code"),
+        CheckConstraint("max_points BETWEEN 1 AND 100", name="rubric_max_points_range"),
+        CheckConstraint("weight BETWEEN 1 AND 10", name="rubric_weight_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    competition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("competitions.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    code: Mapped[str] = mapped_column(String(40))
+    label: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    max_points: Mapped[int] = mapped_column(Integer)
+    weight: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class Candidate(Base):
+    """Who recites. Managed by the person themself (adult) or by their parent or guardian (minor).
+
+    Never exposed to jurors.
+    """
+
+    __tablename__ = "candidates"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    manager_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    is_self: Mapped[bool] = mapped_column(Boolean)  # false: the manager is the parent or guardian
+    full_name: Mapped[str] = mapped_column(String(200))
+    birth_date: Mapped[date] = mapped_column(Date)
+    region: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GuardianConsent(Base):
+    """Explicit, versioned and revocable consent of a parent or guardian for a minor's auditions."""
+
+    __tablename__ = "guardian_consents"
+    __table_args__ = (
+        # at most one active consent per candidate
+        Index("uq_consent_active", "candidate_id", unique=True, postgresql_where=text("revoked_at IS NULL")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"), index=True)
+    guardian_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    text_version: Mapped[str] = mapped_column(String(20))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Submission(Base):
+    """One audition in one competition. Jurors only know it by its random anon_code."""
+
+    __tablename__ = "submissions"
+    __table_args__ = (
+        # one live audition per candidate and competition (a withdrawn one may be replaced)
+        Index("uq_submission_candidate", "competition_id", "candidate_id", unique=True,
+              postgresql_where=text("status <> 'withdrawn'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    competition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("competitions.id"), index=True)
+    candidate_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("candidates.id"), index=True)
+    submitted_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    anon_code: Mapped[str] = mapped_column(String(12), unique=True)
+    riwaya: Mapped[Riwaya] = mapped_column(_enum(Riwaya, "riwaya"))
+    status: Mapped[SubmissionStatus] = mapped_column(_enum(SubmissionStatus, "submission_status"),
+                                                     default=SubmissionStatus.UPLOADING)
+    status_reason: Mapped[str | None] = mapped_column(String(200))
+    decision: Mapped[Decision | None] = mapped_column(_enum(Decision, "decision"))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    competition: Mapped[Competition] = relationship()
+    candidate: Mapped[Candidate] = relationship()
+    media: Mapped["MediaAsset | None"] = relationship(back_populates="submission", uselist=False,
+                                                      cascade="all, delete-orphan")
+
+
+class MediaAsset(Base):
+    """The audition file: resumable upload (tus), then an anonymised audio-only copy.
+
+    The raw upload (with whatever metadata, picture or video it carried) is deleted once the
+    anonymised copy exists. pcm_sha256 is a fingerprint of the decoded sound, so the same audio
+    re-encoded or re-tagged is still recognised as a duplicate.
+    """
+
+    __tablename__ = "media_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    submission_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), unique=True)
+    upload_length: Mapped[int] = mapped_column(Integer)
+    upload_offset: Mapped[int] = mapped_column(Integer, default=0)
+    raw_path: Mapped[str | None] = mapped_column(String(300))
+    anon_path: Mapped[str | None] = mapped_column(String(300))
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    peaks: Mapped[list | None] = mapped_column(JSON)  # 64 values 0..100: the waveform jurors see
+    pcm_sha256: Mapped[str | None] = mapped_column(String(64), index=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    submission: Mapped[Submission] = relationship(back_populates="media")
+
+
+class JuryAssignment(Base):
+    __tablename__ = "jury_assignments"
+    __table_args__ = (UniqueConstraint("submission_id", "juror_user_id", name="uq_jury_assignment"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    submission_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), index=True)
+    juror_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    recused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recusal_reason: Mapped[str | None] = mapped_column(String(40))
+
+    submission: Mapped[Submission] = relationship()
+    evaluation: Mapped["Evaluation | None"] = relationship(back_populates="assignment", uselist=False)
+
+
+class Evaluation(Base):
+    """A juror's independent marks. Final once submitted; never shown to the other jurors."""
+
+    __tablename__ = "evaluations"
+
+    assignment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jury_assignments.id", ondelete="CASCADE"),
+                                                     primary_key=True)
+    scores: Mapped[dict] = mapped_column(JSON)  # {criterion code: points}
+    total: Mapped[float] = mapped_column(Float)  # weighted, out of 100
+    feedback: Mapped[str] = mapped_column(Text)  # written for the candidate, shown after publication
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    assignment: Mapped[JuryAssignment] = relationship(back_populates="evaluation")
+
+
+class ConflictDeclaration(Base):
+    """A juror names people they are close to; the committee, who sees identities, matches them.
+
+    Matched candidates are taken away from that juror. The juror never learns who matched.
+    """
+
+    __tablename__ = "conflict_declarations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    competition_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("competitions.id", ondelete="CASCADE"), index=True)
+    juror_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    person_name: Mapped[str] = mapped_column(String(200))
+    relation: Mapped[str] = mapped_column(String(100))  # family, student, school, neighbour...
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    matched_candidate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("candidates.id"))

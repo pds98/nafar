@@ -31,6 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg  # audition anonymisation
       - run: pip install ".[dev]"
       - run: ruff check .
       - run: alembic upgrade head && alembic check
