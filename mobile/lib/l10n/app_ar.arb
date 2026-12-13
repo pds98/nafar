@@ -233,6 +233,7 @@
   "liveEnded": "انتهى البث",
   "livePlay": "استمع",
   "liveStop": "إيقاف",
+  "liveAudioError": "توقف التشغيل (الاتصال؟). اضغط على استمع للمتابعة.",
   "liveConnecting": "جارٍ الاتصال…",
   "liveQuality": "جودة الصوت",
   "liveQualityLow": "توفير · 48 ك.ب/ث (3G)",

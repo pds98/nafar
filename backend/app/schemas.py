@@ -509,8 +509,11 @@ class LiveSessionOut(BaseModel):
     ended_at: datetime | None
     recitation_active: bool
     provider: str
-    # Public program: approved segments only (the control room also sees the others).
+    # Public program: approved segments only (the control room and the committee also see the others).
     relay: list[RelaySegmentOut]
+    # What the caller may do (always false for anonymous listeners).
+    can_manage: bool = False
+    can_approve_relay: bool = False
 
 
 class RecitationIn(BaseModel):
@@ -594,7 +597,9 @@ class DashboardOut(BaseModel):
     applications: int
     confirmed_seats: int
     checked_in_present: int
-    remote_registrations: int
+    # Event-wide figures (null, and `live` empty, for someone who only sees some venues).
+    event_wide: bool
+    remote_registrations: int | None
     lights: int | None
     venues: list[DashboardVenueOut]
     live: list[DashboardLiveOut]

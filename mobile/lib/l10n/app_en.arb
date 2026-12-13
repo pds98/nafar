@@ -233,6 +233,7 @@
   "liveEnded": "Live has ended",
   "livePlay": "Listen",
   "liveStop": "Stop",
+  "liveAudioError": "Playback stopped (connection?). Tap Listen to resume.",
   "liveConnecting": "Connecting…",
   "liveQuality": "Audio quality",
   "liveQualityLow": "Data saver · 48 kb/s (3G)",

@@ -220,6 +220,7 @@
   "liveEnded": "Live bi jeex na",
   "livePlay": "Déglu",
   "liveStop": "Taxawal",
+  "liveAudioError": "Déglu gi taxaw na (connexion ?). Bësal « Déglu » ngir dellu ci.",
   "liveConnecting": "Mu ngi jokkoo…",
   "liveQuality": "Baaxaayu kàddu gi",
   "liveQualityLow": "Wàññi données · 48 kb/s (3G)",

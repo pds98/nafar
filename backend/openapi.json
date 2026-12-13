@@ -3308,6 +3308,55 @@
     }
    }
   },
+  "/relay-segments/{segment_id}/withdraw": {
+   "post": {
+    "tags": [
+     "live"
+    ],
+    "summary": "Withdraw Segment",
+    "description": "Remove a planned city from the program (reciter unavailable, connection test failed...).",
+    "operationId": "withdraw_segment_relay_segments__segment_id__withdraw_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "segment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Segment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LiveSessionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/live-sessions/{session_id}/relay/advance": {
    "post": {
     "tags": [
@@ -4274,8 +4323,19 @@
       "type": "integer",
       "title": "Checked In Present"
      },
+     "event_wide": {
+      "type": "boolean",
+      "title": "Event Wide"
+     },
      "remote_registrations": {
-      "type": "integer",
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Remote Registrations"
      },
      "lights": {
@@ -4311,6 +4371,7 @@
      "applications",
      "confirmed_seats",
      "checked_in_present",
+     "event_wide",
      "remote_registrations",
      "lights",
      "venues",
@@ -5023,6 +5084,16 @@
       },
       "type": "array",
       "title": "Relay"
+     },
+     "can_manage": {
+      "type": "boolean",
+      "title": "Can Manage",
+      "default": false
+     },
+     "can_approve_relay": {
+      "type": "boolean",
+      "title": "Can Approve Relay",
+      "default": false
      }
     },
     "type": "object",

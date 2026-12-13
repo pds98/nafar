@@ -74,57 +74,70 @@ export default function DashboardPage() {
                 label="Présents (scannés)"
                 value={data.checked_in_present}
               />
-              <Stat
-                label="Inscriptions au direct"
-                value={data.remote_registrations}
-              />
-              <Stat label="Lumières NAFAR Light" value={data.lights} />
+              {data.event_wide && (
+                <>
+                  <Stat
+                    label="Inscriptions au direct"
+                    value={data.remote_registrations}
+                  />
+                  <Stat label="Lumières NAFAR Light" value={data.lights} />
+                </>
+              )}
             </div>
+            {!data.event_wide && (
+              <p className="small muted">
+                Vous voyez les lieux dont vous avez la charge ; l&apos;audience
+                en ligne et les lumières sont réservées à l&apos;organisation de
+                l&apos;événement.
+              </p>
+            )}
           </section>
 
-          <section className="card">
-            <h2>En ligne</h2>
-            {data.live.length === 0 ? (
-              <p className="muted">Aucun direct programmé.</p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Direct</th>
-                    <th>État</th>
-                    <th>Audience estimée</th>
-                    <th>Par pays (≥ 500)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.live.map((l) => (
-                    <tr key={l.session_id}>
-                      <td>{l.title}</td>
-                      <td>
-                        {l.status === "live" ? "À l'antenne" : "Programmé"}
-                        {l.recitation_active && " · récitation"}
-                      </td>
-                      <td>
-                        {l.audience === null
-                          ? "indisponible"
-                          : formatNumber(l.audience)}
-                      </td>
-                      <td className="small">
-                        {Object.entries(l.audience_by_country)
-                          .map(([cc, n]) => `${cc} ${formatNumber(n)}`)
-                          .join(" · ") || "—"}
-                      </td>
+          {data.event_wide && (
+            <section className="card">
+              <h2>En ligne</h2>
+              {data.live.length === 0 ? (
+                <p className="muted">Aucun direct programmé.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Direct</th>
+                      <th>État</th>
+                      <th>Audience estimée</th>
+                      <th>Par pays (≥ 500)</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <p className="muted small">
-              Audience estimée : auditeurs distincts sur la dernière minute
-              (jetons de lecture anonymes). Aucun pays n&apos;apparaît sous 500
-              auditeurs.
-            </p>
-          </section>
+                  </thead>
+                  <tbody>
+                    {data.live.map((l) => (
+                      <tr key={l.session_id}>
+                        <td>{l.title}</td>
+                        <td>
+                          {l.status === "live" ? "À l'antenne" : "Programmé"}
+                          {l.recitation_active && " · récitation"}
+                        </td>
+                        <td>
+                          {l.audience === null
+                            ? "indisponible"
+                            : formatNumber(l.audience)}
+                        </td>
+                        <td className="small">
+                          {Object.entries(l.audience_by_country)
+                            .map(([cc, n]) => `${cc} ${formatNumber(n)}`)
+                            .join(" · ") || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p className="muted small">
+                Audience estimée : auditeurs distincts sur la dernière minute
+                (jetons de lecture anonymes). Aucun pays n&apos;apparaît sous
+                500 auditeurs.
+              </p>
+            </section>
+          )}
 
           <section className="card">
             <h2>Lieux et centres de diffusion</h2>

@@ -382,6 +382,7 @@
   "liveEnded": "Direct terminé",
   "livePlay": "Écouter",
   "liveStop": "Arrêter",
+  "liveAudioError": "La lecture s'est interrompue (connexion ?). Touchez Écouter pour reprendre.",
   "liveConnecting": "Connexion…",
   "liveQuality": "Qualité audio",
   "liveQualityLow": "Économie · 48 kb/s (3G)",

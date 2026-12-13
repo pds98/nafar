@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +41,10 @@ class FakeLiveRepository extends LiveRepository {
   int lights = 1200;
   int? audience = 350;
   final heartbeats = <String>[];
+  final renewals = <String?>[];
   int lightCalls = 0;
+  Duration tokenLifetime = const Duration(hours: 3);
+  int _issued = 0;
 
   LiveSession get _session => LiveSession(
         id: 'live-1',
@@ -69,9 +74,15 @@ class FakeLiveRepository extends LiveRepository {
       );
 
   @override
-  Future<Playback> playback(String id, {String? renew}) async => Playback(
-        token: 'tok',
-        expiresAt: DateTime.now().add(const Duration(hours: 3)),
+  Future<Playback> playback(String id, {String? renew}) async {
+    renewals.add(renew);
+    final token = _issued++ == 0 ? 'tok' : 'tok$_issued';
+    return _playbackFor(token);
+  }
+
+  Playback _playbackFor(String token) => Playback(
+        token: token,
+        expiresAt: DateTime.now().add(tokenLifetime),
         renditions: const <Rendition>[
           Rendition(
               name: 'audio_48', kbps: 48, url: 'https://sim/audio_48.m3u8'),
@@ -106,6 +117,10 @@ class FakeLiveRepository extends LiveRepository {
 class FakeLivePlayer implements LivePlayer {
   final played = <String>[];
   bool stopped = false;
+  final errorsController = StreamController<Object>.broadcast();
+
+  @override
+  Stream<Object> get errors => errorsController.stream;
 
   @override
   Future<void> play(String url) async => played.add(url);
@@ -236,6 +251,45 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.byIcon(Icons.favorite), findsNothing);
     expect(find.byIcon(Icons.thumb_up), findsNothing);
+    await _unmount(tester);
+  });
+
+  testWidgets('renews the token before it expires, as the same listener',
+      (tester) async {
+    final repo = FakeLiveRepository()
+      ..tokenLifetime = const Duration(minutes: 5, seconds: 20);
+    final player = FakeLivePlayer();
+    await _pump(tester, repo, player);
+    await tester.tap(find.byKey(const Key('live-play')));
+    await tester.pump();
+    await tester.pump();
+    expect(repo.renewals, <String?>[null]);
+
+    await tester.pump(const Duration(seconds: 21)); // 5 min ahead of expiry
+    await tester.pump();
+    expect(
+        repo.renewals, <String?>[null, 'tok']); // renewal carries the old token
+    expect(player.played.last, 'https://sim/audio_48.m3u8');
+    await tester.tap(find.byKey(const Key('live-play'))); // stop
+    await tester.pump();
+    await _unmount(tester);
+  });
+
+  testWidgets('a playback failure resets the button and says so',
+      (tester) async {
+    final repo = FakeLiveRepository();
+    final player = FakeLivePlayer();
+    await _pump(tester, repo, player);
+    await tester.tap(find.byKey(const Key('live-play')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Arrêter'), findsOneWidget);
+
+    player.errorsController.add(Exception('network lost'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Écouter'), findsOneWidget);
+    expect(find.byKey(const Key('live-audio-error')), findsOneWidget);
     await _unmount(tester);
   });
 }

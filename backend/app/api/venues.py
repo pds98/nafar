@@ -112,7 +112,8 @@ def apply_venue(data: VenueIn, p: Principal = Depends(current_principal), db: Se
 
 @router.post("/venues/{venue_id}/approve", response_model=VenueOut)
 def approve_venue(venue_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    venue = db.get(Venue, venue_id)
+    # Row lock: a checklist item unticked at the same moment cannot slip past this check.
+    venue = db.scalars(select(Venue).where(Venue.id == venue_id).with_for_update()).first()
     if venue is None:
         raise not_found("venue")
     p.require(P.VENUE_APPROVE, Target(region=venue.region, venue_id=str(venue.id)))
@@ -170,13 +171,15 @@ def get_checklist(venue_id: uuid.UUID, p: Principal = Depends(current_principal)
 @router.put("/venues/{venue_id}/checklist/{item}", response_model=list[ChecklistItemOut])
 def set_checklist_item(venue_id: uuid.UUID, item: str, data: ChecklistItemIn, p: Principal = Depends(current_principal),
                        db: Session = Depends(get_db)):
-    venue = db.get(Venue, venue_id)
+    venue = db.scalars(select(Venue).where(Venue.id == venue_id).with_for_update()).first()
     if venue is None:
         raise not_found("venue")
     if item not in CHECKLIST:
         raise not_found("checklist_item")
-    # Ticked by the venue's own manager; the approver checks, they do not tick for them.
+    # Ticked by the venue's own manager only; the approver checks, they do not tick for them.
     p.require(P.VENUE_APPLY, Target(region=venue.region, venue_id=str(venue.id)))
+    if venue.manager_user_id != p.id:
+        raise DomainError(403, "not_venue_manager", "Only the venue's own manager ticks its checklist")
     row = db.get(VenueChecklistItem, (venue.id, item)) or VenueChecklistItem(venue_id=venue.id, item=item)
     row.done, row.note, row.checked_by, row.checked_at = data.done, data.note, p.id, utcnow()
     db.add(row)

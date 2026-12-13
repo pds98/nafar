@@ -8,7 +8,8 @@ from sqlalchemy import select
 
 from app import live_counters
 from app.db import SessionLocal
-from app.models import LightCount, Role, ScopeType
+from app.models import Event, EventStatus, LightCount, Role, ScopeType
+from app.security import playback_token
 from app.services.live import snapshot_lights
 from tests.conftest import make_user
 from tests.helpers import apply, build_world, commit_close_draw, new_key, ready_venue
@@ -47,6 +48,9 @@ def test_audio_only_live_plays_on_a_weak_3g_link(client):
     assert "#EXT-X-TARGETDURATION:6" in playlist.text and "#EXT-X-ENDLIST" not in playlist.text  # live
     segments = re.findall(r"^(\d+)\.ts\?token=", playlist.text, re.M)
     assert len(segments) == 3
+    # The test segments all share the same timestamps: each one is announced as a discontinuity.
+    assert playlist.text.count("#EXT-X-DISCONTINUITY\n") == 3
+    assert f"#EXT-X-DISCONTINUITY-SEQUENCE:{segments[0]}" in playlist.text
     seg = client.get(f"/sim-stream/{sid}/audio_48/{segments[-1]}.ts", params={"token": token})
     assert seg.status_code == 200 and seg.content[0] == 0x47  # MPEG-TS sync byte
     bitrate = len(seg.content) * 8 / SEGMENT_SECONDS
@@ -132,8 +136,12 @@ def test_relay_passes_the_microphone_only_to_approved_reciters(client):
                         json={"city": city, "country": cc, "reciter_name": name})
         assert r.status_code == 201, r.text
         seg_ids.append(r.json()["relay"][-1]["id"])
-    assert client.get(f"/live-sessions/{sid}").json()["relay"] == []  # nothing public before approval
-    assert len(client.get(f"/live-sessions/{sid}", headers=media.h).json()["relay"]) == 3
+    public = client.get(f"/live-sessions/{sid}").json()
+    assert public["relay"] == [] and not public["can_manage"] and not public["can_approve_relay"]
+    control = client.get(f"/live-sessions/{sid}", headers=media.h).json()
+    assert len(control["relay"]) == 3 and control["can_manage"] and not control["can_approve_relay"]
+    jury = client.get(f"/live-sessions/{sid}", headers=committee.h).json()  # the committee sees what it validates
+    assert len(jury["relay"]) == 3 and jury["can_approve_relay"] and not jury["can_manage"]
 
     assert client.post(f"/live-sessions/{sid}/relay/advance", headers=media.h).json()["detail"]["code"] == \
         "reciter_not_approved"
@@ -154,6 +162,76 @@ def test_relay_passes_the_microphone_only_to_approved_reciters(client):
     assert [s["status"] for s in relay] == ["done", "done", "on_air"]
     relay = client.post(f"/live-sessions/{sid}/relay/advance", headers=media.h).json()["relay"]
     assert [s["status"] for s in relay] == ["done", "done", "done"]
+    # Only planned segments can be validated or withdrawn.
+    assert client.post(f"/relay-segments/{seg_ids[0]}/approve", headers=committee.h).status_code == 409
+    assert client.post(f"/relay-segments/{seg_ids[0]}/withdraw", headers=media.h).status_code == 409
+
+
+def test_a_planned_city_can_be_withdrawn_from_the_relay(client):
+    w = build_world(client)
+    sid, media = _session(client, w)
+    committee = make_user(Role.COMMITTEE)
+    for city in ("Touba", "Paris"):
+        r = client.post(f"/live-sessions/{sid}/relay", headers=media.h,
+                        json={"city": city, "country": "SN", "reciter_name": "Récitant fictif"})
+    touba, paris = (x["id"] for x in r.json()["relay"])
+    assert client.post(f"/relay-segments/{touba}/withdraw", headers=committee.h).status_code == 403
+    r = client.post(f"/relay-segments/{touba}/withdraw", headers=media.h)
+    assert r.status_code == 200 and [x["city"] for x in r.json()["relay"]] == ["Paris"]
+    r = client.post(f"/live-sessions/{sid}/relay", headers=media.h,
+                    json={"city": "Tokyo", "country": "JP", "reciter_name": "Récitant fictif"})
+    assert [x["city"] for x in r.json()["relay"]] == ["Paris", "Tokyo"]
+    assert client.post(f"/live-sessions/{sid}/end", headers=media.h).status_code == 200
+    assert client.post(f"/relay-segments/{paris}/approve", headers=committee.h).status_code == 409  # ended
+
+
+def test_playback_tokens_renew_within_limits(client):
+    w = build_world(client)
+    sid, _ = _session(client, w)
+    from datetime import datetime, timedelta, timezone
+
+    def old_token(issued_ago: timedelta, first_ago: timedelta | None = None) -> str:
+        now = datetime.now(timezone.utc)
+        first = int((now - (first_ago or issued_ago)).timestamp())
+        return playback_token(uuid.UUID(sid), uuid.uuid4(), now=now - issued_ago, first_issued=first)[0]
+
+    expired_recently = old_token(timedelta(hours=3, minutes=5))  # a phone that slept through the expiry
+    assert client.get(f"/sim-stream/{sid}/master.m3u8", params={"token": expired_recently}).status_code == 403
+    r = client.post(f"/live-sessions/{sid}/playback", json={"renew": expired_recently})
+    assert r.status_code == 200
+    renewed = r.json()["token"]
+    assert client.get(f"/sim-stream/{sid}/master.m3u8", params={"token": renewed}).status_code == 200
+    # Renewing keeps the first issue time: the chain cannot be stretched forever.
+    too_old = old_token(timedelta(hours=1), first_ago=timedelta(hours=13))
+    fresh = client.post(f"/live-sessions/{sid}/playback", json={"renew": too_old}).json()["token"]
+    assert fresh.split(".")[0] != too_old.split(".")[0]
+    long_expired = old_token(timedelta(hours=4))
+    assert client.post(f"/live-sessions/{sid}/playback", json={"renew": long_expired}).status_code == 200
+
+
+def _set_event_status(event_id, status):
+    with SessionLocal() as db:
+        db.get(Event, uuid.UUID(str(event_id))).status = status
+        db.commit()
+
+
+def test_sessions_of_draft_or_cancelled_events_are_not_public(client):
+    w = build_world(client)
+    sid, media = _session(client, w, start=False)
+    _set_event_status(w.event_id, EventStatus.DRAFT)
+    assert client.post(f"/live-sessions/{sid}/start", headers=media.h).status_code == 409
+    assert all(s["id"] != sid for s in client.get("/live-sessions").json())
+    assert client.get(f"/live-sessions/{sid}").status_code == 404
+    assert client.get(f"/live-sessions/{sid}/state").status_code == 404
+    assert client.get(f"/live-sessions/{sid}", headers=media.h).status_code == 200  # the control room prepares it
+
+    _set_event_status(w.event_id, EventStatus.REGISTRATION_OPEN)
+    assert client.post(f"/live-sessions/{sid}/start", headers=media.h).status_code == 200
+    _set_event_status(w.event_id, EventStatus.CANCELLED)
+    assert client.post(f"/live-sessions/{sid}/playback").status_code == 404
+    r = client.post(f"/events/{w.event_id}/live-sessions", headers=media.h,
+                    json={"title": "Grande soirée (démo)", "scheduled_at": "2027-03-01T20:00:00Z"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "event_closed"
 
 
 def test_only_the_media_team_of_the_event_runs_the_control_room(client):
@@ -187,6 +265,13 @@ def test_organiser_board_is_up_to_date_within_seconds(client):
     assert after["checked_in_present"] == 1 and after["venues"][0]["checked_in_present"] == 1
     assert time.monotonic() - scanned_at < 10
 
+    assert after["event_wide"] and after["remote_registrations"] == 0
+
+    # A venue's manager sees their venue, not the event-wide audience, lights or remote registrations.
+    own = client.get(f"/events/{w.event_id}/dashboard", headers=w.venue_manager.h).json()
+    assert len(own["venues"]) == 1 and not own["event_wide"]
+    assert own["remote_registrations"] is None and own["lights"] is None and own["live"] == []
+
     assert client.get(f"/events/{w.event_id}/dashboard", headers=listener.h).status_code == 403
     sponsor = make_user(Role.SPONSOR)  # aggregates only: sponsors may read the board
     assert client.get(f"/events/{w.event_id}/dashboard", headers=sponsor.h).status_code == 200
@@ -207,10 +292,17 @@ def test_centres_are_approved_only_once_ready(client):
     assert client.put(f"/venues/{vid}/checklist/unknown", headers=vm.h, json={"done": True}).status_code == 404
     assert client.get(f"/venues/{vid}/checklist", headers=make_user(Role.LISTENER).h).status_code == 403
 
+    neighbour = make_user(Role.VENUE_MANAGER, ScopeType.REGION, "Dakar")  # same region, not this venue
+    r = client.put(f"/venues/{vid}/checklist/first_aid", headers=neighbour.h, json={"done": True})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "not_venue_manager"
+
     ready_venue(client, vm, vid)
     assert client.post(f"/venues/{vid}/approve", headers=coord.h).json()["status"] == "approved"
     # Readiness lost (e.g. the screen broke): approval is withdrawn until it is given again.
-    client.put(f"/venues/{vid}/checklist/screen_sound_tested", headers=vm.h,
-               json={"done": False, "note": "Projecteur en panne"})
-    statuses = {v["id"]: v["status"] for v in client.get("/venues", headers=coord.h).json()}
-    assert statuses.get(vid, "pending") != "approved"
+    r = client.put(f"/venues/{vid}/checklist/screen_sound_tested", headers=vm.h,
+                   json={"done": False, "note": "Projecteur en panne"})
+    assert r.status_code == 200
+    assert next(i for i in r.json() if i["item"] == "screen_sound_tested")["note"] == "Projecteur en panne"
+    with SessionLocal() as db:
+        from app.models import Venue, VenueStatus
+        assert db.get(Venue, uuid.UUID(vid)).status == VenueStatus.PENDING

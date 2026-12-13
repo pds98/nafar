@@ -27,7 +27,7 @@ from app.models import (
     Ticket,
     utcnow,
 )
-from app.rbac import P
+from app.rbac import P, Target
 from app.schemas import DashboardLiveOut, DashboardOut, DashboardVenueOut
 
 router = APIRouter(tags=["dashboard"])
@@ -50,7 +50,9 @@ def dashboard(event_id: uuid.UUID, p: Principal = Depends(current_principal), db
         .group_by(Application.event_venue_id)).all())
     present = dict(db.execute(select(Ticket.event_venue_id, func.count()).where(
         Ticket.event_venue_id.in_(ids), Ticket.is_inside).group_by(Ticket.event_venue_id)).all())
-    remote = db.scalar(select(func.count()).select_from(Application).where(
+    # Event-wide figures only for people who see the whole event, not a single venue's manager.
+    event_wide = p.can(P.OCCUPANCY_DASHBOARD, Target(event_id=str(event_id)))
+    remote = None if not event_wide else db.scalar(select(func.count()).select_from(Application).where(
         Application.event_id == event_id, Application.mode == ApplicationMode.REMOTE,
         Application.status != ApplicationStatus.CANCELLED))
     rows = [DashboardVenueOut(
@@ -58,7 +60,7 @@ def dashboard(event_id: uuid.UUID, p: Principal = Depends(current_principal), db
         approved_capacity=ev.approved_capacity, applications=int(apps.get(ev.id, 0)),
         confirmed_seats=int(confirmed.get(ev.id) or 0), checked_in_present=int(present.get(ev.id, 0)),
         estimated_attendance=ev.estimated_attendance) for ev in sorted(evs, key=lambda e: e.venue.name)]
-    sessions = db.scalars(select(LiveSession).where(LiveSession.event_id == event_id,
+    sessions = [] if not event_wide else db.scalars(select(LiveSession).where(LiveSession.event_id == event_id,
                                                     LiveSession.status != LiveStatus.ENDED)
                           .order_by(LiveSession.scheduled_at)).all()
     live = [DashboardLiveOut(session_id=s.id, title=s.title, status=s.status, recitation_active=s.recitation_active,
@@ -68,5 +70,6 @@ def dashboard(event_id: uuid.UUID, p: Principal = Depends(current_principal), db
     return DashboardOut(
         event_id=event_id, generated_at=utcnow(),
         applications=sum(r.applications for r in rows), confirmed_seats=sum(r.confirmed_seats for r in rows),
-        checked_in_present=sum(r.checked_in_present for r in rows), remote_registrations=int(remote or 0),
-        lights=live_counters.lights(event_id), venues=rows, live=live)
+        checked_in_present=sum(r.checked_in_present for r in rows),
+        remote_registrations=int(remote or 0) if event_wide else None,
+        lights=live_counters.lights(event_id) if event_wide else None, venues=rows, live=live, event_wide=event_wide)

@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { api, type LiveSessionOut, type LiveStateOut } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
@@ -70,7 +76,9 @@ export default function LiveControlPage() {
       )}
 
       {selected && <SessionControl session={selected} onChange={setSelected} />}
-      <CreateSession eventId={eventId} onCreated={load} />
+      {(!selected || selected.can_manage) && (
+        <CreateSession eventId={eventId} onCreated={load} />
+      )}
     </>
   );
 }
@@ -84,14 +92,22 @@ function SessionControl({
 }) {
   const [state, setState] = useState<LiveStateOut | null>(null);
   const [busy, setBusy] = useState(false);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     let cancelled = false;
     async function tick() {
       try {
-        const s = await api.getLiveState(session.id);
-        if (!cancelled) setState(s);
+        // The session too: another operator (or the committee) may have changed it.
+        const [s, fresh] = await Promise.all([
+          api.getLiveState(session.id),
+          api.getLiveSession(session.id),
+        ]);
+        if (cancelled) return;
+        setState(s);
+        onChangeRef.current(fresh);
       } catch {
         /* the state panel is informative; actions report their own errors */
       }
@@ -102,7 +118,7 @@ function SessionControl({
       cancelled = true;
       window.clearInterval(h);
     };
-  }, [session.id, session.status, session.recitation_active]);
+  }, [session.id]);
 
   async function run(action: () => Promise<LiveSessionOut>) {
     setBusy(true);
@@ -117,6 +133,7 @@ function SessionControl({
   }
 
   const live = session.status === "live";
+  const manage = session.can_manage;
   const next = session.relay.find((s) => s.status === "planned");
 
   return (
@@ -142,7 +159,7 @@ function SessionControl({
           </p>
         )}
         <div className="row">
-          {session.status === "scheduled" && (
+          {manage && session.status === "scheduled" && (
             <button
               disabled={busy}
               onClick={() => run(() => api.startLive(session.id))}
@@ -150,7 +167,7 @@ function SessionControl({
               Lancer le direct
             </button>
           )}
-          {live && (
+          {manage && live && (
             <>
               <button
                 disabled={busy}
@@ -217,6 +234,8 @@ function SessionControl({
                   <td>
                     {s.approved ? (
                       <span className="badge ok">validé</span>
+                    ) : !session.can_approve_relay || s.status !== "planned" ? (
+                      <span className="badge">en attente du comité</span>
                     ) : (
                       <button
                         className="secondary"
@@ -238,7 +257,21 @@ function SessionControl({
                     ) : s.status === "done" ? (
                       "Passé"
                     ) : (
-                      "À venir"
+                      <>
+                        À venir
+                        {manage && (
+                          <button
+                            className="secondary"
+                            style={{ marginLeft: "var(--nf-space-2)" }}
+                            disabled={busy}
+                            onClick={() =>
+                              run(() => api.withdrawRelaySegment(s.id))
+                            }
+                          >
+                            Retirer
+                          </button>
+                        )}
+                      </>
                     )}
                   </td>
                 </tr>
@@ -246,7 +279,7 @@ function SessionControl({
             </tbody>
           </table>
         )}
-        {live && (
+        {manage && live && (
           <p style={{ marginTop: "var(--nf-space-3)" }}>
             <button
               disabled={busy}
@@ -256,7 +289,7 @@ function SessionControl({
             </button>
           </p>
         )}
-        {session.status !== "ended" && (
+        {manage && session.status !== "ended" && (
           <AddSegment sessionId={session.id} onAdded={onChange} />
         )}
       </section>

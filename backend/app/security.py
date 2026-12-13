@@ -195,25 +195,50 @@ def _playback_key() -> bytes:
     return hashlib.sha256(f"nafar-playback:{get_settings().jwt_secret}".encode()).digest()
 
 
-def playback_token(session_id: uuid.UUID, viewer_id: uuid.UUID, now: datetime | None = None) -> tuple[str, datetime]:
-    exp = (now or datetime.now(timezone.utc)) + timedelta(seconds=PLAYBACK_TTL_SECONDS)
-    body = f"{session_id}:{viewer_id}:{int(exp.timestamp())}"
+PLAYBACK_RENEW_GRACE_SECONDS = 10 * 60  # a sleeping phone may renew shortly after expiry
+PLAYBACK_MAX_LIFETIME_SECONDS = 12 * 3600  # after that the viewer gets a brand-new (rate-limited) token
+
+
+def playback_token(session_id: uuid.UUID, viewer_id: uuid.UUID, now: datetime | None = None,
+                   first_issued: int | None = None) -> tuple[str, datetime]:
+    now = now or datetime.now(timezone.utc)
+    exp = now + timedelta(seconds=PLAYBACK_TTL_SECONDS)
+    first = first_issued if first_issued is not None else int(now.timestamp())
+    body = f"{session_id}:{viewer_id}:{int(exp.timestamp())}:{first}"
     mac = hmac.new(_playback_key(), body.encode(), hashlib.sha256).digest()[:16]
     return f"{b64u(body.encode())}.{b64u(mac)}", exp
 
 
-def parse_playback_token(token: str, session_id: uuid.UUID) -> uuid.UUID | None:
-    """Return the viewer id when the token is genuine, unexpired and for this session."""
+def _playback_claims(token: str, session_id: uuid.UUID) -> tuple[uuid.UUID, int, int] | None:
     try:
         body_b64, mac_b64 = token.split(".")
         body = _unb64u(body_b64).decode()
         mac = _unb64u(mac_b64)
-        sid, vid, exp = body.split(":")
+        sid, vid, exp, first = body.split(":")
         expected = hmac.new(_playback_key(), body.encode(), hashlib.sha256).digest()[:16]
         if not hmac.compare_digest(mac, expected) or sid != str(session_id):
             return None
-        if int(exp) < datetime.now(timezone.utc).timestamp():
-            return None
-        return uuid.UUID(vid)
+        return uuid.UUID(vid), int(exp), int(first)
     except (ValueError, UnicodeDecodeError):
         return None
+
+
+def parse_playback_token(token: str, session_id: uuid.UUID) -> uuid.UUID | None:
+    """Return the viewer id when the token is genuine, unexpired and for this session."""
+    claims = _playback_claims(token, session_id)
+    if claims is None or claims[1] < datetime.now(timezone.utc).timestamp():
+        return None
+    return claims[0]
+
+
+def parse_playback_renewal(token: str, session_id: uuid.UUID) -> tuple[uuid.UUID, int] | None:
+    """(viewer id, first issue time) when the token may be renewed: genuine, for this session,
+    expired for less than the grace period and younger than the maximum lifetime."""
+    claims = _playback_claims(token, session_id)
+    if claims is None:
+        return None
+    vid, exp, first = claims
+    now = datetime.now(timezone.utc).timestamp()
+    if exp + PLAYBACK_RENEW_GRACE_SECONDS < now or first + PLAYBACK_MAX_LIFETIME_SECONDS < now:
+        return None
+    return vid, first

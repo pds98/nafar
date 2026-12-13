@@ -605,6 +605,7 @@ class LiveSession(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    event: Mapped["Event"] = relationship()
     segments: Mapped[list["RelaySegment"]] = relationship(
         back_populates="session", cascade="all, delete-orphan", order_by="RelaySegment.position")
 

@@ -330,6 +330,9 @@ export interface LiveSessionOut {
   recitation_active: boolean;
   provider: string;
   relay: RelaySegmentOut[];
+  /** What the signed-in caller may do on this session. */
+  can_manage: boolean;
+  can_approve_relay: boolean;
 }
 
 /** LiveStateOut — public; audience is null during a recitation, numbers rounded down. */
@@ -374,7 +377,9 @@ export interface DashboardOut {
   applications: number;
   confirmed_seats: number;
   checked_in_present: number;
-  remote_registrations: number;
+  /** False for someone who only sees some venues: event-wide figures are then null and `live` empty. */
+  event_wide: boolean;
+  remote_registrations: number | null;
   lights: number | null;
   venues: DashboardVenueOut[];
   live: DashboardLiveOut[];
@@ -827,6 +832,9 @@ export const api = {
   /** Committee only (relay:approve). */
   approveRelaySegment: (segmentId: string) =>
     request<RelaySegmentOut>(`/relay-segments/${enc(segmentId)}/approve`, { method: "POST" }),
+  /** Removes a planned city from the program (stream:manage). */
+  withdrawRelaySegment: (segmentId: string) =>
+    request<LiveSessionOut>(`/relay-segments/${enc(segmentId)}/withdraw`, { method: "POST" }),
   /** 409 `reciter_not_approved` when the next city's reciter is not approved yet. */
   advanceRelay: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/relay/advance`, { method: "POST" }),
   getDashboard: (eventId: string, signal?: AbortSignal) =>

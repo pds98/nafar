@@ -286,6 +286,15 @@ class _SessionView extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (s.audioError) ...<Widget>[
+                const SizedBox(height: NafarSpacing.xs),
+                Text(
+                  l10n.liveAudioError,
+                  key: const Key('live-audio-error'),
+                  style: TextStyle(
+                      color: p.muted, fontSize: NafarTypography.smallSize),
+                ),
+              ],
             ],
           ),
         ),
