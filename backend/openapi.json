@@ -1,0 +1,3955 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "NAFAR API",
+  "description": "One Voice. Millions of Hearts. \u2014 Phase 1: identity, RBAC, venues and smart event management. SMS, streaming and payments are SIMULATED.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/auth/register": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Register",
+    "operationId": "register_auth_register_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/login": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Login",
+    "operationId": "login_auth_login_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me": {
+   "get": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Me",
+    "operationId": "me_me_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/venues": {
+   "get": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "List Venues",
+    "description": "Approved venues are public. Others are visible to approvers in scope and to their own manager.",
+    "operationId": "list_venues_venues_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/VenueStatus",
+       "default": "approved"
+      }
+     },
+     {
+      "name": "region",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Region"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/VenueOut"
+         },
+         "title": "Response List Venues Venues Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "Apply Venue",
+    "operationId": "apply_venue_venues_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VenueIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/venues/{venue_id}/approve": {
+   "post": {
+    "tags": [
+     "venues"
+    ],
+    "summary": "Approve Venue",
+    "operationId": "approve_venue_venues__venue_id__approve_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events": {
+   "get": {
+    "tags": [
+     "events"
+    ],
+    "summary": "List Events",
+    "operationId": "list_events_events_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EventOut"
+         },
+         "type": "array",
+         "title": "Response List Events Events Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Create Event",
+    "operationId": "create_event_events_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/events/{event_id}": {
+   "get": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Get Event",
+    "operationId": "get_event_events__event_id__get",
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Patch Event",
+    "operationId": "patch_event_events__event_id__patch",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventPatch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/venues": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Add Event Venue",
+    "operationId": "add_event_venue_events__event_id__venues_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EventVenueIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/approve-capacity": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Approve Capacity",
+    "description": "Capacity is approved by the venue manager (responsible local team), never by the organizer alone.",
+    "operationId": "approve_capacity_event_venues__event_venue_id__approve_capacity_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/open-registration": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Open Registration",
+    "operationId": "open_registration_events__event_id__open_registration_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/close-registration": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Close Registration",
+    "operationId": "close_registration_events__event_id__close_registration_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EventOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/cancel": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Request Cancel",
+    "operationId": "request_cancel_events__event_id__cancel_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReasonIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SensitiveActionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/postpone": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Request Postpone",
+    "operationId": "request_postpone_events__event_id__postpone_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PostponeIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SensitiveActionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/sensitive-actions": {
+   "get": {
+    "tags": [
+     "events"
+    ],
+    "summary": "List Actions",
+    "operationId": "list_actions_events__event_id__sensitive_actions_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SensitiveActionOut"
+         },
+         "title": "Response List Actions Events  Event Id  Sensitive Actions Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/sensitive-actions/{action_id}/approve": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Approve Action",
+    "operationId": "approve_action_sensitive_actions__action_id__approve_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "action_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Action Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SensitiveActionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/sensitive-actions/{action_id}/reject": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Reject Action",
+    "operationId": "reject_action_sensitive_actions__action_id__reject_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "action_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Action Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SensitiveActionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/alerts": {
+   "post": {
+    "tags": [
+     "events"
+    ],
+    "summary": "Emergency Alert",
+    "description": "Emergency broadcast to confirmed / selected attendees (SIMULATED SMS in Phase 1).\n\nNot gated by four-eyes on purpose: safety messages must not wait. Every send is audited\nand reviewed afterwards. (Open question for the design lane, matrix note 2.)",
+    "operationId": "emergency_alert_events__event_id__alerts_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AlertIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/applications": {
+   "post": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Apply",
+    "operationId": "apply_events__event_id__applications_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApplicationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/applications": {
+   "get": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "My Applications",
+    "operationId": "my_applications_me_applications_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ApplicationOut"
+         },
+         "type": "array",
+         "title": "Response My Applications Me Applications Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/applications/{application_id}/confirm": {
+   "post": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Confirm",
+    "operationId": "confirm_applications__application_id__confirm_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "application_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Application Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/applications/{application_id}/decline": {
+   "post": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Decline",
+    "operationId": "decline_applications__application_id__decline_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "application_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Application Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/applications/{application_id}/tickets": {
+   "get": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Application Tickets",
+    "operationId": "application_tickets_applications__application_id__tickets_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "application_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Application Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TicketOut"
+         },
+         "title": "Response Application Tickets Applications  Application Id  Tickets Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/tickets": {
+   "get": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "My Tickets",
+    "operationId": "my_tickets_me_tickets_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TicketOut"
+         },
+         "type": "array",
+         "title": "Response My Tickets Me Tickets Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/assisted/otp": {
+   "post": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Assisted Otp",
+    "description": "Send a one-time code (SIMULATED SMS) to the person being registered, proving their consent.\n\nThe code is only echoed back to staff in the dev environment; elsewhere it goes to the phone only.",
+    "operationId": "assisted_otp_assisted_otp_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssistedOtpIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AssistedOtpOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/events/{event_id}/assisted-applications": {
+   "post": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Assisted Apply",
+    "operationId": "assisted_apply_events__event_id__assisted_applications_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AssistedApplicationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApplicationOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/allocation/commit": {
+   "post": {
+    "tags": [
+     "allocation"
+    ],
+    "summary": "Commit",
+    "operationId": "commit_event_venues__event_venue_id__allocation_commit_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/CommitIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CommitOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/allocation-runs/{run_id}/draw": {
+   "post": {
+    "tags": [
+     "allocation"
+    ],
+    "summary": "Draw",
+    "operationId": "draw_allocation_runs__run_id__draw_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DrawIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllocationRunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/allocation-runs": {
+   "get": {
+    "tags": [
+     "allocation"
+    ],
+    "summary": "List Runs",
+    "operationId": "list_runs_event_venues__event_venue_id__allocation_runs_get",
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/AllocationRunOut"
+         },
+         "title": "Response List Runs Event Venues  Event Venue Id  Allocation Runs Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/allocation-runs/{run_id}": {
+   "get": {
+    "tags": [
+     "allocation"
+    ],
+    "summary": "Get Run",
+    "description": "Public audit page: no personal data, only hashed application ids.",
+    "operationId": "get_run_allocation_runs__run_id__get",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllocationRunOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/scans": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Scan",
+    "operationId": "scan_event_venues__event_venue_id__scans_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScanOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/scans/batch": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Scan Batch",
+    "description": "Sync scans recorded offline. Applied in device-time order; safe to resend.",
+    "operationId": "scan_batch_scans_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanBatchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ScanOut"
+         },
+         "type": "array",
+         "title": "Response Scan Batch Scans Batch Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/event-venues/{event_venue_id}/offline-manifest": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Offline Manifest",
+    "operationId": "offline_manifest_event_venues__event_venue_id__offline_manifest_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ManifestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/occupancy": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Occupancy",
+    "description": "Aggregates only (no personal data), so sponsors may read it too (matrix note 7).",
+    "operationId": "occupancy_event_venues__event_venue_id__occupancy_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OccupancyOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/estimated-attendance": {
+   "put": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Set Estimate",
+    "operationId": "set_estimate_event_venues__event_venue_id__estimated_attendance_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EstimateIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EstimateIn"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/admin/roles": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Assign Role",
+    "operationId": "assign_role_admin_roles_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoleAssignIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoleOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/admin/audit-log": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Read Audit",
+    "operationId": "read_audit_admin_audit_log_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "entity_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Entity Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 100,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/admin/jobs/release-expired": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Job Release Expired",
+    "operationId": "job_release_expired_admin_jobs_release_expired_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/admin/jobs/dispatch-notifications": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Job Dispatch",
+    "operationId": "job_dispatch_admin_jobs_dispatch_notifications_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AlertIn": {
+    "properties": {
+     "message": {
+      "type": "string",
+      "maxLength": 480,
+      "minLength": 5,
+      "title": "Message"
+     },
+     "event_venue_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Venue Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "message"
+    ],
+    "title": "AlertIn"
+   },
+   "AllocationOutcome": {
+    "type": "string",
+    "enum": [
+     "selected",
+     "waitlisted"
+    ],
+    "title": "AllocationOutcome"
+   },
+   "AllocationResultOut": {
+    "properties": {
+     "rank": {
+      "type": "integer",
+      "title": "Rank"
+     },
+     "application_id_hash": {
+      "type": "string",
+      "title": "Application Id Hash"
+     },
+     "category_code": {
+      "type": "string",
+      "title": "Category Code"
+     },
+     "party_size": {
+      "type": "integer",
+      "title": "Party Size"
+     },
+     "outcome": {
+      "$ref": "#/components/schemas/AllocationOutcome"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rank",
+     "application_id_hash",
+     "category_code",
+     "party_size",
+     "outcome"
+    ],
+    "title": "AllocationResultOut"
+   },
+   "AllocationRunOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "status": {
+      "$ref": "#/components/schemas/AllocationRunStatus"
+     },
+     "algorithm_version": {
+      "type": "string",
+      "title": "Algorithm Version"
+     },
+     "seed_hash": {
+      "type": "string",
+      "title": "Seed Hash"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "public_entropy": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Entropy"
+     },
+     "entropy_source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entropy Source"
+     },
+     "entries_digest": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entries Digest"
+     },
+     "committed_by_differs_from_drawer": {
+      "type": "boolean",
+      "title": "Committed By Differs From Drawer"
+     },
+     "results_digest": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Results Digest"
+     },
+     "committed_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Committed At"
+     },
+     "drawn_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drawn At"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/AllocationResultOut"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "verification": {
+      "type": "string",
+      "title": "Verification"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "event_venue_id",
+     "status",
+     "algorithm_version",
+     "seed_hash",
+     "seed",
+     "public_entropy",
+     "entropy_source",
+     "entries_digest",
+     "committed_by_differs_from_drawer",
+     "results_digest",
+     "committed_at",
+     "drawn_at",
+     "results",
+     "verification"
+    ],
+    "title": "AllocationRunOut"
+   },
+   "AllocationRunStatus": {
+    "type": "string",
+    "enum": [
+     "committed",
+     "drawn"
+    ],
+    "title": "AllocationRunStatus"
+   },
+   "ApplicationIn": {
+    "properties": {
+     "mode": {
+      "$ref": "#/components/schemas/ApplicationMode"
+     },
+     "event_venue_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Venue Id"
+     },
+     "category_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category Code"
+     },
+     "party_size": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Party Size",
+      "default": 1
+     },
+     "accessibility_needs": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Needs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode"
+    ],
+    "title": "ApplicationIn"
+   },
+   "ApplicationMode": {
+    "type": "string",
+    "enum": [
+     "physical",
+     "remote"
+    ],
+    "title": "ApplicationMode"
+   },
+   "ApplicationOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "mode": {
+      "$ref": "#/components/schemas/ApplicationMode"
+     },
+     "event_venue_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Venue Id"
+     },
+     "category_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category Code"
+     },
+     "party_size": {
+      "type": "integer",
+      "title": "Party Size"
+     },
+     "accessibility_needs": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Needs"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ApplicationStatus"
+     },
+     "lottery_rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lottery Rank"
+     },
+     "waitlist_position": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waitlist Position"
+     },
+     "confirm_deadline": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirm Deadline"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "event_id",
+     "user_id",
+     "mode",
+     "event_venue_id",
+     "party_size",
+     "accessibility_needs",
+     "status",
+     "lottery_rank",
+     "confirm_deadline",
+     "created_at"
+    ],
+    "title": "ApplicationOut"
+   },
+   "ApplicationStatus": {
+    "type": "string",
+    "enum": [
+     "applied",
+     "selected",
+     "waitlisted",
+     "confirmed",
+     "declined",
+     "expired",
+     "cancelled"
+    ],
+    "title": "ApplicationStatus"
+   },
+   "AssistedApplicationIn": {
+    "properties": {
+     "mode": {
+      "$ref": "#/components/schemas/ApplicationMode"
+     },
+     "event_venue_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Venue Id"
+     },
+     "category_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category Code"
+     },
+     "party_size": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Party Size",
+      "default": 1
+     },
+     "accessibility_needs": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Needs"
+     },
+     "phone": {
+      "type": "string",
+      "pattern": "^\\+?[0-9]{8,15}$",
+      "title": "Phone"
+     },
+     "full_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Full Name"
+     },
+     "otp_code": {
+      "type": "string",
+      "pattern": "^[0-9]{6}$",
+      "title": "Otp Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mode",
+     "phone",
+     "full_name",
+     "otp_code"
+    ],
+    "title": "AssistedApplicationIn"
+   },
+   "AssistedOtpIn": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "phone": {
+      "type": "string",
+      "pattern": "^\\+?[0-9]{8,15}$",
+      "title": "Phone"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "phone"
+    ],
+    "title": "AssistedOtpIn"
+   },
+   "AssistedOtpOut": {
+    "properties": {
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expires At"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     },
+     "simulated_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Simulated Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "expires_at",
+     "simulated"
+    ],
+    "title": "AssistedOtpOut"
+   },
+   "CapacityStatus": {
+    "type": "string",
+    "enum": [
+     "proposed",
+     "approved"
+    ],
+    "title": "CapacityStatus"
+   },
+   "CategoryIn": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{2,40}$",
+      "title": "Code"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "quota_seats": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Quota Seats"
+     },
+     "priority": {
+      "type": "integer",
+      "title": "Priority",
+      "default": 100
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "name",
+     "quota_seats"
+    ],
+    "title": "CategoryIn"
+   },
+   "CategoryOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "code": {
+      "type": "string",
+      "title": "Code"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "quota_seats": {
+      "type": "integer",
+      "title": "Quota Seats"
+     },
+     "held_seats": {
+      "type": "integer",
+      "title": "Held Seats"
+     },
+     "priority": {
+      "type": "integer",
+      "title": "Priority"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "code",
+     "name",
+     "quota_seats",
+     "held_seats",
+     "priority"
+    ],
+    "title": "CategoryOut"
+   },
+   "CommitIn": {
+    "properties": {
+     "entropy_source": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entropy Source"
+     }
+    },
+    "type": "object",
+    "title": "CommitIn"
+   },
+   "CommitOut": {
+    "properties": {
+     "run_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Run Id"
+     },
+     "seed_hash": {
+      "type": "string",
+      "title": "Seed Hash"
+     },
+     "algorithm_version": {
+      "type": "string",
+      "title": "Algorithm Version"
+     },
+     "entropy_source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entropy Source"
+     }
+    },
+    "type": "object",
+    "required": [
+     "run_id",
+     "seed_hash",
+     "algorithm_version"
+    ],
+    "title": "CommitOut"
+   },
+   "DrawIn": {
+    "properties": {
+     "public_entropy": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Entropy"
+     }
+    },
+    "type": "object",
+    "title": "DrawIn"
+   },
+   "EstimateIn": {
+    "properties": {
+     "estimated_attendance": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Estimated Attendance"
+     }
+    },
+    "type": "object",
+    "required": [
+     "estimated_attendance"
+    ],
+    "title": "EstimateIn"
+   },
+   "EventIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "default": ""
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     },
+     "registration_closes_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Registration Closes At"
+     },
+     "confirmation_window_hours": {
+      "type": "integer",
+      "maximum": 336.0,
+      "minimum": 1.0,
+      "title": "Confirmation Window Hours",
+      "default": 48
+     },
+     "max_party_size": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Max Party Size",
+      "default": 6
+     },
+     "remote_participation_enabled": {
+      "type": "boolean",
+      "title": "Remote Participation Enabled",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "starts_at"
+    ],
+    "title": "EventIn"
+   },
+   "EventOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/EventStatus"
+     },
+     "status_reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status Reason"
+     },
+     "registration_closes_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Registration Closes At"
+     },
+     "confirmation_window_hours": {
+      "type": "integer",
+      "title": "Confirmation Window Hours"
+     },
+     "max_party_size": {
+      "type": "integer",
+      "title": "Max Party Size"
+     },
+     "remote_participation_enabled": {
+      "type": "boolean",
+      "title": "Remote Participation Enabled"
+     },
+     "venues": {
+      "items": {
+       "$ref": "#/components/schemas/EventVenueOut"
+      },
+      "type": "array",
+      "title": "Venues",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "description",
+     "starts_at",
+     "ends_at",
+     "status",
+     "status_reason",
+     "registration_closes_at",
+     "confirmation_window_hours",
+     "max_party_size",
+     "remote_participation_enabled"
+    ],
+    "title": "EventOut"
+   },
+   "EventPatch": {
+    "properties": {
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 3
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "ends_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ends At"
+     },
+     "registration_closes_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Registration Closes At"
+     },
+     "confirmation_window_hours": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 336.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmation Window Hours"
+     },
+     "max_party_size": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 20.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Party Size"
+     }
+    },
+    "type": "object",
+    "title": "EventPatch"
+   },
+   "EventStatus": {
+    "type": "string",
+    "enum": [
+     "draft",
+     "registration_open",
+     "registration_closed",
+     "allocated",
+     "postponed",
+     "cancelled",
+     "completed"
+    ],
+    "title": "EventStatus"
+   },
+   "EventVenueIn": {
+    "properties": {
+     "venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Venue Id"
+     },
+     "approved_capacity": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Approved Capacity"
+     },
+     "categories": {
+      "items": {
+       "$ref": "#/components/schemas/CategoryIn"
+      },
+      "type": "array",
+      "minItems": 1,
+      "title": "Categories"
+     }
+    },
+    "type": "object",
+    "required": [
+     "venue_id",
+     "approved_capacity",
+     "categories"
+    ],
+    "title": "EventVenueIn"
+   },
+   "EventVenueOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "venue": {
+      "$ref": "#/components/schemas/VenueOut"
+     },
+     "approved_capacity": {
+      "type": "integer",
+      "title": "Approved Capacity"
+     },
+     "capacity_status": {
+      "$ref": "#/components/schemas/CapacityStatus"
+     },
+     "held_seats": {
+      "type": "integer",
+      "title": "Held Seats"
+     },
+     "categories": {
+      "items": {
+       "$ref": "#/components/schemas/CategoryOut"
+      },
+      "type": "array",
+      "title": "Categories"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "venue",
+     "approved_capacity",
+     "capacity_status",
+     "held_seats",
+     "categories"
+    ],
+    "title": "EventVenueOut"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "LoginIn": {
+    "properties": {
+     "identifier": {
+      "type": "string",
+      "title": "Identifier"
+     },
+     "password": {
+      "type": "string",
+      "title": "Password"
+     }
+    },
+    "type": "object",
+    "required": [
+     "identifier",
+     "password"
+    ],
+    "title": "LoginIn"
+   },
+   "ManifestEntry": {
+    "properties": {
+     "ticket_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Ticket Id"
+     },
+     "mac_sha256": {
+      "type": "string",
+      "title": "Mac Sha256"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ticket_id",
+     "mac_sha256"
+    ],
+    "title": "ManifestEntry"
+   },
+   "ManifestOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Generated At"
+     },
+     "tickets": {
+      "items": {
+       "$ref": "#/components/schemas/ManifestEntry"
+      },
+      "type": "array",
+      "title": "Tickets"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "generated_at",
+     "tickets"
+    ],
+    "title": "ManifestOut"
+   },
+   "OccupancyOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "approved_capacity": {
+      "type": "integer",
+      "title": "Approved Capacity"
+     },
+     "applications": {
+      "type": "integer",
+      "title": "Applications"
+     },
+     "applied_seats": {
+      "type": "integer",
+      "title": "Applied Seats"
+     },
+     "selected_pending_seats": {
+      "type": "integer",
+      "title": "Selected Pending Seats"
+     },
+     "confirmed_seats": {
+      "type": "integer",
+      "title": "Confirmed Seats"
+     },
+     "waitlisted_seats": {
+      "type": "integer",
+      "title": "Waitlisted Seats"
+     },
+     "checked_in_present": {
+      "type": "integer",
+      "title": "Checked In Present"
+     },
+     "entries": {
+      "type": "integer",
+      "title": "Entries"
+     },
+     "exits": {
+      "type": "integer",
+      "title": "Exits"
+     },
+     "estimated_attendance": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Estimated Attendance"
+     },
+     "remote_registrations": {
+      "type": "integer",
+      "title": "Remote Registrations"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "approved_capacity",
+     "applications",
+     "applied_seats",
+     "selected_pending_seats",
+     "confirmed_seats",
+     "waitlisted_seats",
+     "checked_in_present",
+     "entries",
+     "exits",
+     "estimated_attendance",
+     "remote_registrations"
+    ],
+    "title": "OccupancyOut"
+   },
+   "PostponeIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 5,
+      "title": "Reason"
+     },
+     "new_starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "New Starts At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason",
+     "new_starts_at"
+    ],
+    "title": "PostponeIn"
+   },
+   "ReasonIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 5,
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "ReasonIn"
+   },
+   "RegisterIn": {
+    "properties": {
+     "full_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Full Name"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^\\+?[0-9]{8,15}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "email"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "password": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 8,
+      "title": "Password"
+     },
+     "preferred_language": {
+      "type": "string",
+      "enum": [
+       "fr",
+       "en",
+       "ar",
+       "wo"
+      ],
+      "title": "Preferred Language",
+      "default": "fr"
+     }
+    },
+    "type": "object",
+    "required": [
+     "full_name",
+     "password"
+    ],
+    "title": "RegisterIn"
+   },
+   "Role": {
+    "type": "string",
+    "enum": [
+     "guest",
+     "listener",
+     "reciter",
+     "guardian",
+     "school_rep",
+     "teacher",
+     "juror",
+     "regional_coord",
+     "organizer",
+     "venue_manager",
+     "event_staff",
+     "media_team",
+     "sponsor",
+     "committee",
+     "platform_admin"
+    ],
+    "title": "Role"
+   },
+   "RoleAssignIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     },
+     "scope_type": {
+      "$ref": "#/components/schemas/ScopeType",
+      "default": "platform"
+     },
+     "scope_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "role"
+    ],
+    "title": "RoleAssignIn"
+   },
+   "RoleOut": {
+    "properties": {
+     "role": {
+      "$ref": "#/components/schemas/Role"
+     },
+     "scope_type": {
+      "$ref": "#/components/schemas/ScopeType"
+     },
+     "scope_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "role",
+     "scope_type",
+     "scope_id"
+    ],
+    "title": "RoleOut"
+   },
+   "ScanBatchIn": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "scans": {
+      "items": {
+       "$ref": "#/components/schemas/ScanIn"
+      },
+      "type": "array",
+      "maxItems": 5000,
+      "title": "Scans"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "scans"
+    ],
+    "title": "ScanBatchIn"
+   },
+   "ScanDirection": {
+    "type": "string",
+    "enum": [
+     "in",
+     "out"
+    ],
+    "title": "ScanDirection"
+   },
+   "ScanIn": {
+    "properties": {
+     "scan_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Scan Id"
+     },
+     "qr_payload": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Qr Payload"
+     },
+     "direction": {
+      "$ref": "#/components/schemas/ScanDirection"
+     },
+     "device_id": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Device Id"
+     },
+     "scanned_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scanned At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "scan_id",
+     "qr_payload",
+     "direction",
+     "device_id"
+    ],
+    "title": "ScanIn"
+   },
+   "ScanOut": {
+    "properties": {
+     "scan_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Scan Id"
+     },
+     "result": {
+      "$ref": "#/components/schemas/ScanResult"
+     },
+     "ticket_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticket Id"
+     },
+     "replayed": {
+      "type": "boolean",
+      "title": "Replayed",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "scan_id",
+     "result",
+     "ticket_id"
+    ],
+    "title": "ScanOut"
+   },
+   "ScanResult": {
+    "type": "string",
+    "enum": [
+     "accepted",
+     "rejected_invalid",
+     "rejected_revoked",
+     "rejected_wrong_venue",
+     "rejected_already_inside",
+     "rejected_not_inside"
+    ],
+    "title": "ScanResult"
+   },
+   "ScopeType": {
+    "type": "string",
+    "enum": [
+     "platform",
+     "region",
+     "event",
+     "venue",
+     "school",
+     "family",
+     "competition"
+    ],
+    "title": "ScopeType"
+   },
+   "SensitiveActionKind": {
+    "type": "string",
+    "enum": [
+     "cancel_event",
+     "postpone_event"
+    ],
+    "title": "SensitiveActionKind"
+   },
+   "SensitiveActionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/SensitiveActionKind"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Payload"
+     },
+     "status": {
+      "$ref": "#/components/schemas/SensitiveActionStatus"
+     },
+     "requested_by": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Requested By"
+     },
+     "decided_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decided By"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "event_id",
+     "reason",
+     "payload",
+     "status",
+     "requested_by",
+     "decided_by",
+     "created_at"
+    ],
+    "title": "SensitiveActionOut"
+   },
+   "SensitiveActionStatus": {
+    "type": "string",
+    "enum": [
+     "pending",
+     "executed",
+     "rejected"
+    ],
+    "title": "SensitiveActionStatus"
+   },
+   "TicketOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "application_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Application Id"
+     },
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "seat_index": {
+      "type": "integer",
+      "title": "Seat Index"
+     },
+     "status": {
+      "$ref": "#/components/schemas/TicketStatus"
+     },
+     "qr_payload": {
+      "type": "string",
+      "title": "Qr Payload"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "application_id",
+     "event_id",
+     "event_venue_id",
+     "seat_index",
+     "status",
+     "qr_payload"
+    ],
+    "title": "TicketOut"
+   },
+   "TicketStatus": {
+    "type": "string",
+    "enum": [
+     "valid",
+     "revoked"
+    ],
+    "title": "TicketStatus"
+   },
+   "TokenOut": {
+    "properties": {
+     "access_token": {
+      "type": "string",
+      "title": "Access Token"
+     },
+     "token_type": {
+      "type": "string",
+      "title": "Token Type",
+      "default": "bearer"
+     }
+    },
+    "type": "object",
+    "required": [
+     "access_token"
+    ],
+    "title": "TokenOut"
+   },
+   "UserOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "preferred_language": {
+      "type": "string",
+      "title": "Preferred Language"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/RoleOut"
+      },
+      "type": "array",
+      "title": "Roles"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "full_name",
+     "phone",
+     "email",
+     "preferred_language",
+     "roles"
+    ],
+    "title": "UserOut"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "VenueIn": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Name"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/VenueKind"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "country": {
+      "type": "string",
+      "maxLength": 2,
+      "minLength": 2,
+      "title": "Country",
+      "default": "SN"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 90.0,
+        "minimum": -90.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 180.0,
+        "minimum": -180.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "max_capacity": {
+      "type": "integer",
+      "maximum": 200000.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Max Capacity"
+     },
+     "accessibility_info": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Info"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "kind",
+     "city",
+     "region",
+     "max_capacity"
+    ],
+    "title": "VenueIn"
+   },
+   "VenueKind": {
+    "type": "string",
+    "enum": [
+     "arena",
+     "community_center",
+     "mosque",
+     "school",
+     "other"
+    ],
+    "title": "VenueKind"
+   },
+   "VenueOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/VenueKind"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "country": {
+      "type": "string",
+      "title": "Country"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "max_capacity": {
+      "type": "integer",
+      "title": "Max Capacity"
+     },
+     "accessibility_info": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Accessibility Info"
+     },
+     "status": {
+      "$ref": "#/components/schemas/VenueStatus"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "kind",
+     "city",
+     "region",
+     "country",
+     "latitude",
+     "longitude",
+     "max_capacity",
+     "accessibility_info",
+     "status"
+    ],
+    "title": "VenueOut"
+   },
+   "VenueStatus": {
+    "type": "string",
+    "enum": [
+     "pending",
+     "approved",
+     "rejected",
+     "suspended"
+    ],
+    "title": "VenueStatus"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ }
+}

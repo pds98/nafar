@@ -1,0 +1,50 @@
+name: nafar
+description: NAFAR — plateforme gratuite d'événements de récitation (présentiel et à distance).
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.6.2
+  dio: ^5.7.0
+  flutter_secure_storage: ^9.2.2
+  # intl is pinned by flutter_localizations; keep a wide range so both
+  # Flutter 3.24 (intl 0.19) and newer SDKs (intl 0.20) resolve.
+  intl: ">=0.19.0 <0.21.0"
+  uuid: ^4.5.1
+  qr_flutter: ^4.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+  # Design-system fonts (nafar/design/tokens.json). Add the OFL font files to
+  # assets/fonts/ and uncomment; until then the platform fallback is used.
+  # fonts:
+  #   - family: Manrope
+  #     fonts:
+  #       - asset: assets/fonts/Manrope-Variable.ttf
+  #   - family: Cormorant
+  #     fonts:
+  #       - asset: assets/fonts/Cormorant-SemiBold.ttf
+  #         weight: 600
+  #   - family: Amiri
+  #     fonts:
+  #       - asset: assets/fonts/Amiri-Regular.ttf
+  #       - asset: assets/fonts/Amiri-Bold.ttf
+  #         weight: 700
+  #   - family: Amiri Quran
+  #     fonts:
+  #       - asset: assets/fonts/AmiriQuran-Regular.ttf

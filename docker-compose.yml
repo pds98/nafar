@@ -1,0 +1,43 @@
+# Local development only. Secrets below are dev placeholders, never reuse them.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: nafar
+      POSTGRES_PASSWORD: nafar
+      POSTGRES_DB: nafar
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nafar"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: ./backend
+    environment:
+      NAFAR_DATABASE_URL: postgresql+psycopg://nafar:nafar@db:5432/nafar
+      NAFAR_REDIS_URL: redis://redis:6379/0
+      NAFAR_JWT_SECRET: dev-only-jwt-secret-change-me-0123456789
+      NAFAR_TICKET_SECRET: dev-only-ticket-secret-change-me
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+
+  admin:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+    ports: ["3001:3001"]
+    volumes: ["./admin:/app", "/app/node_modules"]
+    depends_on: [api]
+
+volumes:
+  pgdata:

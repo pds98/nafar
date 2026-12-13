@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+*.pyc
+admin/node_modules/
+admin/.next/
+admin/next-env.d.ts
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins*

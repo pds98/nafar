@@ -1,0 +1,61 @@
+"""Notification outbox. SIMULATED in Phase 1: no SMS/push/email leaves the platform.
+
+A real provider (e.g. a Senegalese SMS aggregator) plugs into `dispatch_outbox` later;
+the outbox row is written in the same transaction as the business change, so a message
+is never lost or sent for a change that was rolled back.
+"""
+
+import logging
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import NotificationChannel, NotificationOutbox, User, utcnow
+
+log = logging.getLogger("nafar.notifications")
+
+
+def notify_user(db: Session, user_id: uuid.UUID, template: str, priority: str = "normal", **payload) -> None:
+    db.add(
+        NotificationOutbox(
+            user_id=user_id,
+            channel=NotificationChannel.SMS,
+            template=template,
+            payload={k: str(v) for k, v in payload.items()},
+            priority=priority,
+        )
+    )
+
+
+def notify_phone(db: Session, phone: str, template: str, **payload) -> None:
+    db.add(
+        NotificationOutbox(
+            phone=phone,
+            channel=NotificationChannel.SMS,
+            template=template,
+            payload={k: str(v) for k, v in payload.items()},
+        )
+    )
+
+
+def dispatch_outbox(db: Session, limit: int = 500) -> int:
+    """Send queued messages, emergency first. Returns the number processed."""
+    rows = db.scalars(
+        select(NotificationOutbox)
+        .where(NotificationOutbox.status == "queued")
+        .order_by((NotificationOutbox.priority == "emergency").desc(), NotificationOutbox.created_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    ).all()
+    simulated = get_settings().sms_simulated
+    for row in rows:
+        if not simulated:  # pragma: no cover - no real provider in Phase 1
+            raise RuntimeError("No SMS provider configured; keep NAFAR_SMS_SIMULATED=true")
+        to = row.phone or (db.get(User, row.user_id).phone if row.user_id else None)
+        log.info("[SIMULATED %s] to=%s template=%s payload=%s", row.channel.value, to, row.template, row.payload)
+        row.status = "simulated_sent"
+        row.sent_at = utcnow()
+    db.commit()
+    return len(rows)

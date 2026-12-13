@@ -1,0 +1,234 @@
+{
+  "@@locale": "fr",
+  "appTitle": "NAFAR",
+  "@appTitle": {
+    "description": "Application name"
+  },
+  "navEvents": "Événements",
+  "navApplications": "Mes demandes",
+  "navTickets": "Billets",
+  "navSettings": "Réglages",
+  "loginTitle": "Connexion",
+  "identifierLabel": "Téléphone ou e-mail",
+  "identifierHint": "+221 7X XXX XX XX ou nom@exemple.sn",
+  "passwordLabel": "Mot de passe",
+  "loginButton": "Se connecter",
+  "noAccount": "Pas encore de compte ? S'inscrire",
+  "registerTitle": "Créer un compte",
+  "registerButton": "S'inscrire",
+  "fullNameLabel": "Nom complet",
+  "contactMethodPhone": "Téléphone",
+  "contactMethodEmail": "E-mail",
+  "phoneLabel": "Numéro de téléphone",
+  "emailLabel": "Adresse e-mail",
+  "preferredLanguageLabel": "Langue préférée",
+  "haveAccount": "Déjà inscrit ? Se connecter",
+  "invalidEmail": "Adresse e-mail invalide",
+  "fieldRequired": "Champ obligatoire",
+  "passwordTooShort": "8 caractères minimum",
+  "freeNoAds": "Gratuit, sans publicité.",
+  "eventsTitle": "Événements",
+  "eventsEmpty": "Aucun événement à venir pour le moment.",
+  "retry": "Réessayer",
+  "errorGeneric": "Une erreur est survenue.",
+  "errorNetwork": "Connexion impossible. Vérifiez votre réseau.",
+  "eventStatusDraft": "Brouillon",
+  "eventStatusRegistrationOpen": "Inscriptions ouvertes",
+  "eventStatusRegistrationClosed": "Inscriptions closes",
+  "eventStatusAllocated": "Places attribuées",
+  "eventStatusPostponed": "Reporté",
+  "eventStatusCancelled": "Annulé",
+  "eventStatusCompleted": "Terminé",
+  "eventStatusUnknown": "—",
+  "startsAt": "Début : {date}",
+  "@startsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "registrationClosesAt": "Clôture des inscriptions : {date}",
+  "@registrationClosesAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "countdownTitle": "Début dans",
+  "countdownDays": "j",
+  "countdownHours": "h",
+  "countdownMinutes": "min",
+  "countdownSeconds": "s",
+  "eventStarted": "L'événement a commencé",
+  "venuesTitle": "Lieux",
+  "approvedCapacity": "Capacité autorisée : {count} places",
+  "@approvedCapacity": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "applyPhysical": "Demander une place sur site",
+  "applyRemote": "Participer à distance",
+  "applyTitle": "Ma demande",
+  "modeLabel": "Mode de participation",
+  "modePhysical": "Sur site",
+  "modeRemote": "À distance",
+  "venueLabel": "Lieu",
+  "categoryLabel": "Catégorie",
+  "partySizeLabel": "Nombre de personnes",
+  "accessibilityLabel": "Besoins d'accessibilité (facultatif)",
+  "accessibilityHint": "Ex. fauteuil roulant, accompagnement, place assise",
+  "submitApplication": "Envoyer la demande",
+  "applicationSubmitted": "Demande envoyée. Le tirage au sort aura lieu après la clôture.",
+  "registrationNotOpen": "Les inscriptions ne sont pas ouvertes.",
+  "lotteryInfo": "Les places sur site sont attribuées par tirage au sort équitable et vérifiable.",
+  "followLive": "Suivre à distance",
+  "myApplicationsTitle": "Mes demandes",
+  "myApplicationsEmpty": "Vous n'avez encore fait aucune demande.",
+  "appStatusApplied": "Demande enregistrée",
+  "appStatusSelected": "Sélectionné",
+  "appStatusWaitlisted": "Liste d'attente",
+  "appStatusConfirmed": "Confirmé",
+  "appStatusDeclined": "Décliné",
+  "appStatusExpired": "Expiré",
+  "appStatusCancelled": "Annulé",
+  "appStatusUnknown": "—",
+  "appliedInfo": "En attente du tirage au sort.",
+  "confirmBefore": "Confirmez avant le {deadline}",
+  "@confirmBefore": {
+    "placeholders": {
+      "deadline": {
+        "type": "String"
+      }
+    }
+  },
+  "timeLeft": "Temps restant : {duration}",
+  "@timeLeft": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "waitlistPosition": "Position sur la liste d'attente : {position}",
+  "@waitlistPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "confirmedInfo": "Votre place est confirmée. Votre billet est disponible.",
+  "expiredInfo": "Le délai de confirmation est dépassé.",
+  "declinedInfo": "Vous avez libéré votre place. Merci.",
+  "cancelledInfo": "Cette demande a été annulée.",
+  "confirmButton": "Confirmer ma venue",
+  "declineButton": "Libérer ma place",
+  "declineConfirmTitle": "Libérer votre place ?",
+  "declineConfirmBody": "Votre place sera proposée à la personne suivante sur la liste d'attente. Cette action est définitive.",
+  "cancel": "Annuler",
+  "confirmedSnack": "Présence confirmée.",
+  "declinedSnack": "Place libérée.",
+  "partySizeValue": "{count, plural, =1{1 personne} other{{count} personnes}}",
+  "@partySizeValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "eventFallbackTitle": "Événement",
+  "ticketsTitle": "Mes billets",
+  "ticketsEmpty": "Aucun billet. Les billets apparaissent après confirmation.",
+  "ticketsOfflineBanner": "Hors ligne — billets enregistrés le {date}",
+  "@ticketsOfflineBanner": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketSeat": "Place n° {seat}",
+  "@ticketSeat": {
+    "placeholders": {
+      "seat": {
+        "type": "int"
+      }
+    }
+  },
+  "ticketStatusValid": "Valide",
+  "ticketStatusUsed": "Utilisé",
+  "ticketStatusRevoked": "Révoqué",
+  "ticketStatusUnknown": "—",
+  "ticketShowAtEntrance": "Présentez ce code à l'entrée. Il fonctionne sans connexion.",
+  "liveTitle": "Direct",
+  "liveSimulationBanner": "SIMULATION — streaming non connecté",
+  "liveAudioOnly": "Audio uniquement (faible débit)",
+  "liveAudioOnlyHint": "Recommandé en cas de connexion lente ou de forfait limité.",
+  "liveDistractionFree": "Pendant la récitation, ni commentaires ni réactions : écoute dans le recueillement.",
+  "livePlaceholder": "[Contenu de la récitation — fourni uniquement par une source validée]",
+  "simulatedBadge": "Simulé",
+  "settingsTitle": "Réglages",
+  "languageLabel": "Langue",
+  "logout": "Se déconnecter",
+  "aboutNafar": "NAFAR est gratuit, sans publicité et sans classement.",
+  "errorInvalidCredentials": "Identifiant ou mot de passe incorrect.",
+  "errorAccountExists": "Un compte existe déjà pour ce téléphone ou cet e-mail.",
+  "errorAlreadyApplied": "Vous avez déjà une demande pour cet événement.",
+  "errorPartyTooLarge": "Le groupe dépasse la taille maximale autorisée.",
+  "errorVenueNotApproved": "La capacité de ce lieu n'est pas encore validée. Réessayez plus tard.",
+  "errorRemoteDisabled": "La participation à distance n'est pas ouverte pour cet événement.",
+  "errorDeadlinePassed": "Le délai de confirmation est dépassé.",
+  "errorNotSelected": "Cette demande ne peut pas être confirmée.",
+  "errorForbidden": "Action non autorisée.",
+  "errorValidation": "Certaines informations sont invalides. Vérifiez le formulaire.",
+  "navHome": "Accueil",
+  "navDiscover": "Découvrir",
+  "navLive": "Live",
+  "navQuran": "Coran",
+  "navMySpace": "Mon espace",
+  "seatRequestTitle": "Demander une place",
+  "seatModeSite": "Sur place · site principal",
+  "seatModeSiteHint": "Places attribuées par tirage au sort équitable",
+  "seatModeCenter": "Centre de diffusion communautaire",
+  "seatModeCenterHint": "Dans un centre agréé près de chez vous",
+  "seatModeRemote": "À distance",
+  "seatModeRemoteHint": "Direct, audio seul ou salle familiale privée",
+  "familySizeLabel": "Personnes",
+  "familySizeHint": "Réservation familiale, {max} au maximum",
+  "@familySizeHint": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "accessibilitySwitch": "Besoin d'accessibilité",
+  "accessibilitySwitchHint": "Mobilité, vue, ouïe, accompagnant",
+  "allocationExplainer": "Tirage au sort public et vérifiable, avec quotas pour l'accessibilité et les familles. Les places non confirmées sous {hours} h passent à la liste d'attente.",
+  "@allocationExplainer": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "submitSeatRequest": "Envoyer ma demande",
+  "submitRemote": "M'inscrire pour le direct",
+  "assistedHint": "Pas de smartphone ? Inscription assistée dans les centres et par SMS.",
+  "capacityPending": "Capacité en cours de validation",
+  "noBookableVenue": "Aucun lieu n'accepte encore de demandes.",
+  "liveLightOff": "Allumer ma lumière",
+  "liveLightOn": "Votre lumière brille dans la salle",
+  "liveLightHint": "Silencieux : aucune animation, aucun compteur, aucune notification pendant la récitation.",
+  "discoverTitle": "Découvrir",
+  "discoverPlaceholder": "Replays, documentaires et salons : bientôt disponibles. Les « J'aime » y seront possibles, jamais pendant une récitation, et sans classement des récitateurs.",
+  "quranTitle": "Coran",
+  "quranPlaceholder": "Lecture et écoute du Coran : bientôt disponibles, uniquement à partir d'un texte et d'enregistrements validés (Hafs et Warsh).",
+  "comingSoon": "Bientôt",
+  "mySpaceTitle": "Mon espace"
+}

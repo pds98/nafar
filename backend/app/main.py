@@ -1,0 +1,29 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import allocation, applications, auth, events, operations, venues
+from app.config import get_settings
+
+settings = get_settings()
+
+app = FastAPI(
+    title="NAFAR API",
+    version="0.1.0",
+    description="One Voice. Millions of Hearts. — Phase 1: identity, RBAC, venues and smart event management. "
+    "SMS, streaming and payments are SIMULATED.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+for r in (auth, venues, events, applications, allocation, operations):
+    app.include_router(r.router)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "simulated": {"sms": settings.sms_simulated, "streaming": settings.streaming_simulated,
+                                          "payments": settings.payments_simulated}}

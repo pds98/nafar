@@ -1,3 +1,57 @@
-# NAFAR
+# NAFAR — Une voix. Des millions de cœurs.
 
-Une voix. Des millions de cœurs. (nom de travail)
+Plateforme numérique pour la récitation coranique, la découverte de talents et les événements
+religieux hybrides (Sénégal, Afrique de l'Ouest, diaspora). *Nom de travail, sous réserve de
+validation par les ayants droit.*
+
+> Toutes les données de démonstration sont **fictives**. Les SMS, le streaming vidéo et les
+> paiements sont **simulés** (`NAFAR_SMS_SIMULATED`, `NAFAR_STREAMING_SIMULATED`,
+> `NAFAR_PAYMENTS_SIMULATED`) et signalés « Simulé » dans les interfaces.
+
+## Monorepo
+
+| Dossier | Contenu | État |
+|---|---|---|
+| `backend/` | API FastAPI (monolithe modulaire), PostgreSQL/PostGIS, Redis, Alembic | 45 tests verts, dont tests de concurrence |
+| `admin/` | Console d'administration Next.js 15 (organisateurs, lieux, tirage, occupation) | `tsc` + `next build` OK |
+| `mobile/` | Application Flutter (Riverpod, GoRouter), FR/EN/AR/WO, RTL | Écrite sans SDK Flutter : à valider par `flutter analyze` / CI |
+| `docs/` | Architecture, décisions, plan temps réel HYPERLIVE | |
+
+## Démarrage local
+
+```bash
+docker compose up --build            # db (PostGIS) + redis + api :8000 + admin :3001
+docker compose exec api python seed.py   # données de démo fictives
+# API docs : http://localhost:8000/docs   — Admin : http://localhost:3001
+```
+
+Comptes de démo : `organisatrice@demo.nafar.test`, `organisateur2@demo.nafar.test`,
+`lieu@demo.nafar.test`, `coord@demo.nafar.test`, `admin@demo.nafar.test`,
+`auditeur@demo.nafar.test` — mot de passe `demo-nafar-2027`.
+
+Sans Docker (backend) :
+
+```bash
+cd backend && python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .venv/bin/pytest
+```
+
+## Ce qui est garanti par le code (module événements)
+
+- **La capacité approuvée n'est jamais dépassée** : UPDATE conditionnels atomiques + contraintes
+  `CHECK` en base, par lieu et par quota de catégorie (tests de concurrence à 40 threads).
+- **Candidature ≠ place offerte ≠ réservation ≠ présence réelle ≠ estimation** : statuts
+  distincts, compteurs distincts sur le tableau d'occupation.
+- **Tirage au sort équitable et vérifiable** (commit-reveal, quatre yeux, entropie publique annoncée,
+  empreinte des inscriptions figée à la clôture) : voir `docs/ARCHITECTURE.md`.
+- **Idempotence** (`Idempotency-Key`) sur candidature et confirmation ; scans idempotents par UUID
+  d'appareil, synchronisation hors ligne par lot.
+- Liste d'attente en ordre de tirage, échéance de confirmation, libération automatique
+  (`POST /admin/jobs/release-expired`, à appeler par cron).
+- Billets uniques par place (QR signé HMAC), anti-passback, comptage entrées/sorties.
+- Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
+  journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
+- Inscription assistée par le personnel avec **code OTP** envoyé au téléphone de la personne.
+
+L'autorité sur les opérations physiques reste celle du personnel qualifié des lieux et de la
+sécurité publique : la plateforme outille, elle ne décide pas.

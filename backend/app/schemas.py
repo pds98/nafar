@@ -1,0 +1,346 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+
+from app.models import (
+    AllocationOutcome,
+    AllocationRunStatus,
+    ApplicationMode,
+    ApplicationStatus,
+    CapacityStatus,
+    EventStatus,
+    Role,
+    ScanDirection,
+    ScanResult,
+    ScopeType,
+    SensitiveActionKind,
+    SensitiveActionStatus,
+    TicketStatus,
+    VenueKind,
+    VenueStatus,
+)
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ---------------------------------------------------------------- auth / users
+class RegisterIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=200)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{8,15}$")
+    email: EmailStr | None = None
+    password: str = Field(min_length=8, max_length=128)
+    preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
+
+    @model_validator(mode="after")
+    def _contact(self):
+        if not self.phone and not self.email:
+            raise ValueError("phone or email is required")
+        return self
+
+
+class LoginIn(BaseModel):
+    identifier: str  # phone or email
+    password: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class RoleOut(ORM):
+    role: Role
+    scope_type: ScopeType
+    scope_id: str | None
+
+
+class UserOut(ORM):
+    id: uuid.UUID
+    full_name: str
+    phone: str | None
+    email: str | None
+    preferred_language: str
+    roles: list[RoleOut]
+
+
+class RoleAssignIn(BaseModel):
+    user_id: uuid.UUID
+    role: Role
+    scope_type: ScopeType = ScopeType.PLATFORM
+    scope_id: str | None = None
+
+
+# ---------------------------------------------------------------- venues
+class VenueIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    kind: VenueKind
+    city: str
+    region: str
+    country: str = Field(default="SN", min_length=2, max_length=2)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    max_capacity: int = Field(gt=0, le=200_000)
+    accessibility_info: str | None = None
+
+
+class VenueOut(ORM):
+    id: uuid.UUID
+    name: str
+    kind: VenueKind
+    city: str
+    region: str
+    country: str
+    latitude: float | None
+    longitude: float | None
+    max_capacity: int
+    accessibility_info: str | None
+    status: VenueStatus
+
+
+# ---------------------------------------------------------------- events
+class EventIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = ""
+    starts_at: datetime
+    ends_at: datetime | None = None
+    registration_closes_at: datetime | None = None
+    confirmation_window_hours: int = Field(default=48, ge=1, le=336)
+    max_party_size: int = Field(default=6, ge=1, le=20)
+    remote_participation_enabled: bool = True
+
+
+class EventPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=200)
+    description: str | None = None
+    ends_at: datetime | None = None
+    registration_closes_at: datetime | None = None
+    confirmation_window_hours: int | None = Field(default=None, ge=1, le=336)
+    max_party_size: int | None = Field(default=None, ge=1, le=20)
+
+
+class CategoryIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z0-9_]{2,40}$")
+    name: str
+    quota_seats: int = Field(ge=0)
+    priority: int = 100
+
+
+class CategoryOut(ORM):
+    id: uuid.UUID
+    code: str
+    name: str
+    quota_seats: int
+    held_seats: int
+    priority: int
+
+
+class EventVenueIn(BaseModel):
+    venue_id: uuid.UUID
+    approved_capacity: int = Field(ge=0)
+    categories: list[CategoryIn] = Field(min_length=1)
+
+
+class EventVenueOut(ORM):
+    event_venue_id: uuid.UUID
+    venue: VenueOut
+    approved_capacity: int
+    capacity_status: CapacityStatus
+    held_seats: int
+    categories: list[CategoryOut]
+
+
+class EventOut(ORM):
+    id: uuid.UUID
+    title: str
+    description: str
+    starts_at: datetime
+    ends_at: datetime | None
+    status: EventStatus
+    status_reason: str | None
+    registration_closes_at: datetime | None
+    confirmation_window_hours: int
+    max_party_size: int
+    remote_participation_enabled: bool
+    venues: list[EventVenueOut] = []
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class PostponeIn(ReasonIn):
+    new_starts_at: datetime
+
+
+class SensitiveActionOut(ORM):
+    id: uuid.UUID
+    kind: SensitiveActionKind
+    event_id: uuid.UUID
+    reason: str
+    payload: dict
+    status: SensitiveActionStatus
+    requested_by: uuid.UUID
+    decided_by: uuid.UUID | None
+    created_at: datetime
+
+
+class AlertIn(BaseModel):
+    message: str = Field(min_length=5, max_length=480)
+    event_venue_id: uuid.UUID | None = None
+
+
+# ---------------------------------------------------------------- applications & tickets
+class ApplicationIn(BaseModel):
+    mode: ApplicationMode
+    event_venue_id: uuid.UUID | None = None
+    category_code: str | None = None
+    party_size: int = Field(default=1, ge=1, le=20)
+    accessibility_needs: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _consistency(self):
+        if self.mode == ApplicationMode.PHYSICAL and not self.event_venue_id:
+            raise ValueError("event_venue_id is required for physical attendance")
+        if self.mode == ApplicationMode.REMOTE and (self.event_venue_id or self.category_code):
+            raise ValueError("remote participation does not take a venue or category")
+        return self
+
+
+class AssistedOtpIn(BaseModel):
+    event_venue_id: uuid.UUID
+    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+
+
+class AssistedOtpOut(BaseModel):
+    expires_at: datetime
+    simulated: bool
+    simulated_code: str | None = None  # only returned while SMS is simulated (dev / demo)
+
+
+class AssistedApplicationIn(ApplicationIn):
+    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+    full_name: str = Field(min_length=2, max_length=200)
+    otp_code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class ApplicationOut(ORM):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    mode: ApplicationMode
+    event_venue_id: uuid.UUID | None
+    category_code: str | None = None
+    party_size: int
+    accessibility_needs: str | None
+    status: ApplicationStatus
+    lottery_rank: int | None
+    waitlist_position: int | None = None
+    confirm_deadline: datetime | None
+    created_at: datetime
+
+
+class TicketOut(BaseModel):
+    id: uuid.UUID
+    application_id: uuid.UUID
+    event_id: uuid.UUID
+    event_venue_id: uuid.UUID
+    seat_index: int
+    status: TicketStatus
+    qr_payload: str
+
+
+# ---------------------------------------------------------------- allocation
+class CommitIn(BaseModel):
+    entropy_source: str | None = Field(default=None, max_length=300)
+
+
+class CommitOut(BaseModel):
+    run_id: uuid.UUID
+    seed_hash: str
+    algorithm_version: str
+    entropy_source: str | None = None
+
+
+class DrawIn(BaseModel):
+    public_entropy: str | None = Field(default=None, max_length=200)
+
+
+class AllocationResultOut(BaseModel):
+    rank: int
+    application_id_hash: str
+    category_code: str
+    party_size: int
+    outcome: AllocationOutcome
+
+
+class AllocationRunOut(BaseModel):
+    id: uuid.UUID
+    event_venue_id: uuid.UUID
+    status: AllocationRunStatus
+    algorithm_version: str
+    seed_hash: str
+    seed: str | None
+    public_entropy: str | None
+    entropy_source: str | None
+    entries_digest: str | None
+    committed_by_differs_from_drawer: bool
+    results_digest: str | None
+    committed_at: datetime
+    drawn_at: datetime | None
+    results: list[AllocationResultOut]
+    verification: str
+
+
+# ---------------------------------------------------------------- scans & dashboards
+class ScanIn(BaseModel):
+    scan_id: uuid.UUID
+    qr_payload: str = Field(max_length=200)
+    direction: ScanDirection
+    device_id: str = Field(min_length=1, max_length=80)
+    scanned_at: datetime | None = None
+
+
+class ScanBatchIn(BaseModel):
+    event_venue_id: uuid.UUID
+    scans: list[ScanIn] = Field(max_length=5000)
+
+
+class ScanOut(BaseModel):
+    scan_id: uuid.UUID
+    result: ScanResult
+    ticket_id: uuid.UUID | None
+    replayed: bool = False
+
+
+class OccupancyOut(BaseModel):
+    event_venue_id: uuid.UUID
+    approved_capacity: int
+    applications: int
+    applied_seats: int
+    selected_pending_seats: int
+    confirmed_seats: int
+    waitlisted_seats: int
+    checked_in_present: int
+    entries: int
+    exits: int
+    estimated_attendance: int | None
+    remote_registrations: int
+
+
+class EstimateIn(BaseModel):
+    estimated_attendance: int = Field(ge=0)
+
+
+class ManifestEntry(BaseModel):
+    ticket_id: uuid.UUID
+    mac_sha256: str
+
+
+class ManifestOut(BaseModel):
+    event_venue_id: uuid.UUID
+    generated_at: datetime
+    tickets: list[ManifestEntry]

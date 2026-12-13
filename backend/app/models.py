@@ -1,0 +1,494 @@
+"""NAFAR domain model (Phase 1: identity, RBAC, venues, smart event management).
+
+Conventions
+- UUID primary keys, timezone-aware timestamps (UTC).
+- Enums are stored as VARCHAR + CHECK (non-native) so they evolve with plain migrations.
+- Capacity invariants are enforced by the database (CHECK constraints) *and* by
+  conditional atomic UPDATEs in app/services/capacity.py. The DB is the last line of defence.
+- Vocabulary (kept distinct on purpose, see brief):
+    Application        = a request to attend (physical or remote)
+    selected           = seats offered and held, awaiting confirmation before a deadline
+    confirmed          = reservation, tickets issued
+    Scan / is_inside   = actual attendance (entry/exit accounting)
+    estimated_attendance (EventVenue) = manual estimate reported by venue staff
+"""
+
+import enum
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _enum(cls: type[enum.Enum], name: str) -> Enum:
+    return Enum(
+        cls,
+        name=name,
+        native_enum=False,
+        create_constraint=True,
+        length=32,
+        values_callable=lambda e: [m.value for m in e],
+        validate_strings=True,
+    )
+
+
+class Role(str, enum.Enum):
+    GUEST = "guest"
+    LISTENER = "listener"
+    RECITER = "reciter"
+    GUARDIAN = "guardian"
+    SCHOOL_REP = "school_rep"
+    TEACHER = "teacher"
+    JUROR = "juror"
+    REGIONAL_COORD = "regional_coord"
+    ORGANIZER = "organizer"
+    VENUE_MANAGER = "venue_manager"
+    EVENT_STAFF = "event_staff"
+    MEDIA_TEAM = "media_team"
+    SPONSOR = "sponsor"
+    COMMITTEE = "committee"
+    PLATFORM_ADMIN = "platform_admin"
+
+
+class ScopeType(str, enum.Enum):
+    PLATFORM = "platform"
+    REGION = "region"
+    EVENT = "event"
+    VENUE = "venue"
+    SCHOOL = "school"
+    FAMILY = "family"
+    COMPETITION = "competition"
+
+
+class VenueKind(str, enum.Enum):
+    ARENA = "arena"
+    COMMUNITY_CENTER = "community_center"
+    MOSQUE = "mosque"
+    SCHOOL = "school"
+    OTHER = "other"
+
+
+class VenueStatus(str, enum.Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SUSPENDED = "suspended"
+
+
+class EventStatus(str, enum.Enum):
+    DRAFT = "draft"
+    REGISTRATION_OPEN = "registration_open"
+    REGISTRATION_CLOSED = "registration_closed"
+    ALLOCATED = "allocated"
+    POSTPONED = "postponed"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+
+
+class CapacityStatus(str, enum.Enum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+
+
+class ApplicationMode(str, enum.Enum):
+    PHYSICAL = "physical"
+    REMOTE = "remote"
+
+
+class ApplicationStatus(str, enum.Enum):
+    APPLIED = "applied"
+    SELECTED = "selected"
+    WAITLISTED = "waitlisted"
+    CONFIRMED = "confirmed"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+
+
+SEAT_HOLDING_STATUSES = (ApplicationStatus.SELECTED, ApplicationStatus.CONFIRMED)
+
+
+class TicketStatus(str, enum.Enum):
+    VALID = "valid"
+    REVOKED = "revoked"
+
+
+class ScanDirection(str, enum.Enum):
+    IN = "in"
+    OUT = "out"
+
+
+class ScanResult(str, enum.Enum):
+    ACCEPTED = "accepted"
+    REJECTED_INVALID = "rejected_invalid"
+    REJECTED_REVOKED = "rejected_revoked"
+    REJECTED_WRONG_VENUE = "rejected_wrong_venue"
+    REJECTED_ALREADY_INSIDE = "rejected_already_inside"
+    REJECTED_NOT_INSIDE = "rejected_not_inside"
+
+
+class AllocationRunStatus(str, enum.Enum):
+    COMMITTED = "committed"
+    DRAWN = "drawn"
+
+
+class AllocationOutcome(str, enum.Enum):
+    SELECTED = "selected"
+    WAITLISTED = "waitlisted"
+
+
+class SensitiveActionKind(str, enum.Enum):
+    CANCEL_EVENT = "cancel_event"
+    POSTPONE_EVENT = "postpone_event"
+
+
+class SensitiveActionStatus(str, enum.Enum):
+    PENDING = "pending"
+    EXECUTED = "executed"
+    REJECTED = "rejected"
+
+
+class NotificationChannel(str, enum.Enum):
+    SMS = "sms"
+    PUSH = "push"
+    EMAIL = "email"
+
+
+# --------------------------------------------------------------------------- identity
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("phone IS NOT NULL OR email IS NOT NULL", name="user_has_contact"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    full_name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(32), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))  # null for assisted, phone-only users
+    preferred_language: Mapped[str] = mapped_column(String(8), default="fr")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_via_assisted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Set only when the person proved they hold the phone (OTP). Unverified phones never receive
+    # assisted reservations. Phone-OTP sign-up (Phase 2 increment 1) will set it at registration.
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    roles: Mapped[list["RoleAssignment"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", foreign_keys="RoleAssignment.user_id"
+    )
+
+
+class RoleAssignment(Base):
+    __tablename__ = "role_assignments"
+    __table_args__ = (UniqueConstraint("user_id", "role", "scope_type", "scope_id", name="uq_role_assignment",
+                                       postgresql_nulls_not_distinct=True),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[Role] = mapped_column(_enum(Role, "role"))
+    scope_type: Mapped[ScopeType] = mapped_column(_enum(ScopeType, "scope_type"), default=ScopeType.PLATFORM)
+    # Region name, or UUID (as text) of the event / venue / school ... ; NULL for platform scope.
+    scope_id: Mapped[str | None] = mapped_column(String(64))
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User] = relationship(back_populates="roles", foreign_keys=[user_id])
+
+
+class AssistedOtp(Base):
+    """One-time code sent (simulated SMS) to a phone so staff can register that person."""
+
+    __tablename__ = "assisted_otps"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    code_hash: Mapped[str] = mapped_column(String(128))
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+# --------------------------------------------------------------------------- venues & events
+
+
+class Venue(Base):
+    __tablename__ = "venues"
+    __table_args__ = (CheckConstraint("max_capacity > 0", name="venue_max_capacity_positive"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[VenueKind] = mapped_column(_enum(VenueKind, "venue_kind"))
+    city: Mapped[str] = mapped_column(String(120))
+    region: Mapped[str] = mapped_column(String(120), index=True)
+    country: Mapped[str] = mapped_column(String(2), default="SN")
+    # Plain lat/lon in Phase 1; a PostGIS geography column + GiST index is added by migration
+    # 0002 when the extension is available (see docker-compose: postgis/postgis image).
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    # Safety ceiling declared for the venue; any event capacity must stay <= this.
+    max_capacity: Mapped[int] = mapped_column(Integer)
+    accessibility_info: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[VenueStatus] = mapped_column(_enum(VenueStatus, "venue_status"), default=VenueStatus.PENDING)
+    manager_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Event(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("max_party_size BETWEEN 1 AND 20", name="event_party_size_range"),
+        CheckConstraint("confirmation_window_hours BETWEEN 1 AND 336", name="event_confirm_window_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[EventStatus] = mapped_column(_enum(EventStatus, "event_status"), default=EventStatus.DRAFT)
+    registration_closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmation_window_hours: Mapped[int] = mapped_column(Integer, default=48)
+    max_party_size: Mapped[int] = mapped_column(Integer, default=6)
+    remote_participation_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    status_reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    venues: Mapped[list["EventVenue"]] = relationship(back_populates="event", cascade="all, delete-orphan")
+
+
+class EventVenue(Base):
+    """One physical location of an event with its own independently approved capacity."""
+
+    __tablename__ = "event_venues"
+    __table_args__ = (
+        UniqueConstraint("event_id", "venue_id", name="uq_event_venue"),
+        CheckConstraint("approved_capacity >= 0", name="ev_capacity_non_negative"),
+        # THE invariant: seats held (selected + confirmed) never exceed approved capacity.
+        CheckConstraint("held_seats >= 0 AND held_seats <= approved_capacity", name="ev_held_within_capacity"),
+        CheckConstraint("estimated_attendance IS NULL OR estimated_attendance >= 0", name="ev_estimate_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("venues.id"))
+    approved_capacity: Mapped[int] = mapped_column(Integer)
+    capacity_status: Mapped[CapacityStatus] = mapped_column(
+        _enum(CapacityStatus, "capacity_status"), default=CapacityStatus.PROPOSED
+    )
+    capacity_approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    held_seats: Mapped[int] = mapped_column(Integer, default=0)
+    estimated_attendance: Mapped[int | None] = mapped_column(Integer)
+
+    event: Mapped[Event] = relationship(back_populates="venues")
+    venue: Mapped[Venue] = relationship()
+    categories: Mapped[list["AllocationCategory"]] = relationship(
+        back_populates="event_venue", cascade="all, delete-orphan", order_by="AllocationCategory.priority"
+    )
+
+
+class AllocationCategory(Base):
+    """A quota of seats (e.g. general public, families, accessibility, Quranic schools)."""
+
+    __tablename__ = "allocation_categories"
+    __table_args__ = (
+        UniqueConstraint("event_venue_id", "code", name="uq_category_code"),
+        CheckConstraint("quota_seats >= 0", name="cat_quota_non_negative"),
+        CheckConstraint("held_seats >= 0 AND held_seats <= quota_seats", name="cat_held_within_quota"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120))
+    quota_seats: Mapped[int] = mapped_column(Integer)
+    held_seats: Mapped[int] = mapped_column(Integer, default=0)
+    priority: Mapped[int] = mapped_column(Integer, default=100)
+
+    event_venue: Mapped[EventVenue] = relationship(back_populates="categories")
+
+
+class Application(Base):
+    __tablename__ = "applications"
+    __table_args__ = (
+        UniqueConstraint("event_id", "user_id", name="uq_one_application_per_user_event"),
+        CheckConstraint("party_size BETWEEN 1 AND 20", name="app_party_size_range"),
+        CheckConstraint(
+            "(mode = 'remote' AND event_venue_id IS NULL AND category_id IS NULL)"
+            " OR (mode = 'physical' AND event_venue_id IS NOT NULL AND category_id IS NOT NULL)",
+            name="app_mode_consistency",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    mode: Mapped[ApplicationMode] = mapped_column(_enum(ApplicationMode, "application_mode"))
+    event_venue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("event_venues.id"), index=True)
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("allocation_categories.id"), index=True)
+    party_size: Mapped[int] = mapped_column(Integer, default=1)
+    accessibility_needs: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[ApplicationStatus] = mapped_column(
+        _enum(ApplicationStatus, "application_status"), default=ApplicationStatus.APPLIED, index=True
+    )
+    lottery_rank: Mapped[int | None] = mapped_column(Integer)
+    confirm_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    assisted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Ticket(Base):
+    """One ticket per seat, so entry/exit accounting counts people, not reservations."""
+
+    __tablename__ = "tickets"
+    __table_args__ = (UniqueConstraint("application_id", "seat_index", name="uq_ticket_seat"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id"), index=True)
+    seat_index: Mapped[int] = mapped_column(Integer)
+    status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus, "ticket_status"), default=TicketStatus.VALID)
+    is_inside: Mapped[bool] = mapped_column(Boolean, default=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Scan(Base):
+    """Entry/exit scan. `id` is generated by the scanning device, which makes offline batch sync idempotent."""
+
+    __tablename__ = "scans"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tickets.id"), index=True)
+    event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id"), index=True)
+    direction: Mapped[ScanDirection] = mapped_column(_enum(ScanDirection, "scan_direction"))
+    result: Mapped[ScanResult] = mapped_column(_enum(ScanResult, "scan_result"))
+    device_id: Mapped[str] = mapped_column(String(80))
+    staff_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # device clock
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    offline: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AllocationRun(Base):
+    """Commit-reveal lottery: seed hash is published before registration closes, seed revealed at draw."""
+
+    __tablename__ = "allocation_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id"), index=True)
+    status: Mapped[AllocationRunStatus] = mapped_column(
+        _enum(AllocationRunStatus, "allocation_run_status"), default=AllocationRunStatus.COMMITTED
+    )
+    algorithm_version: Mapped[str] = mapped_column(String(40))
+    seed_hash: Mapped[str] = mapped_column(String(64))
+    seed: Mapped[str] = mapped_column(String(64))  # secret until drawn; never serialised before that
+    # Announced at commit time: which public value will be mixed in, and when it will be read.
+    entropy_source: Mapped[str | None] = mapped_column(String(300))
+    public_entropy: Mapped[str | None] = mapped_column(String(200))
+    # Frozen at registration close: sha256 over the sorted entries, so entries can't change before the draw.
+    entries_digest: Mapped[str | None] = mapped_column(String(64))
+    results_digest: Mapped[str | None] = mapped_column(String(64))
+    committed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    drawn_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    drawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AllocationResult(Base):
+    __tablename__ = "allocation_results"
+    __table_args__ = (UniqueConstraint("run_id", "rank", name="uq_run_rank"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("allocation_runs.id", ondelete="CASCADE"), primary_key=True)
+    application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("applications.id"), primary_key=True)
+    category_code: Mapped[str] = mapped_column(String(40))
+    rank: Mapped[int] = mapped_column(Integer)
+    party_size: Mapped[int] = mapped_column(Integer)
+    outcome: Mapped[AllocationOutcome] = mapped_column(_enum(AllocationOutcome, "allocation_outcome"))
+
+
+# --------------------------------------------------------------------------- governance & plumbing
+
+
+class SensitiveAction(Base):
+    """Four-eyes workflow: a second authorised person must approve cancel/postpone."""
+
+    __tablename__ = "sensitive_actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[SensitiveActionKind] = mapped_column(_enum(SensitiveActionKind, "sensitive_action_kind"))
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), index=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[SensitiveActionStatus] = mapped_column(
+        _enum(SensitiveActionStatus, "sensitive_action_status"), default=SensitiveActionStatus.PENDING
+    )
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NotificationOutbox(Base):
+    """Transactional outbox. In Phase 1 a worker marks rows `simulated_sent`; no real SMS is sent."""
+
+    __tablename__ = "notification_outbox"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    phone: Mapped[str | None] = mapped_column(String(32))
+    channel: Mapped[NotificationChannel] = mapped_column(_enum(NotificationChannel, "notification_channel"))
+    template: Mapped[str] = mapped_column(String(80))
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    priority: Mapped[str] = mapped_column(String(16), default="normal")  # normal | emergency
+    status: Mapped[str] = mapped_column(String(24), default="queued")  # queued | simulated_sent | sent | failed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditLog(Base):
+    """Append-only (UPDATE/DELETE blocked by a trigger in the migration)."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(80), index=True)
+    entity_type: Mapped[str] = mapped_column(String(40))
+    entity_id: Mapped[str] = mapped_column(String(64), index=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class IdempotencyRecord(Base):
+    __tablename__ = "idempotency_records"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    route: Mapped[str] = mapped_column(String(120))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    response: Mapped[dict | list | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

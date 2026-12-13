@@ -1,0 +1,90 @@
+"""Fictional demo data. Every person, phone number and email here is invented.
+
+Usage:  python seed.py   (after `alembic upgrade head`)
+All demo accounts use the password  demo-nafar-2027
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import (
+    AllocationCategory,
+    CapacityStatus,
+    Event,
+    EventStatus,
+    EventVenue,
+    Role,
+    RoleAssignment,
+    ScopeType,
+    User,
+    Venue,
+    VenueKind,
+    VenueStatus,
+)
+from app.security import hash_password
+
+PASSWORD = "demo-nafar-2027"
+
+
+def user(db, name, email, role, scope_type=ScopeType.PLATFORM, scope_id=None):
+    u = db.scalars(select(User).where(User.email == email)).first()
+    if u:
+        return u
+    u = User(full_name=name, email=email, password_hash=hash_password(PASSWORD))
+    u.roles.append(RoleAssignment(role=role, scope_type=scope_type, scope_id=scope_id))
+    db.add(u)
+    db.flush()
+    return u
+
+
+def main():
+    with SessionLocal() as db:
+        if db.scalars(select(Event).where(Event.title.like("[DÉMO]%"))).first():
+            print("Demo data already present.")
+            return
+        org = user(db, "Organisatrice Démo", "organisatrice@demo.nafar.test", Role.ORGANIZER)
+        user(db, "Organisateur Démo 2", "organisateur2@demo.nafar.test", Role.ORGANIZER)
+        vm = user(db, "Gestionnaire Lieu Démo", "lieu@demo.nafar.test", Role.VENUE_MANAGER, ScopeType.REGION, "Dakar")
+        coord = user(db, "Coordination Dakar Démo", "coord@demo.nafar.test", Role.REGIONAL_COORD, ScopeType.REGION, "Dakar")
+        user(db, "Admin Démo", "admin@demo.nafar.test", Role.PLATFORM_ADMIN)
+        user(db, "Auditeur Démo", "auditeur@demo.nafar.test", Role.LISTENER)
+
+        venues = [
+            ("Grande salle fictive de Diamniadio", VenueKind.ARENA, "Diamniadio", 14.72, -17.18, 8000, 6000,
+             {"general": 4500, "families": 1000, "accessibility": 300, "quranic_schools": 200}),
+            ("Centre communautaire fictif de Pikine", VenueKind.COMMUNITY_CENTER, "Pikine", 14.75, -17.39, 400, 300,
+             {"general": 240, "families": 50, "accessibility": 10}),
+            ("Salle de quartier fictive de Rufisque", VenueKind.COMMUNITY_CENTER, "Rufisque", 14.71, -17.27, 150, 120,
+             {"general": 100, "accessibility": 20}),
+        ]
+        event = Event(
+            title="[DÉMO] Nuit de récitation — événement fictif",
+            description="Événement de démonstration. Diffusion vidéo SIMULÉE.",
+            starts_at=datetime.now(timezone.utc) + timedelta(days=30),
+            registration_closes_at=datetime.now(timezone.utc) + timedelta(days=14),
+            status=EventStatus.REGISTRATION_OPEN,
+            created_by=org.id,
+        )
+        db.add(event)
+        db.flush()
+        names = {"general": "Grand public", "families": "Familles", "accessibility": "Accessibilité",
+                 "quranic_schools": "Daaras et écoles coraniques"}
+        for prio, (name, kind, city, lat, lon, maxcap, cap, quotas) in enumerate(venues):
+            v = Venue(name=name, kind=kind, city=city, region="Dakar", latitude=lat, longitude=lon,
+                      max_capacity=maxcap, status=VenueStatus.APPROVED, manager_user_id=vm.id, approved_by=coord.id,
+                      accessibility_info="Accès de plain-pied (donnée fictive)")
+            db.add(v)
+            db.flush()
+            ev = EventVenue(event_id=event.id, venue_id=v.id, approved_capacity=cap,
+                            capacity_status=CapacityStatus.APPROVED, capacity_approved_by=vm.id)
+            ev.categories = [AllocationCategory(code=c, name=names[c], quota_seats=q, priority=i)
+                             for i, (c, q) in enumerate(quotas.items())]
+            db.add(ev)
+        db.commit()
+        print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
+
+
+if __name__ == "__main__":
+    main()
