@@ -4,7 +4,7 @@ import threading
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.db import SessionLocal
 from app.models import (
@@ -14,6 +14,7 @@ from app.models import (
     Event,
     EventSession,
     EventVenue,
+    NotificationOutbox,
     Role,
     utcnow,
 )
@@ -177,4 +178,33 @@ def test_worker_releases_expired_offers_and_promotes(client):
     out = run_once()
     assert out["expired"] == 1 and out["sent"] >= 1
     assert sorted(x["status"] for x in _apps(client, actors)) == ["expired", "selected"]
+    expired_user = [a for a, x in zip(actors, _apps(client, actors)) if x["status"] == "expired"][0]
+    with SessionLocal() as db:
+        rows = db.scalars(select(NotificationOutbox).where(
+            NotificationOutbox.user_id == expired_user.id, NotificationOutbox.template == "offer_expired")).all()
+        assert [r.status for r in rows] == ["simulated_sent"]
     assert run_once()["expired"] == 0
+
+
+def test_close_time_frozen_once_registration_opened(client):
+    w = build_world(client)
+    r = client.patch(f"/events/{w.event_id}", headers=w.organizer.h,
+                     json={"registration_closes_at": "2027-02-20T20:00:00Z"})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "rules_frozen"
+
+
+def test_postponing_gives_capped_offers_their_window_back(client):
+    w = build_world(client, confirmation_window_hours=72)
+    soon = utcnow() + timedelta(hours=3)
+    _set_event(w.event_id, starts_at=soon)
+    a = make_user(Role.LISTENER)
+    apply(client, w, a)
+    commit_close_draw(client, w)
+    before = datetime.fromisoformat(_apps(client, [a])[0]["confirm_deadline"])
+    assert abs((before - soon).total_seconds()) < 1
+    new_start = (utcnow() + timedelta(days=30)).isoformat()
+    act = client.post(f"/events/{w.event_id}/postpone", headers=w.organizer.h,
+                      json={"reason": "Report fictif", "new_starts_at": new_start}).json()
+    assert client.post(f"/sensitive-actions/{act['id']}/approve", headers=w.organizer2.h).status_code == 200
+    after = datetime.fromisoformat(_apps(client, [a])[0]["confirm_deadline"])
+    assert after - utcnow() > timedelta(hours=71)

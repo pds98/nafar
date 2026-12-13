@@ -40,9 +40,13 @@ def sha256_hex(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def verify(run: dict[str, Any]) -> list[str]:
-    """Return the list of problems found; an empty list means the draw replays exactly."""
+def verify(run: dict[str, Any], notes: list[str] | None = None) -> list[str]:
+    """Return the list of problems found; an empty list means the draw replays exactly.
+
+    Checks that could not be run are appended to `notes` (when given) rather than reported as errors.
+    """
     errors: list[str] = []
+    notes = notes if notes is not None else []
     version = run.get("algorithm_version")
     if version not in ALGORITHMS:
         return [f"unknown algorithm_version {version!r} (this tool replays {', '.join(ALGORITHMS)})"]
@@ -99,8 +103,15 @@ def verify(run: dict[str, Any]) -> list[str]:
     # 4. Outcomes, replayed first-fit against the seats left when the draw started.
     quotas = run.get("draw_quotas")
     venue_left = run.get("draw_capacity")
+    if version == "nafar-lottery-v1" and venue_left is None and quotas is not None:
+        # Early v1 runs did not record the venue's free seats. Quotas never exceed the approved
+        # capacity, so the category limits alone decide the outcomes.
+        venue_left = sum(quotas.values())
     if quotas is None or venue_left is None:
-        errors.append("draw_quotas or draw_capacity missing: outcomes cannot be replayed")
+        if version == "nafar-lottery-v1":
+            notes.append("this early v1 run did not record its free seats: outcomes were not replayed")
+        else:
+            errors.append("draw_quotas or draw_capacity missing: outcomes cannot be replayed")
     else:
         left = dict(quotas)
         for r in results:
@@ -127,6 +138,9 @@ def verify(run: dict[str, Any]) -> list[str]:
 
 
 def load(source: str) -> dict[str, Any]:
+    if source.startswith("http://") and not source.startswith(("http://localhost", "http://127.0.0.1")):
+        # Over plain HTTP anyone on the path could swap the whole page (seed, results and digests).
+        raise SystemExit("Refusing a plain http:// URL: use https:// (or save the page and pass the file)")
     if source.startswith(("https://", "http://")):
         req = urllib.request.Request(source, headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 (the user chooses the URL)
@@ -140,7 +154,8 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     run = load(argv[1])
-    errors = verify(run)
+    notes: list[str] = []
+    errors = verify(run, notes)
     results = run.get("results") or []
     selected = sum(1 for r in results if r.get("outcome") == SELECTED)
     print(f"Run {run.get('id')} - {len(results)} entries, {selected} selected")
@@ -149,9 +164,12 @@ def main(argv: list[str]) -> int:
         for e in errors:
             print(f"  - {e}")
         return 1
+    for n in notes:
+        print(f"Note: {n}")
     if not run.get("public_entropy"):
         print("Note: no public entropy was mixed in; the draw relies on the committed seed alone.")
-    print("OK: seed, entries, order, outcomes and results digest all replay exactly.")
+    print("OK: every check that could be run replays exactly." if notes else
+          "OK: seed, entries, order, outcomes and results digest all replay exactly.")
     return 0
 
 

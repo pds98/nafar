@@ -71,7 +71,8 @@ def order_key(final_seed: str, application_id: uuid.UUID) -> str:
 def entries_digest(db: Session, event_venue_id: uuid.UUID, algorithm_version: str = ALGORITHM_VERSION) -> str:
     rows = db.execute(
         select(Application.id, Application.party_size, AllocationCategory.code)
-        .join(AllocationCategory, AllocationCategory.id == Application.category_id)
+        .join(AllocationCategory, (AllocationCategory.id == Application.category_id)
+              & (AllocationCategory.event_venue_id == event_venue_id))
         .where(Application.event_venue_id == event_venue_id, Application.status == ApplicationStatus.APPLIED)
     ).all()
     if algorithm_version == "nafar-lottery-v1":
@@ -155,7 +156,8 @@ def draw(db: Session, run_id: uuid.UUID, actor_id: uuid.UUID, public_entropy: st
     for cat in ordered:
         apps = db.scalars(
             select(Application)
-            .where(Application.category_id == cat.id, Application.status == ApplicationStatus.APPLIED)
+            .where(Application.category_id == cat.id, Application.event_venue_id == ev.id,
+                   Application.status == ApplicationStatus.APPLIED)
             .with_for_update()
         ).all()
         for app in sorted(apps, key=lambda a: order_key(final_seed, a.id)):

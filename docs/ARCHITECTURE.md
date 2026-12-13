@@ -114,7 +114,7 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
   sortie 0 si tout concorde, 1 sinon. Un test le lance dans un interpréteur isolé et vérifie qu'il
   détecte une graine, une entropie, un résultat, une inscription, une catégorie, un ordre ou des
   quotas falsifiés.
-- **Fenêtre de candidature** : après `registration_closes_at`, les demandes sont refusées
+- **Fenêtre de candidature** : l'heure de clôture est figée dès l'ouverture ; après elle, les demandes sont refusées
   (`registration_window_closed`). Une demande en cours bloque la clôture jusqu'à son enregistrement
   (verrou partagé sur l'événement), donc l'empreinte figée à la clôture est définitive.
 - **Familles** : un groupe est sélectionné entier ou pas du tout ; un groupe trop grand garde son
@@ -122,7 +122,9 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
 - **Accessibilité** : catégorie à quota propre, déclarative ; le besoin (`accessibility_needs`) est
   transmis au lieu. Vérification à l'entrée par le personnel, pas de justificatif en ligne.
 - **Échéance de confirmation** : fenêtre de l'événement (1 h à 14 j), jamais après le début de la
-  séance du lieu ; plus aucune promotion de la liste d'attente une fois cette séance commencée.
+  séance du lieu (un report rend la fenêtre normale aux offres en cours) ; plus aucune promotion
+  de la liste d'attente une fois cette séance commencée. Les promotions d'une catégorie passent une
+  à une, strictement dans l'ordre du tirage.
 - **Retrait** : possible tant que les inscriptions sont ouvertes, puis de nouveau après le tirage
   (la place libérée va à la liste d'attente) ; refusé entre la clôture et le tirage.
 - **Libération automatique** : le service `worker` libère les offres expirées, sert la liste

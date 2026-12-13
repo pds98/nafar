@@ -118,7 +118,10 @@ def patch_event(event_id: uuid.UUID, data: EventPatch, p: Principal = Depends(cu
     if event.status in (EventStatus.CANCELLED, EventStatus.COMPLETED):
         raise conflict("event_closed", "This event can no longer be edited")
     changes = data.model_dump(exclude_unset=True)
-    if event.status != EventStatus.DRAFT and {"max_party_size", "confirmation_window_hours"} & changes.keys():
+    # The announced close time is part of the rules too: moving it after opening would let someone
+    # reopen the window (or commit the lottery seed) after seeing who applied.
+    frozen = {"max_party_size", "confirmation_window_hours", "registration_closes_at"}
+    if event.status != EventStatus.DRAFT and frozen & changes.keys():
         raise conflict("rules_frozen", "Allocation rules are frozen once registration has opened")
     for k, v in changes.items():
         setattr(event, k, v)
@@ -346,7 +349,7 @@ def approve_action(action_id: uuid.UUID, p: Principal = Depends(current_principa
         event.status = EventStatus.CANCELLED
         audit(db, p.id, "event.cancelled", "event", event.id, action_id=action.id, applications_cancelled=n)
     else:
-        from datetime import datetime, timezone
+        from datetime import datetime, timedelta, timezone
 
         # Only the date moves: the registration / allocation lifecycle continues where it was,
         # and reservations stay valid. (EventStatus.POSTPONED is kept for imported legacy data.)
@@ -376,6 +379,16 @@ def approve_action(action_id: uuid.UUID, p: Principal = Depends(current_principa
             when = new_session_start.get(session_start, event.starts_at) if session_start else event.starts_at
             notify_user(db, uid, "event_postponed", event=event.title, new_starts_at=when.isoformat(),
                         reason=action.reason)
+        if shift > timedelta(0):
+            # Offers capped at the old start would expire too early: give them the normal window
+            # again, capped at the new start (never shorter than what they had).
+            db.flush()
+            pending = db.scalars(select(Application).where(
+                Application.event_id == event.id, Application.status == ApplicationStatus.SELECTED,
+                Application.confirm_deadline.is_not(None)).with_for_update()).all()
+            for app in pending:
+                app.confirm_deadline = max(reservations.as_utc(app.confirm_deadline),
+                                           reservations.offer_deadline(db, app, event))
         audit(db, p.id, "event.postponed", "event", event.id, action_id=action.id, new_starts_at=str(event.starts_at))
     event.status_reason = f"{action.kind.value}: {action.reason}"
     action.status = SensitiveActionStatus.EXECUTED

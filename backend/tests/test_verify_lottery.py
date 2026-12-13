@@ -1,6 +1,7 @@
 """The public lottery page alone is enough for an outside observer to replay the draw."""
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -115,3 +116,26 @@ def test_server_refuses_to_draw_after_a_category_move(client):
         db.commit()
     r = client.post(f"/allocation-runs/{run_id}/draw", headers=w.organizer2.h, json={"public_entropy": "x"})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "entries_changed"
+
+
+def test_early_v1_runs_replay_without_recorded_capacity(client):
+    run = drawn_run(client)
+    v1 = copy.deepcopy(run)
+    v1.update(algorithm_version="nafar-lottery-v1", draw_capacity=None, draw_category_order=None)
+    v1["entries_digest"] = hashlib.sha256("\n".join(sorted(
+        f"{r['application_id_hash']}:{r['party_size']}" for r in v1["results"])).encode()).hexdigest()
+    notes: list[str] = []
+    assert verify(v1, notes) == [] and notes == []
+    v1.update(draw_quotas=None)
+    assert verify(v1, notes) == [] and any("not replayed" in n for n in notes)
+    # v2 runs must carry everything.
+    assert any("missing" in e for e in verify({**run, "draw_capacity": None}))
+
+
+def test_plain_http_url_is_refused():
+    import pytest
+
+    from tools.verify_lottery import load
+
+    with pytest.raises(SystemExit):
+        load("http://api.example.org/allocation-runs/x")

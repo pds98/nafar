@@ -177,12 +177,15 @@ def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | 
     starts = venue_starts_at(db, ev, event)
     if starts is not None and starts <= utcnow():
         return 0  # nobody can confirm a seat for a session that has already started
+    # One promotion at a time per category (row lock), and no SKIP LOCKED: a locked candidate
+    # must not be overtaken by someone ranked after them.
+    db.execute(select(AllocationCategory.id).where(AllocationCategory.id == category_id).with_for_update())
     promoted = 0
     candidates = db.scalars(
         select(Application)
         .where(Application.category_id == category_id, Application.status == ApplicationStatus.WAITLISTED)
         .order_by(Application.lottery_rank)
-        .with_for_update(skip_locked=True)
+        .with_for_update()
     ).all()
     for app in candidates:
         if capacity.hold_seats(db, ev.id, category_id, app.party_size):
@@ -233,7 +236,9 @@ def decline(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
     if inside:
         raise conflict("holder_inside", "Some members of this party are inside the venue; scan them out first")
     if app.status == ApplicationStatus.APPLIED and app.mode == ApplicationMode.PHYSICAL:
-        event = db.get(Event, app.event_id)
+        # Same lock as create_application: closing registration waits for this withdrawal.
+        event = db.scalars(select(Event).where(Event.id == app.event_id)
+                           .with_for_update(read=True, key_share=True)).first()
         if event.status != EventStatus.REGISTRATION_OPEN:
             # The entries are frozen for the lottery; a withdrawal now would block the draw.
             raise conflict("entries_frozen", "Registration is closed: you can decline once the draw is done")
