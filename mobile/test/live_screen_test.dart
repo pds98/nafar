@@ -23,8 +23,17 @@ void main() {
 
     // Audio-only is the low-bandwidth default.
     expect(find.byIcon(Icons.graphic_eq), findsOneWidget);
-    await tester.tap(find.byKey(const Key('audio-only-toggle')));
+    // The toggle sits below the fold of the 800x600 test surface in a lazy ListView.
+    final scrollable = find.byType(Scrollable).first;
+    final toggle = find.byKey(const Key('audio-only-toggle'));
+    await tester.scrollUntilVisible(toggle, 200, scrollable: scrollable);
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byIcon(Icons.videocam_off_outlined),
+      -200,
+      scrollable: scrollable,
+    );
     expect(find.byIcon(Icons.videocam_off_outlined), findsOneWidget);
   });
 
