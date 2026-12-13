@@ -14,6 +14,7 @@ import 'package:nafar/core/models/ticket.dart';
 import 'package:nafar/core/models/user.dart';
 import 'package:nafar/core/router/app_router.dart';
 import 'package:nafar/features/auth/data/auth_repository.dart';
+import 'package:nafar/features/auth/domain/countries.dart';
 import 'package:nafar/features/auth/domain/phone.dart';
 
 import 'helpers.dart';
@@ -274,6 +275,26 @@ void main() {
       expect(normalizePhone('+221', '221771234567'), '+221771234567');
       expect(normalizePhone('+33', '06 12 34 56 78'), '+33612345678');
       expect(normalizePhone('+223', '(76) 12.34.56'), '+22376123456');
+    });
+
+    test('Canada and the US (+1), and other countries', () {
+      expect(normalizePhone('+1', '(514) 555-0123'), '+15145550123');
+      expect(normalizePhone('+1', '1 514 555 0123'), '+15145550123');
+      expect(normalizePhone('+221', '+1 438 555 0199'), '+14385550199');
+      expect(normalizePhone('+1', '514 555 012'), isNull); // 9 digits
+      expect(normalizePhone('+1', '1514555012'), isNull); // area code 151
+      expect(normalizePhone('+1', '514 155 0123'), isNull); // exchange 155
+      expect(normalizePhone('+39', '312 345 6789'), '+393123456789');
+      expect(normalizePhone('+7', '912 345 67 89'), '+79123456789');
+    });
+
+    test('country list: flags and dial codes', () {
+      expect(phoneCountries.first.dialCode, '+221');
+      expect(countryForDialCode('+1')!.iso, 'CA');
+      expect(const Country('SN', '+221', 'Sénégal').flag, '🇸🇳');
+      for (final c in phoneCountries) {
+        expect(normalizeCountryCode(c.dialCode), isNotNull, reason: c.iso);
+      }
     });
 
     test('rejects invalid input', () {

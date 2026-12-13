@@ -86,7 +86,7 @@ def otp_request(data: OtpRequestIn, request: Request, db: Session = Depends(get_
     ratelimit.hit("otp_request", keyed_hash(f"{data.phone}|{client_ip(request)}"), limit=3, window_s=600)
     ratelimit.hit("otp_request_ip", keyed_hash(client_ip(request)), limit=20, window_s=3600)
     ratelimit.hit("otp_request_global", "all", limit=20000, window_s=3600)
-    otp, code = phone_identity.issue_code(db, data.phone)
+    otp, code = phone_identity.issue_code(db, data.phone, data.language)
     db.commit()
     s = get_settings()
     echo = s.sms_simulated and s.env == "dev"

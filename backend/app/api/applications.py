@@ -146,7 +146,9 @@ def assisted_otp(data: AssistedOtpIn, p: Principal = Depends(current_principal),
     otp = AssistedOtp(phone=data.phone, code_hash=_otp_hash(data.phone, code), requested_by=p.id,
                       expires_at=utcnow() + OTP_TTL)
     db.add(otp)
-    notify_phone(db, data.phone, "assisted_registration_code", code=code)
+    owner = phone_identity.find_by_phone(db, data.phone)
+    notify_phone(db, data.phone, "assisted_registration_code",
+                 lang=owner.preferred_language if owner and owner.phone_verified_at else data.language, code=code)
     audit(db, p.id, "assisted.otp_sent", "phone", sha256_hex(data.phone), event_venue_id=ev.id)
     db.commit()
     s = get_settings()

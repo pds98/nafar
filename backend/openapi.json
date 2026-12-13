@@ -2602,6 +2602,23 @@
      "phone": {
       "type": "string",
       "title": "Phone"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "fr",
+         "en",
+         "ar",
+         "wo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
      }
     },
     "type": "object",
@@ -3288,6 +3305,23 @@
      "phone": {
       "type": "string",
       "title": "Phone"
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "fr",
+         "en",
+         "ar",
+         "wo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
      }
     },
     "type": "object",

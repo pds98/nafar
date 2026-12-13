@@ -564,7 +564,8 @@ export const api = {
   login: (identifier: string, password: string) =>
     request<TokenOut>("/auth/login", { method: "POST", body: { identifier, password } }),
   /** `POST /auth/otp/request` (202). 429 `otp_rate_limited` / `rate_limited` when abused. */
-  requestOtp: (phone: string) => request<OtpRequestOut>("/auth/otp/request", { method: "POST", body: { phone } }),
+  requestOtp: (phone: string, language: Language = "fr") =>
+    request<OtpRequestOut>("/auth/otp/request", { method: "POST", body: { phone, language } }),
   /**
    * `POST /auth/otp/verify`. 422 `full_name_required` when the phone has no account:
    * resubmit the SAME code with `full_name` (it is not consumed). 422 `otp_invalid`.

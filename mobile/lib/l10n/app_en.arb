@@ -192,5 +192,7 @@
   "errorStaffReview": "This number is linked to a staff account that was never verified. Please contact support.",
   "errorSessionExpired": "Your session has expired. Please sign in again.",
   "errorAccountDisabled": "This account is disabled.",
-  "phoneVerified": "Verified number"
+  "phoneVerified": "Verified number",
+  "chooseCountry": "Choose your country",
+  "otherCountryCodeHint": "Country not listed? Type its calling code in the field, for example +7."
 }

@@ -27,7 +27,7 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   final List<OtpVerifyRequest> verifyCalls = <OtpVerifyRequest>[];
 
   @override
-  Future<OtpChallenge> requestOtp(String phone) async {
+  Future<OtpChallenge> requestOtp(String phone, {String? language}) async {
     requestedPhones.add(phone);
     if (requestError != null) throw requestError!;
     return OtpChallenge(
@@ -83,6 +83,21 @@ Future<void> _requestCodeFor(WidgetTester tester, String number) async {
 }
 
 void main() {
+  testWidgets('country picker: Canada +1 number is sent as E.164', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository();
+    await _pumpScreen(tester, repo);
+
+    await _tapVisible(tester, find.byKey(const Key('phone-country-picker')));
+    expect(find.text('Choisir le pays'), findsOneWidget);
+    await _tapVisible(tester, find.byKey(const Key('country-CA')));
+    expect(find.text('+1'), findsOneWidget);
+
+    await _requestCodeFor(tester, '(514) 555-0123');
+    expect(repo.requestedPhones, <String>['+15145550123']);
+  });
+
   testWidgets('phone step: +221 by default, E.164 sent, simulated code shown', (
     tester,
   ) async {

@@ -50,7 +50,7 @@ def phone_lock(db: Session, phone: str) -> None:
     db.execute(select(func.pg_advisory_xact_lock(func.hashtext(phone))))
 
 
-def issue_code(db: Session, phone: str) -> tuple[PhoneOtp, str]:
+def issue_code(db: Session, phone: str, lang: str | None = None) -> tuple[PhoneOtp, str]:
     phone_lock(db, phone)
     recent = db.scalar(select(func.count()).select_from(PhoneOtp).where(
         PhoneOtp.phone == phone, PhoneOtp.created_at > utcnow() - timedelta(hours=1)))
@@ -62,7 +62,9 @@ def issue_code(db: Session, phone: str) -> tuple[PhoneOtp, str]:
     code = new_code()
     otp = PhoneOtp(phone=phone, code_hash=otp_hash(phone, code), expires_at=utcnow() + OTP_TTL)
     db.add(otp)
-    notify_phone(db, phone, "sign_in_code", code=code)
+    # The SMS goes in the verified owner's language when there is one, else the app's language.
+    owner = find_by_phone(db, phone)
+    notify_phone(db, phone, "sign_in_code", lang=owner.preferred_language if owner and owner.phone_verified_at else lang, code=code)
     return otp, code
 
 

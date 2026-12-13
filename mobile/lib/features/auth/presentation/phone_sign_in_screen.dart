@@ -14,13 +14,15 @@ import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
+import '../domain/countries.dart';
 import '../domain/phone.dart';
 
 enum _Step { phone, code }
 
 /// Primary sign-in, designed for people without e-mail:
 ///
-/// 1. phone number (Senegal `+221` by default, editable country code);
+/// 1. phone number: Senegal `+221` by default, any country from the picker,
+///    or any calling code typed by hand;
 /// 2. six-digit SMS code, with a resend countdown. A phone with no account
 ///    yet gets `full_name_required`: we then ask for a name and a language
 ///    and resubmit the SAME code (the backend does not consume it).
@@ -47,6 +49,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
   final _fullName = TextEditingController();
 
   _Step _step = _Step.phone;
+  Country? _pickedCountry;
   String? _phone; // E.164, set once a code was requested
   OtpChallenge? _challenge;
   bool _needsName = false;
@@ -99,8 +102,10 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
     }
     setState(() => _busy = true);
     try {
-      final challenge =
-          await ref.read(authRepositoryProvider).requestOtp(phone);
+      final challenge = await ref.read(authRepositoryProvider).requestOtp(
+            phone,
+            language: ref.read(localeControllerProvider).languageCode,
+          );
       if (!mounted) return;
       setState(() {
         _phone = phone;
@@ -180,6 +185,79 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
     });
   }
 
+  String _selectedCountryFlag() {
+    final cc = normalizeCountryCode(_countryCode.text);
+    if (cc == null) return '🌐';
+    if (cc == '1') {
+      // Canada and the United States share +1: keep the one the person chose.
+      return (_pickedCountry?.dialCode == '+1'
+              ? _pickedCountry!
+              : countryForDialCode('+1')!)
+          .flag;
+    }
+    return countryForDialCode('+$cc')?.flag ?? '🌐';
+  }
+
+  Future<void> _pickCountry() async {
+    final l10n = context.l10n;
+    final picked = await showModalBottomSheet<Country>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.7,
+          builder: (context, controller) => Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(NafarSpacing.md),
+                child: Text(
+                  l10n.chooseCountry,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: controller,
+                  itemCount: phoneCountries.length,
+                  itemBuilder: (context, i) {
+                    final c = phoneCountries[i];
+                    return ListTile(
+                      key: Key('country-${c.iso}'),
+                      leading: Text(
+                        c.flag,
+                        style: const TextStyle(fontSize: 24),
+                      ),
+                      title: Text(c.name),
+                      trailing: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(c.dialCode),
+                      ),
+                      onTap: () => Navigator.of(context).pop(c),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(NafarSpacing.md),
+                child: Text(
+                  l10n.otherCountryCodeHint,
+                  style: const TextStyle(color: NafarColors.textMuted),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _pickedCountry = picked;
+        _countryCode.text = picked.dialCode;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -249,10 +327,11 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 SizedBox(
-                  width: 96,
+                  width: 132,
                   child: TextFormField(
                     key: const Key('phone-country-code'),
                     controller: _countryCode,
+                    onChanged: (_) => setState(() {}),
                     keyboardType: TextInputType.phone,
                     inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
@@ -260,6 +339,27 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
                     ],
                     decoration: InputDecoration(
                       labelText: l10n.countryCodeLabel,
+                      prefixIcon: InkWell(
+                        key: const Key('phone-country-picker'),
+                        onTap: _pickCountry,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                _selectedCountryFlag(),
+                                style: const TextStyle(fontSize: 20),
+                              ),
+                              const Icon(Icons.arrow_drop_down, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 0,
+                        minHeight: 0,
+                      ),
                     ),
                     validator: (v) => normalizeCountryCode(v ?? '') == null
                         ? l10n.invalidPhone

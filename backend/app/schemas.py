@@ -56,6 +56,8 @@ class TokenOut(BaseModel):
 
 class OtpRequestIn(BaseModel):
     phone: Phone
+    # Language of the app, used for the SMS when the number has no account yet.
+    language: Literal["fr", "en", "ar", "wo"] | None = None
 
 
 class OtpRequestOut(BaseModel):
@@ -233,6 +235,7 @@ class ApplicationIn(BaseModel):
 class AssistedOtpIn(BaseModel):
     event_venue_id: uuid.UUID
     phone: Phone
+    language: Literal["fr", "en", "ar", "wo"] | None = None  # language of the SMS, chosen with the person
 
 
 class AssistedOtpOut(BaseModel):

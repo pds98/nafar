@@ -277,8 +277,18 @@
   "errorRateLimited": "Trop de tentatives. Merci de patienter quelques minutes avant de réessayer.",
   "errorOtpInvalid": "Code incorrect ou expiré. Vérifiez-le ou demandez un nouveau code.",
   "errorStaffReview": "Ce numéro est lié à un compte du personnel jamais vérifié. Contactez le support.",
-  "@errorStaffReview": {"description": "409 account_needs_staff_review: an SMS cannot take over a staff account."},
+  "@errorStaffReview": {
+    "description": "409 account_needs_staff_review: an SMS cannot take over a staff account."
+  },
   "errorSessionExpired": "Votre session a expiré. Reconnectez-vous.",
   "errorAccountDisabled": "Ce compte est désactivé.",
-  "phoneVerified": "Numéro vérifié"
+  "phoneVerified": "Numéro vérifié",
+  "chooseCountry": "Choisir le pays",
+  "otherCountryCodeHint": "Pays absent de la liste ? Tapez son indicatif directement dans le champ, par exemple +7.",
+  "@chooseCountry": {
+    "description": "Title of the country picker on the phone sign-in screen."
+  },
+  "@otherCountryCodeHint": {
+    "description": "Hint under the country list: any calling code can be typed by hand."
+  }
 }

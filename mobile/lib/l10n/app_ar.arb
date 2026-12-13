@@ -192,5 +192,7 @@
   "errorStaffReview": "هذا الرقم مرتبط بحساب موظف لم يتم التحقق منه. يرجى التواصل مع الدعم.",
   "errorSessionExpired": "انتهت جلستك. يرجى تسجيل الدخول من جديد.",
   "errorAccountDisabled": "هذا الحساب معطّل.",
-  "phoneVerified": "رقم مُتحقَّق منه"
+  "phoneVerified": "رقم مُتحقَّق منه",
+  "chooseCountry": "اختر البلد",
+  "otherCountryCodeHint": "البلد غير موجود في القائمة؟ اكتب رمز الاتصال مباشرة في الحقل، مثلاً ‎+7."
 }

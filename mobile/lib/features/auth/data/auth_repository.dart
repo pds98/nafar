@@ -111,11 +111,17 @@ class AuthRepository {
   ///
   /// Throws [ApiException] with `otp_rate_limited` / `rate_limited` (429)
   /// when too many codes were requested.
-  Future<OtpChallenge> requestOtp(String phone) async {
+  ///
+  /// [language] is the app language: the SMS uses it when the number has no
+  /// account yet (an existing account gets its own language).
+  Future<OtpChallenge> requestOtp(String phone, {String? language}) async {
     try {
       final res = await _dio.post<Object?>(
         '/auth/otp/request',
-        data: <String, dynamic>{'phone': phone},
+        data: <String, dynamic>{
+          'phone': phone,
+          if (language != null) 'language': language,
+        },
       );
       return OtpChallenge.fromJson(asJson(res.data));
     } on DioException catch (e) {

@@ -8,12 +8,14 @@ library;
 const String defaultCountryCode = '+221';
 
 final RegExp _e164 = RegExp(r'^\+[0-9]{8,15}$');
+final RegExp _nanp = RegExp(r'^\+1[2-9][0-9]{2}[2-9][0-9]{6}$');
 final RegExp _separators = RegExp(r'[\s\-.()/ ]');
 
 /// National significant number lengths we know for sure. Other countries
 /// only get the generic E.164 length check.
 const Map<String, int> _nationalLengths = <String, int>{
   '221': 9, // Senegal: 7X XXX XX XX (mobile), 33 XXX XX XX (fixed)
+  '1': 10, // Canada, United States (NANP): NXX NXX XXXX
 };
 
 /// Digits of a country calling code (`+221`, `221`, `00221` → `221`), or
@@ -64,6 +66,8 @@ String? normalizePhone(String countryCode, String input) {
   }
 
   if (!_e164.hasMatch(candidate)) return null;
+  // Canada / US: area code and exchange never start with 0 or 1.
+  if (candidate.startsWith('+1') && !_nanp.hasMatch(candidate)) return null;
   for (final entry in _nationalLengths.entries) {
     if (candidate.startsWith('+${entry.key}') &&
         candidate.length != 1 + entry.key.length + entry.value) {

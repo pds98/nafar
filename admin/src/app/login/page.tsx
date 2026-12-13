@@ -4,7 +4,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { ApiError, api, type Language, type OtpRequestOut } from "@/lib/api";
-import { DEFAULT_COUNTRY_CODE, formatPhone, normalizeCountryCode, normalizePhone } from "@/lib/phone";
+import {
+  DEFAULT_COUNTRY_CODE,
+  flagOf,
+  formatPhone,
+  normalizeCountryCode,
+  normalizePhone,
+  PHONE_COUNTRIES,
+} from "@/lib/phone";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { SimBadge } from "@/components/SimBadge";
 
@@ -116,6 +123,7 @@ function OtpForm() {
   const { loginWithOtp } = useAuth();
   const router = useRouter();
   const [countryCode, setCountryCode] = useState(DEFAULT_COUNTRY_CODE);
+  const [country, setCountry] = useState("SN");
   const [number, setNumber] = useState("");
   const [phone, setPhone] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<OtpRequestOut | null>(null);
@@ -139,7 +147,7 @@ function OtpForm() {
     setError(null);
     setInfo(null);
     try {
-      const out = await api.requestOtp(target);
+      const out = await api.requestOtp(target, language);
       setPhone(target);
       setChallenge(out);
       setResendLeft(RESEND_DELAY_S);
@@ -214,6 +222,33 @@ function OtpForm() {
         <ErrorAlert error={error} />
         <form className="stack" onSubmit={onRequest}>
           <div className="row" style={{ alignItems: "flex-end", flexWrap: "nowrap" }}>
+            <label style={{ width: 190, flex: "none" }}>
+              Pays
+              <select
+                value={
+                  PHONE_COUNTRIES.find((c) => c.iso === country && c.dial === `+${normalizeCountryCode(countryCode)}`)
+                    ?.iso ??
+                  PHONE_COUNTRIES.find((c) => c.dial === `+${normalizeCountryCode(countryCode)}`)?.iso ??
+                  ""
+                }
+                onChange={(e) => {
+                  const c = PHONE_COUNTRIES.find((x) => x.iso === e.target.value);
+                  if (c) {
+                    setCountry(c.iso);
+                    setCountryCode(c.dial);
+                  }
+                }}
+              >
+                {PHONE_COUNTRIES.map((c) => (
+                  <option key={c.iso} value={c.iso}>
+                    {flagOf(c.iso)} {c.name} ({c.dial})
+                  </option>
+                ))}
+                <option value="" disabled>
+                  Autre (indicatif saisi)
+                </option>
+              </select>
+            </label>
             <label style={{ width: 96, flex: "none" }}>
               Indicatif
               <input
@@ -234,7 +269,7 @@ function OtpForm() {
                 value={number}
                 onChange={(e) => setNumber(e.target.value)}
                 required
-                placeholder="77 123 45 67"
+                placeholder={countryCode === "+221" ? "77 123 45 67" : ""}
                 dir="ltr"
               />
             </label>

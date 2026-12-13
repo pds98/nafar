@@ -179,5 +179,7 @@
   "errorStaffReview": "Nimero bii dafa lëkkaloo ak kontu liggéeykat bu ñu wóorulóogul. Jokkool ak ndimbal gi.",
   "errorSessionExpired": "Sa jot jeex na. Duggaatal.",
   "errorAccountDisabled": "Kont bii dañu ko taxawal.",
-  "phoneVerified": "Nimero bu ñu wóoral"
+  "phoneVerified": "Nimero bu ñu wóoral",
+  "chooseCountry": "Tànnal sa réew",
+  "otherCountryCodeHint": "Sa réew nekkul ci lim bi? Bindal sa kood ci biir bunt bi, ni +7."
 }
