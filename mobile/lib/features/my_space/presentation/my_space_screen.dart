@@ -6,6 +6,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../auth/domain/phone.dart';
 
 /// "Mon espace" (prototype tab): requests, tickets, settings.
 class MySpaceScreen extends ConsumerWidget {
@@ -32,12 +33,38 @@ class MySpaceScreen extends ConsumerWidget {
                   color: NafarBrand.emerald,
                   borderRadius: BorderRadius.circular(NafarRadius.hero),
                 ),
-                child: Text(
-                  me.fullName,
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(color: NafarBrand.ivory),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      me.fullName,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(color: NafarBrand.ivory),
+                    ),
+                    if (me.phone != null) ...<Widget>[
+                      const SizedBox(height: NafarSpacing.sm),
+                      Row(
+                        children: <Widget>[
+                          Text(
+                            formatPhoneForDisplay(me.phone!),
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(color: NafarBrand.ivory),
+                          ),
+                          if (me.isPhoneVerified) ...<Widget>[
+                            const SizedBox(width: NafarSpacing.sm),
+                            Icon(
+                              Icons.verified_outlined,
+                              size: 18,
+                              color: NafarBrand.ivory,
+                              semanticLabel: l10n.phoneVerified,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

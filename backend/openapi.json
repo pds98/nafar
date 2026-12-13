@@ -94,7 +94,7 @@
      "auth"
     ],
     "summary": "Otp Request",
-    "description": "Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.",
+    "description": "Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.\n\nLimits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide\n(2000 / hour) to contain SMS-pumping costs once a real provider is connected.",
     "operationId": "otp_request_auth_otp_request_post",
     "requestBody": {
      "content": {
@@ -136,7 +136,7 @@
      "auth"
     ],
     "summary": "Otp Verify",
-    "description": "Sign in (or sign up, with full_name) by proving the phone receives SMS.",
+    "description": "Sign in (or sign up, with full_name) by proving the phone receives SMS.\n\nThe code is checked BEFORE anything about the account is revealed. `full_name_required`\nis only ever returned to someone holding a valid code, and that code stays usable so the\nclient can resubmit it with the name.",
     "operationId": "otp_verify_auth_otp_verify_post",
     "requestBody": {
      "content": {
@@ -2569,7 +2569,6 @@
      },
      "phone": {
       "type": "string",
-      "pattern": "^\\+?[0-9]{8,15}$",
       "title": "Phone"
      },
      "full_name": {
@@ -2602,7 +2601,6 @@
      },
      "phone": {
       "type": "string",
-      "pattern": "^\\+?[0-9]{8,15}$",
       "title": "Phone"
      }
     },
@@ -3289,7 +3287,6 @@
     "properties": {
      "phone": {
       "type": "string",
-      "pattern": "^\\+[0-9]{8,15}$",
       "title": "Phone"
      }
     },
@@ -3333,7 +3330,6 @@
     "properties": {
      "phone": {
       "type": "string",
-      "pattern": "^\\+[0-9]{8,15}$",
       "title": "Phone"
      },
      "code": {
@@ -3420,8 +3416,7 @@
      "phone": {
       "anyOf": [
        {
-        "type": "string",
-        "pattern": "^\\+?[0-9]{8,15}$"
+        "type": "string"
        },
        {
         "type": "null"

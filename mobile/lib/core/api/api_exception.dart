@@ -85,6 +85,36 @@ class ApiException implements Exception {
   bool get isConflict => statusCode == 409;
   bool get isValidation => code == validationErrorCode;
 
+  /// Too many attempts (`rate_limited` on login / OTP verify,
+  /// `otp_rate_limited` on OTP request), or any HTTP 429.
+  bool get isRateLimited =>
+      statusCode == 429 ||
+      code == rateLimitedCode ||
+      code == otpRateLimitedCode;
+
+  /// The access token is expired or was revoked server-side.
+  bool get isInvalidToken => code == invalidTokenCode;
+
+  static const rateLimitedCode = 'rate_limited';
+  static const otpRateLimitedCode = 'otp_rate_limited';
+  static const invalidTokenCode = 'invalid_token';
+  static const fullNameRequiredCode = 'full_name_required';
+  static const otpInvalidCode = 'otp_invalid';
+
+  /// Whether a failed response must sign the user out (drop the stored token
+  /// and go back to sign-in): any 401 `invalid_token`, and any other 401
+  /// outside `/auth/*` (where 401 just means wrong credentials).
+  static bool shouldSignOut({
+    required int? statusCode,
+    required Object? data,
+    required String path,
+  }) {
+    if (statusCode != 401) return false;
+    final code = ApiException.fromResponse(statusCode, data).code;
+    if (code == invalidTokenCode) return true;
+    return !path.startsWith('/auth/');
+  }
+
   static String _validationItem(Object? d) {
     if (d is! Map) return '$d';
     final loc = d['loc'];

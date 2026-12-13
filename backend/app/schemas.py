@@ -21,6 +21,7 @@ from app.models import (
     VenueKind,
     VenueStatus,
 )
+from app.phone import Phone
 
 
 class ORM(BaseModel):
@@ -30,7 +31,7 @@ class ORM(BaseModel):
 # ---------------------------------------------------------------- auth / users
 class RegisterIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
-    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone | None = None
     email: EmailStr | None = None
     password: str = Field(min_length=8, max_length=128)
     preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
@@ -53,11 +54,8 @@ class TokenOut(BaseModel):
     is_new_user: bool | None = None
 
 
-PHONE_PATTERN = r"^\+[0-9]{8,15}$"  # E.164, e.g. +221771234567
-
-
 class OtpRequestIn(BaseModel):
-    phone: str = Field(pattern=PHONE_PATTERN)
+    phone: Phone
 
 
 class OtpRequestOut(BaseModel):
@@ -67,7 +65,7 @@ class OtpRequestOut(BaseModel):
 
 
 class OtpVerifyIn(BaseModel):
-    phone: str = Field(pattern=PHONE_PATTERN)
+    phone: Phone
     code: str = Field(pattern=r"^[0-9]{6}$")
     full_name: str | None = Field(default=None, min_length=2, max_length=200)
     preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
@@ -234,7 +232,7 @@ class ApplicationIn(BaseModel):
 
 class AssistedOtpIn(BaseModel):
     event_venue_id: uuid.UUID
-    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone
 
 
 class AssistedOtpOut(BaseModel):
@@ -244,7 +242,7 @@ class AssistedOtpOut(BaseModel):
 
 
 class AssistedApplicationIn(ApplicationIn):
-    phone: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+    phone: Phone
     full_name: str = Field(min_length=2, max_length=200)
     otp_code: str = Field(pattern=r"^[0-9]{6}$")
 

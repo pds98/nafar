@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../auth/token_storage.dart';
 import '../config/app_config.dart';
+import 'api_exception.dart';
 import 'idempotency.dart';
 
-/// Adds `Authorization: Bearer <token>` and reports 401s.
+/// Adds `Authorization: Bearer <token>` and reports 401s that invalidate the
+/// session (expired or server-revoked token, see [ApiException.shouldSignOut]).
 class AuthInterceptor extends Interceptor {
   AuthInterceptor(this._store, this._onUnauthorized);
 
@@ -27,8 +29,11 @@ class AuthInterceptor extends Interceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    final isAuthCall = err.requestOptions.path.startsWith('/auth/');
-    if (err.response?.statusCode == 401 && !isAuthCall) {
+    if (ApiException.shouldSignOut(
+      statusCode: err.response?.statusCode,
+      data: err.response?.data,
+      path: err.requestOptions.path,
+    )) {
       _onUnauthorized();
     }
     handler.next(err);

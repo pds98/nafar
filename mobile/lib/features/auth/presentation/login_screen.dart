@@ -3,18 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import '../application/auth_controller.dart';
 
-class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+/// Secondary sign-in ("Autres options"): identifier + password.
+/// The primary path is `PhoneSignInScreen` (SMS code, no e-mail needed).
+class PasswordLoginScreen extends ConsumerStatefulWidget {
+  const PasswordLoginScreen({super.key});
 
   @override
-  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<PasswordLoginScreen> createState() =>
+      _PasswordLoginScreenState();
 }
 
-class _LoginScreenState extends ConsumerState<LoginScreen> {
+class _PasswordLoginScreenState extends ConsumerState<PasswordLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _identifier = TextEditingController();
   final _password = TextEditingController();
@@ -47,6 +51,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: () => context.go(Routes.login)),
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -126,7 +133,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: NafarSpacing.md),
                     TextButton(
-                      onPressed: () => context.go('/register'),
+                      onPressed: () => context.go(Routes.register),
                       child: Text(l10n.noAccount),
                     ),
                   ],

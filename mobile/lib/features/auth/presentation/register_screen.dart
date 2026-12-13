@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/locale_controller.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import '../application/auth_controller.dart';
@@ -66,7 +67,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.registerTitle),
-        leading: BackButton(onPressed: () => context.go('/login')),
+        leading: BackButton(onPressed: () => context.go(Routes.passwordLogin)),
       ),
       body: SafeArea(
         child: Center(
@@ -179,7 +180,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     const SizedBox(height: NafarSpacing.md),
                     TextButton(
-                      onPressed: () => context.go('/login'),
+                      onPressed: () => context.go(Routes.login),
                       child: Text(l10n.haveAccount),
                     ),
                   ],

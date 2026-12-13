@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/token_storage.dart';
 
-/// Languages offered in the app. Wolof ("wo") is partially translated.
+/// Languages offered in the app. Wolof ("wo") is complete but machine-drafted:
+/// it must be reviewed by a native speaker before release (see README).
 const List<Locale> nafarLocales = <Locale>[
   Locale('fr'),
   Locale('wo'),

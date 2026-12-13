@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     jwt_ttl_minutes: int = 60 * 12
     ticket_secret: str = "dev-only-ticket-secret-change-me"
     otp_secret: str = "dev-only-otp-secret-change-me"
+    # Number of reverse proxies in front of the API whose X-Forwarded-For we trust (0 = none).
+    trusted_proxy_hops: int = 0
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
     # Simulated integrations: nothing leaves the platform while these are true.
     sms_simulated: bool = True

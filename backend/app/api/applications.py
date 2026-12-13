@@ -188,7 +188,7 @@ def assisted_apply(event_id: uuid.UUID, data: AssistedApplicationIn, p: Principa
 
         # The OTP proved the person holds this phone: create their account, or take it back from
         # an unverified account that squatted the number (password removed, sessions revoked).
-        user, _ = phone_identity.claim_or_create(db, data.phone, data.full_name, p.id, assisted=True)
+        user, _ = phone_identity.resolve_owner(db, data.phone, data.full_name, p.id, assisted=True)
         app = reservations.create_application(db, event_id, user.id, app_in, assisted_by=p.id)
         return reservations.to_out(db, app)
 

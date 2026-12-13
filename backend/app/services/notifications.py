@@ -54,8 +54,11 @@ def dispatch_outbox(db: Session, limit: int = 500) -> int:
         if not simulated:  # pragma: no cover - no real provider in Phase 1
             raise RuntimeError("No SMS provider configured; keep NAFAR_SMS_SIMULATED=true")
         to = row.phone or (db.get(User, row.user_id).phone if row.user_id else None)
-        log.info("[SIMULATED %s] to=%s template=%s payload=%s", row.channel.value, to, row.template, row.payload)
+        masked = f"{to[:4]}…{to[-2:]}" if to else None
+        log.info("[SIMULATED %s] to=%s template=%s", row.channel.value, masked, row.template)
         row.status = "simulated_sent"
+        if "code" in row.payload:  # one-time codes must not outlive delivery
+            row.payload = {k: ("[redacted]" if k == "code" else v) for k, v in row.payload.items()}
         row.sent_at = utcnow()
     db.commit()
     return len(rows)

@@ -10,6 +10,7 @@ String errorMessage(BuildContext context, Object error) {
   final l10n = context.l10n;
   final e = ApiException.from(error);
   if (e.isNetworkError) return l10n.errorNetwork;
+  if (e.isRateLimited) return l10n.errorRateLimited;
   final byCode = switch (e.code) {
     'invalid_credentials' => l10n.errorInvalidCredentials,
     'account_exists' => l10n.errorAccountExists,
@@ -22,6 +23,10 @@ String errorMessage(BuildContext context, Object error) {
     'deadline_passed' => l10n.errorDeadlinePassed,
     'not_selected' || 'nothing_to_confirm' => l10n.errorNotSelected,
     'forbidden' => l10n.errorForbidden,
+    ApiException.otpInvalidCode => l10n.errorOtpInvalid,
+    ApiException.invalidTokenCode => l10n.errorSessionExpired,
+    'account_disabled' => l10n.errorAccountDisabled,
+    'account_needs_staff_review' => l10n.errorStaffReview,
     ApiException.validationErrorCode => l10n.errorValidation,
     _ => null,
   };

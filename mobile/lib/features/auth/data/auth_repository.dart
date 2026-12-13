@@ -34,6 +34,57 @@ class RegisterRequest {
       };
 }
 
+/// `OtpRequestOut`: a code was "sent" by SMS. In dev with simulated SMS the
+/// backend echoes the code ([simulatedCode]) so testers can sign in.
+class OtpChallenge {
+  const OtpChallenge({
+    required this.expiresAt,
+    required this.simulated,
+    this.simulatedCode,
+  });
+
+  factory OtpChallenge.fromJson(Json j) => OtpChallenge(
+        expiresAt: jDate(j, 'expires_at'),
+        simulated: jBool(j, 'simulated'),
+        simulatedCode: jStringOrNull(j, 'simulated_code'),
+      );
+
+  final DateTime? expiresAt;
+  final bool simulated;
+  final String? simulatedCode;
+}
+
+/// `TokenOut` returned by `/auth/otp/verify`.
+class OtpSession {
+  const OtpSession({required this.accessToken, this.isNewUser = false});
+
+  final String accessToken;
+  final bool isNewUser;
+}
+
+/// `OtpVerifyIn`.
+class OtpVerifyRequest {
+  const OtpVerifyRequest({
+    required this.phone,
+    required this.code,
+    this.fullName,
+    this.preferredLanguage = 'fr',
+  });
+
+  final String phone;
+  final String code;
+  final String? fullName;
+  final String preferredLanguage;
+
+  Json toJson() => <String, dynamic>{
+        'phone': phone,
+        'code': code,
+        if (fullName != null && fullName!.trim().isNotEmpty)
+          'full_name': fullName!.trim(),
+        'preferred_language': preferredLanguage,
+      };
+}
+
 class AuthRepository {
   AuthRepository(this._dio);
 
@@ -51,6 +102,47 @@ class AuthRepository {
         throw const ApiException(message: 'missing access_token');
       }
       return token;
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Asks the backend to send a 6-digit code by SMS to [phone] (E.164).
+  ///
+  /// Throws [ApiException] with `otp_rate_limited` / `rate_limited` (429)
+  /// when too many codes were requested.
+  Future<OtpChallenge> requestOtp(String phone) async {
+    try {
+      final res = await _dio.post<Object?>(
+        '/auth/otp/request',
+        data: <String, dynamic>{'phone': phone},
+      );
+      return OtpChallenge.fromJson(asJson(res.data));
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Signs in (or signs up when [OtpVerifyRequest.fullName] is given).
+  ///
+  /// Throws [ApiException] with code `full_name_required` (422) when the
+  /// phone has no account yet: the code is NOT consumed, so resubmit the same
+  /// code with a name. `otp_invalid` (422) for a wrong or expired code.
+  Future<OtpSession> verifyOtp(OtpVerifyRequest request) async {
+    try {
+      final res = await _dio.post<Object?>(
+        '/auth/otp/verify',
+        data: request.toJson(),
+      );
+      final body = asJson(res.data);
+      final token = jStringOrNull(body, 'access_token');
+      if (token == null || token.isEmpty) {
+        throw const ApiException(message: 'missing access_token');
+      }
+      return OtpSession(
+        accessToken: token,
+        isNewUser: jBool(body, 'is_new_user'),
+      );
     } on DioException catch (e) {
       throw ApiException.from(e);
     }

@@ -37,7 +37,7 @@ src/
     tokens.css                    # tokens publiés v0.1 (miroir : mobile/lib/core/theme/tokens.dart)
     globals.css                   # styles globaux (sans UI kit)
     layout.tsx                    # AuthProvider + AppShell (garde d'authentification)
-    login/                        # connexion (téléphone ou e-mail)
+    login/                        # connexion : mot de passe, ou code SMS (OTP, simulé en dev)
     events/                       # liste ; new/ création ; [id]/ détail
     event-venues/[id]/occupancy/  # tableau d'occupation (polling 10 s)
     allocation-runs/[runId]/      # audit du tirage (empreinte, graine, résultats)
@@ -49,6 +49,7 @@ src/
     api.ts                        # client API typé — UN SEUL fichier à ajuster si le contrat change
     auth.tsx                      # contexte d'authentification
     format.ts                     # formats fr-FR, libellés de statut
+    phone.ts                      # normalisation E.164 (indicatif +221 par défaut), comme le mobile
 ```
 
 ## Authentification — note de sécurité

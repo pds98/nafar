@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nafar/core/api/api_client.dart';
@@ -7,7 +11,37 @@ import 'package:nafar/core/l10n/formatters.dart';
 import 'package:nafar/core/models/application.dart';
 import 'package:nafar/core/models/event.dart';
 import 'package:nafar/core/models/ticket.dart';
+import 'package:nafar/core/models/user.dart';
 import 'package:nafar/core/router/app_router.dart';
+import 'package:nafar/features/auth/data/auth_repository.dart';
+import 'package:nafar/features/auth/domain/phone.dart';
+
+import 'helpers.dart';
+
+/// Answers every request with a fixed status and JSON body.
+class _FixedAdapter implements HttpClientAdapter {
+  _FixedAdapter(this.status, this.body);
+
+  final int status;
+  final Object body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromString(
+        jsonEncode(body),
+        status,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        },
+      );
+
+  @override
+  void close({bool force = false}) {}
+}
 
 void main() {
   group('IdempotencyKeys', () {
@@ -188,6 +222,23 @@ void main() {
       );
     });
 
+    test('phone and password sign-in pages are public', () {
+      for (final path in <String>[
+        Routes.login,
+        Routes.passwordLogin,
+        Routes.register,
+      ]) {
+        expect(
+          authRedirect(auth: const AsyncData<bool>(false), location: path),
+          isNull,
+        );
+        expect(
+          authRedirect(auth: const AsyncData<bool>(true), location: path),
+          Routes.events,
+        );
+      }
+    });
+
     test('loading state shows splash', () {
       expect(
         authRedirect(auth: const AsyncLoading<bool>(), location: '/events'),
@@ -203,5 +254,198 @@ void main() {
     expect((p.days, p.hours, p.minutes, p.seconds), (1, 2, 3, 4));
     final n = splitDuration(const Duration(seconds: -10));
     expect(n.days + n.hours + n.minutes + n.seconds, 0);
+  });
+
+  group('phone normalization (E.164)', () {
+    test('Senegal default prefix', () {
+      expect(normalizePhone('+221', '77 123 45 67'), '+221771234567');
+      expect(normalizePhone('+221', '771234567'), '+221771234567');
+      expect(normalizePhone('221', '77-123-45-67'), '+221771234567');
+      expect(normalizePhone('+221', '33 823 45 67'), '+221338234567');
+    });
+
+    test('number typed with its own international prefix', () {
+      expect(normalizePhone('+221', '+221 77 123 45 67'), '+221771234567');
+      expect(normalizePhone('+221', '00221771234567'), '+221771234567');
+      expect(normalizePhone('+221', '+33 6 12 34 56 78'), '+33612345678');
+    });
+
+    test('country code not repeated, trunk 0 dropped', () {
+      expect(normalizePhone('+221', '221771234567'), '+221771234567');
+      expect(normalizePhone('+33', '06 12 34 56 78'), '+33612345678');
+      expect(normalizePhone('+223', '(76) 12.34.56'), '+22376123456');
+    });
+
+    test('rejects invalid input', () {
+      expect(normalizePhone('+221', ''), isNull);
+      expect(normalizePhone('+221', '7712'), isNull); // too short for Senegal
+      expect(normalizePhone('+221', '7712345678'), isNull); // 10 digits
+      expect(normalizePhone('+221', '77abc4567'), isNull);
+      expect(normalizePhone('abc', '771234567'), isNull);
+      expect(normalizePhone('+1', '123'), isNull);
+    });
+
+    test('country code and OTP helpers', () {
+      expect(normalizeCountryCode('+221'), '221');
+      expect(normalizeCountryCode('00221'), '221');
+      expect(normalizeCountryCode('+0'), isNull);
+      expect(normalizeCountryCode('+2210'), isNull);
+      expect(formatPhoneForDisplay('+221771234567'), '+221 77 123 45 67');
+      expect(formatPhoneForDisplay('+33612345678'), '+33612345678');
+      expect(isValidOtpCode('123456'), isTrue);
+      expect(isValidOtpCode('12345'), isFalse);
+      expect(isValidOtpCode('12345a'), isFalse);
+    });
+  });
+
+  group('OTP auth contract', () {
+    test('OtpVerifyRequest omits an empty full_name', () {
+      const req = OtpVerifyRequest(phone: '+221771234567', code: '123456');
+      expect(req.toJson(), <String, dynamic>{
+        'phone': '+221771234567',
+        'code': '123456',
+        'preferred_language': 'fr',
+      });
+      const signUp = OtpVerifyRequest(
+        phone: '+221771234567',
+        code: '123456',
+        fullName: '  Awa Ndiaye ',
+        preferredLanguage: 'wo',
+      );
+      expect(signUp.toJson()['full_name'], 'Awa Ndiaye');
+      expect(signUp.toJson()['preferred_language'], 'wo');
+    });
+
+    test('OtpChallenge parses the simulated code', () {
+      final c = OtpChallenge.fromJson(<String, dynamic>{
+        'expires_at': '2030-01-01T10:00:00Z',
+        'simulated': true,
+        'simulated_code': '042195',
+      });
+      expect(c.simulated, isTrue);
+      expect(c.simulatedCode, '042195');
+      expect(c.expiresAt, isNotNull);
+    });
+
+    test('Me exposes phone_verified_at', () {
+      final me = Me.fromJson(<String, dynamic>{
+        'id': 'u1',
+        'full_name': 'Awa',
+        'phone': '+221771234567',
+        'phone_verified_at': '2030-01-01T10:00:00Z',
+        'email': null,
+        'preferred_language': 'wo',
+        'roles': <Object>[],
+      });
+      expect(me.phoneVerifiedAt, isNotNull);
+      expect(me.isPhoneVerified, isTrue);
+    });
+
+    test('429 codes are rate limits', () {
+      final e = ApiException.fromResponse(429, <String, dynamic>{
+        'detail': <String, dynamic>{
+          'code': 'otp_rate_limited',
+          'message': 'Too many codes',
+        },
+      });
+      expect(e.isRateLimited, isTrue);
+      expect(
+        ApiException.fromResponse(422, <String, dynamic>{
+          'detail': <String, dynamic>{'code': 'full_name_required'},
+        }).isRateLimited,
+        isFalse,
+      );
+    });
+
+    test('401 invalid_token always signs out; wrong credentials do not', () {
+      final invalidToken = <String, dynamic>{
+        'detail': <String, dynamic>{
+          'code': 'invalid_token',
+          'message': 'Invalid or expired token',
+        },
+      };
+      expect(
+        ApiException.shouldSignOut(
+          statusCode: 401,
+          data: invalidToken,
+          path: '/me',
+        ),
+        isTrue,
+      );
+      expect(
+        ApiException.shouldSignOut(
+          statusCode: 401,
+          data: invalidToken,
+          path: '/auth/logout',
+        ),
+        isTrue,
+      );
+      expect(
+        ApiException.shouldSignOut(
+          statusCode: 401,
+          data: <String, dynamic>{
+            'detail': <String, dynamic>{'code': 'invalid_credentials'},
+          },
+          path: '/auth/login',
+        ),
+        isFalse,
+      );
+      expect(
+        ApiException.shouldSignOut(statusCode: 401, data: null, path: '/me'),
+        isTrue,
+      );
+      expect(
+        ApiException.shouldSignOut(statusCode: 403, data: null, path: '/me'),
+        isFalse,
+      );
+    });
+  });
+
+  group('AuthInterceptor', () {
+    Future<int> unauthorizedCalls(int status, Object body, String path) async {
+      var calls = 0;
+      final dio = buildDio(
+        store: InMemorySecureStore(),
+        onUnauthorized: () => calls++,
+        baseUrl: 'http://test.invalid',
+      )..httpClientAdapter = _FixedAdapter(status, body);
+      try {
+        await dio.get<Object?>(path);
+      } on DioException {
+        // expected
+      }
+      return calls;
+    }
+
+    test('401 invalid_token signs out, even under /auth/', () async {
+      final body = <String, dynamic>{
+        'detail': <String, dynamic>{'code': 'invalid_token', 'message': 'x'},
+      };
+      expect(await unauthorizedCalls(401, body, '/me'), 1);
+      expect(await unauthorizedCalls(401, body, '/auth/logout'), 1);
+    });
+
+    test('wrong password and 429 do not sign out', () async {
+      expect(
+        await unauthorizedCalls(
+          401,
+          <String, dynamic>{
+            'detail': <String, dynamic>{'code': 'invalid_credentials'},
+          },
+          '/auth/login',
+        ),
+        0,
+      );
+      expect(
+        await unauthorizedCalls(
+          429,
+          <String, dynamic>{
+            'detail': <String, dynamic>{'code': 'rate_limited'},
+          },
+          '/auth/login',
+        ),
+        0,
+      );
+    });
   });
 }

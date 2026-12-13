@@ -27,6 +27,7 @@ class Me {
     required this.fullName,
     required this.roles,
     this.phone,
+    this.phoneVerifiedAt,
     this.email,
     this.preferredLanguage = 'fr',
   });
@@ -35,6 +36,7 @@ class Me {
         id: jString(j, 'id'),
         fullName: jString(j, 'full_name'),
         phone: jStringOrNull(j, 'phone'),
+        phoneVerifiedAt: jDate(j, 'phone_verified_at'),
         email: jStringOrNull(j, 'email'),
         preferredLanguage: jString(j, 'preferred_language', 'fr'),
         roles: jList(j, 'roles').map(RoleAssignment.fromJson).toList(),
@@ -43,9 +45,14 @@ class Me {
   final String id;
   final String fullName;
   final String? phone;
+
+  /// Set once the user proved they receive SMS on [phone] (OTP sign-in).
+  final DateTime? phoneVerifiedAt;
   final String? email;
   final String preferredLanguage;
   final List<RoleAssignment> roles;
+
+  bool get isPhoneVerified => phone != null && phoneVerifiedAt != null;
 
   bool hasRole(String role) => roles.any((r) => r.role == role);
 

@@ -1,8 +1,14 @@
-"""Phone ownership: OTP codes, verification, and claiming accounts that squat a number.
+"""Phone ownership: OTP codes, verification, and numbers held by unverified accounts.
 
-Rule: a phone number belongs to whoever proves they receive SMS on it. If an account
-was created with that number without proof (password sign-up), the proven owner takes
-the account over: its password is removed and every token issued so far is revoked.
+Rules
+- A phone number belongs to whoever proves they receive SMS on it (OTP).
+- Proving the number never merges into an account someone else may have created:
+  * unverified account with an email  -> the number is detached from it (it keeps its
+    email/password, its sessions are revoked) and a fresh account is created for the owner;
+  * unverified phone-only listener    -> the owner takes it over (it could only ever be
+    reached through this number), password removed, sessions revoked;
+  * unverified account holding any role beyond listener -> refused, routed to staff review,
+    so an SMS can never confer staff or admin rights.
 """
 
 import hmac
@@ -10,12 +16,12 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.audit import audit
 from app.config import get_settings
+from app.db import SessionLocal
 from app.errors import DomainError
 from app.models import PhoneOtp, Role, RoleAssignment, ScopeType, User, utcnow
 from app.security import sha256_hex
@@ -24,6 +30,11 @@ from app.services.notifications import notify_phone
 OTP_TTL = timedelta(minutes=10)
 OTP_MAX_PER_PHONE_PER_HOUR = 5
 OTP_MAX_ATTEMPTS = 5
+
+
+def keyed_hash(value: str) -> str:
+    """Non-reversible identifier for phones in rate-limit keys and audit rows."""
+    return hmac.new(get_settings().otp_secret.encode(), value.encode(), "sha256").hexdigest()
 
 
 def otp_hash(phone: str, code: str) -> str:
@@ -46,9 +57,15 @@ def issue_code(db: Session, phone: str) -> tuple[PhoneOtp, str]:
     return otp, code
 
 
-def consume_code(db: Session, phone: str, code: str) -> bool:
-    """Check the latest live code for `phone`. Wrong attempts are counted in their own
-    transaction so they survive the rollback of the failed request."""
+def _count_wrong_attempt(otp_id: uuid.UUID) -> None:
+    # own short transaction, so the count survives the failed request's rollback
+    with SessionLocal() as s:
+        s.execute(update(PhoneOtp).where(PhoneOtp.id == otp_id).values(attempts=PhoneOtp.attempts + 1))
+        s.commit()
+
+
+def check_code(db: Session, phone: str, code: str) -> PhoneOtp | None:
+    """Return the live, matching code row (locked) WITHOUT consuming it; None if wrong/expired/locked."""
     otp = db.scalars(
         select(PhoneOtp)
         .where(PhoneOtp.phone == phone, PhoneOtp.used_at.is_(None), PhoneOtp.expires_at > utcnow())
@@ -56,37 +73,69 @@ def consume_code(db: Session, phone: str, code: str) -> bool:
         .with_for_update()
     ).first()
     if otp is None or otp.attempts >= OTP_MAX_ATTEMPTS:
-        return False
+        return None
     if not hmac.compare_digest(otp.code_hash, otp_hash(phone, code)):
-        otp.attempts += 1
-        db.commit()
-        return False
-    otp.used_at = utcnow()
-    return True
+        otp_id = otp.id
+        db.rollback()  # release our row lock before the counting transaction takes it
+        _count_wrong_attempt(otp_id)
+        return None
+    return otp
 
 
-def claim_or_create(db: Session, phone: str, full_name: str | None, actor_id: uuid.UUID | None,
-                    language: str = "fr", assisted: bool = False) -> tuple[User, bool]:
-    """Return the verified owner of `phone`, creating or claiming the account. -> (user, created)"""
-    inserted = db.execute(
-        pg_insert(User).values(
-            id=uuid.uuid4(), full_name=full_name or phone, phone=phone, created_via_assisted=assisted,
-            phone_verified_at=utcnow(), preferred_language=language, is_active=True, created_at=utcnow(),
-            token_version=0,
-        ).on_conflict_do_nothing(index_elements=[User.phone]).returning(User.id)
-    ).first()
-    user = db.scalars(select(User).where(User.phone == phone).with_for_update()).one()
-    if inserted is not None:
-        db.add(RoleAssignment(user_id=user.id, role=Role.LISTENER, scope_type=ScopeType.PLATFORM))
+def find_by_phone(db: Session, phone: str, lock: bool = False) -> User | None:
+    q = select(User).where(User.phone == phone)
+    return db.scalars(q.with_for_update() if lock else q).first()
+
+
+def _create(db: Session, phone: str, full_name: str, language: str, assisted: bool) -> User:
+    user = User(full_name=full_name, phone=phone, created_via_assisted=assisted, phone_verified_at=utcnow(),
+                preferred_language=language)
+    user.roles.append(RoleAssignment(role=Role.LISTENER, scope_type=ScopeType.PLATFORM))
+    db.add(user)
+    db.flush()
+    return user
+
+
+def resolve_owner(db: Session, phone: str, full_name: str | None, actor_id: uuid.UUID | None,
+                  language: str = "fr", assisted: bool = False) -> tuple[User, bool]:
+    """Called only after the phone was proven by OTP. -> (account of the proven owner, created)."""
+    # serialise concurrent sign-ups of the same new number
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(phone))))
+    user = find_by_phone(db, phone, lock=True)
+    if user is None:
+        if not full_name:
+            raise DomainError(422, "full_name_required", "full_name is required to create an account")
+        user = _create(db, phone, full_name, language, assisted)
         audit(db, actor_id or user.id, "user.registered_by_phone", "user", user.id, assisted=assisted)
         return user, True
-    if user.phone_verified_at is None:
-        # Proven owner takes the number back from an unverified account.
-        user.phone_verified_at = utcnow()
-        if user.password_hash is not None:
-            user.password_hash = None
-            user.token_version += 1
-            if user.email:
-                user.email = None  # the squatter's email must not stay a way into this account
-        audit(db, actor_id or user.id, "user.phone_claimed", "user", user.id, assisted=assisted)
+    if user.phone_verified_at is not None:
+        return user, False
+
+    elevated = [r for r in user.roles if r.role != Role.LISTENER]
+    if elevated:
+        with SessionLocal() as s:  # survives the rollback of the refused request
+            audit(s, actor_id, "user.phone_claim_refused", "user", user.id, phone=keyed_hash(phone),
+                  roles=[r.role.value for r in elevated])
+            s.commit()
+        raise DomainError(409, "account_needs_staff_review",
+                          "This number is attached to a staff account that was never verified; contact support")
+    if user.email:
+        user.phone = None
+        user.token_version += 1
+        db.flush()
+        audit(db, actor_id, "user.phone_detached", "user", user.id, phone=keyed_hash(phone),
+              reason="proven owner signed in")
+        if not full_name:
+            raise DomainError(422, "full_name_required", "full_name is required to create an account")
+        new = _create(db, phone, full_name, language, assisted)
+        audit(db, actor_id or new.id, "user.registered_by_phone", "user", new.id, assisted=assisted,
+              detached_from=str(user.id))
+        return new, True
+
+    had_password = user.password_hash is not None
+    user.phone_verified_at = utcnow()
+    user.password_hash = None
+    user.token_version += 1
+    audit(db, actor_id or user.id, "user.phone_claimed", "user", user.id, password_removed=had_password,
+          assisted=assisted)
     return user, False

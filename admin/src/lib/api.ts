@@ -53,6 +53,8 @@ export interface UserOut {
   id: string;
   full_name: string;
   phone: string | null;
+  /** Set once the user proved they receive SMS on `phone` (OTP sign-in). */
+  phone_verified_at?: string | null;
   email: string | null;
   preferred_language: string;
   roles: RoleOut[];
@@ -62,6 +64,26 @@ export interface UserOut {
 export interface TokenOut {
   access_token: string;
   token_type?: string;
+  /** Only on `/auth/otp/verify`: true when the call created the account. */
+  is_new_user?: boolean | null;
+}
+
+/** OtpRequestOut — `simulated_code` is only echoed in dev with simulated SMS. */
+export interface OtpRequestOut {
+  expires_at: string;
+  simulated: boolean;
+  simulated_code?: string | null;
+}
+
+/** OtpVerifyIn */
+export interface OtpVerifyIn {
+  /** E.164, e.g. +221771234567. */
+  phone: string;
+  /** Six digits. */
+  code: string;
+  /** Required only when the phone has no account yet (`full_name_required`). */
+  full_name?: string | null;
+  preferred_language?: Language;
 }
 
 export type EventStatus =
@@ -413,6 +435,11 @@ const ERROR_MESSAGES_FR: Record<string, string> = {
   remote_disabled: "La participation à distance n'est pas activée pour cet événement.",
   already_applied: "Une demande existe déjà pour cette personne et cet événement.",
   otp_invalid: "Code de vérification invalide ou expiré. Demandez un nouveau code.",
+  rate_limited: "Trop de tentatives. Patientez quelques minutes avant de réessayer.",
+  otp_rate_limited: "Trop de codes demandés pour ce numéro. Patientez quelques minutes avant de réessayer.",
+  full_name_required: "Ce numéro n'a pas encore de compte : indiquez un nom pour le créer.",
+  account_needs_staff_review: "Ce numéro est lié à un compte du personnel jamais vérifié : contactez le support.",
+  account_disabled: "Ce compte est désactivé.",
   committee_approval_required: "Cette attribution de rôle nécessite l'approbation du comité.",
   scope_id_required: "Le périmètre (scope_id) est requis pour ce rôle.",
 };
@@ -469,6 +496,16 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/**
+ * A 401 `invalid_token` (expired or revoked server-side) always ends the
+ * session; any other 401 does too, except under `/auth/*` where it only means
+ * wrong credentials.
+ */
+export function shouldSignOut(status: number, code: string | null, path: string): boolean {
+  if (status !== 401) return false;
+  return code === "invalid_token" || !path.startsWith("/auth/");
+}
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = getToken();
@@ -490,13 +527,6 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     throw new ApiError(0, "Impossible de joindre le serveur. Vérifiez votre connexion.", "network_error");
   }
 
-  if (res.status === 401 && !path.startsWith("/auth/")) {
-    clearToken();
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login";
-    }
-  }
-
   const text = await res.text();
   let data: unknown = undefined;
   if (text) {
@@ -507,7 +537,19 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
     }
   }
 
-  if (!res.ok) throw parseError(res.status, data);
+  if (!res.ok) {
+    const err = parseError(res.status, data);
+    if (shouldSignOut(res.status, err.code, path)) {
+      clearToken();
+      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+        window.location.href = "/login";
+      }
+    }
+    if (res.status === 429 && !err.code) {
+      throw new ApiError(429, ERROR_MESSAGES_FR.rate_limited, "rate_limited", data);
+    }
+    throw err;
+  }
   return data as T;
 }
 
@@ -521,6 +563,13 @@ export const api = {
   // auth
   login: (identifier: string, password: string) =>
     request<TokenOut>("/auth/login", { method: "POST", body: { identifier, password } }),
+  /** `POST /auth/otp/request` (202). 429 `otp_rate_limited` / `rate_limited` when abused. */
+  requestOtp: (phone: string) => request<OtpRequestOut>("/auth/otp/request", { method: "POST", body: { phone } }),
+  /**
+   * `POST /auth/otp/verify`. 422 `full_name_required` when the phone has no account:
+   * resubmit the SAME code with `full_name` (it is not consumed). 422 `otp_invalid`.
+   */
+  verifyOtp: (body: OtpVerifyIn) => request<TokenOut>("/auth/otp/verify", { method: "POST", body }),
   me: () => request<UserOut>("/me"),
 
   // venues
