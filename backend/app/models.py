@@ -465,6 +465,10 @@ class AllocationRun(Base):
     results_digest: Mapped[str | None] = mapped_column(String(64))
     # Category quotas the draw actually used ({code: seats}); quotas may be redistributed later.
     draw_quotas: Mapped[dict | None] = mapped_column(JSON)
+    # Seats of the venue still free when the draw started (approved capacity minus seats held).
+    draw_capacity: Mapped[int | None] = mapped_column(Integer)
+    # Category codes in the order the draw walked them (priority, then code).
+    draw_category_order: Mapped[list | None] = mapped_column(JSON)
     committed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     drawn_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))

@@ -275,6 +275,8 @@ export interface AllocationRunOut {
   results_digest: string | null;
   /** Category quotas the draw used ({code: seats}); quotas may be redistributed after the draw. */
   draw_quotas?: Record<string, number> | null;
+  draw_capacity?: number | null;
+  draw_category_order?: string[] | null;
   committed_at: string;
   drawn_at: string | null;
   results: AllocationResultOut[];

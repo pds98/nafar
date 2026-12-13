@@ -5,7 +5,7 @@ business change, its audit rows and its outbox notifications land atomically.
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +21,7 @@ from app.models import (
     ApplicationStatus,
     CapacityStatus,
     Event,
+    EventSession,
     EventStatus,
     EventVenue,
     Ticket,
@@ -85,11 +86,15 @@ def tickets_out(db: Session, app: Application) -> list[TicketOut]:
 def create_application(
     db: Session, event_id: uuid.UUID, user_id: uuid.UUID, data: ApplicationIn, assisted_by: uuid.UUID | None = None
 ) -> Application:
-    event = db.get(Event, event_id)
+    # FOR KEY SHARE: concurrent applications do not block each other, but closing registration
+    # (FOR UPDATE on the event) waits for in-flight applications, so the entries it freezes are final.
+    event = db.scalars(select(Event).where(Event.id == event_id).with_for_update(read=True, key_share=True)).first()
     if event is None:
         raise not_found("event")
     if event.status != EventStatus.REGISTRATION_OPEN:
         raise conflict("registration_not_open", "Registration is not open for this event")
+    if event.registration_closes_at is not None and as_utc(event.registration_closes_at) <= utcnow():
+        raise conflict("registration_window_closed", "The application window for this event has closed")
     if data.party_size > event.max_party_size:
         raise DomainError(422, "party_too_large", f"Maximum party size is {event.max_party_size}")
 
@@ -132,9 +137,29 @@ def create_application(
 
 
 # ------------------------------------------------------------------ offer / promote
+def as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def venue_starts_at(db: Session, ev: EventVenue, event: Event) -> datetime | None:
+    """When the seats of this venue are used: its session's start, else the event's start."""
+    if ev.session_id is not None:
+        session = db.get(EventSession, ev.session_id)
+        if session is not None and session.starts_at is not None:
+            return as_utc(session.starts_at)
+    return as_utc(event.starts_at) if event.starts_at else None
+
+
+def offer_deadline(db: Session, app: Application, event: Event) -> datetime:
+    """Confirmation window, but never later than the start of the seat's session."""
+    deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
+    starts = venue_starts_at(db, db.get(EventVenue, app.event_venue_id), event)
+    return min(deadline, starts) if starts else deadline
+
+
 def offer(db: Session, app: Application, event: Event) -> None:
     app.status = ApplicationStatus.SELECTED
-    app.confirm_deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
+    app.confirm_deadline = offer_deadline(db, app, event)
     notify_user(db, app.user_id, "seat_offered", event=event.title, deadline=app.confirm_deadline.isoformat())
 
 
@@ -149,12 +174,18 @@ def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | 
     event = db.get(Event, ev.event_id)
     if event.status not in (EventStatus.ALLOCATED, EventStatus.REGISTRATION_CLOSED, EventStatus.POSTPONED):
         return 0
+    starts = venue_starts_at(db, ev, event)
+    if starts is not None and starts <= utcnow():
+        return 0  # nobody can confirm a seat for a session that has already started
+    # One promotion at a time per category (row lock), and no SKIP LOCKED: a locked candidate
+    # must not be overtaken by someone ranked after them.
+    db.execute(select(AllocationCategory.id).where(AllocationCategory.id == category_id).with_for_update())
     promoted = 0
     candidates = db.scalars(
         select(Application)
         .where(Application.category_id == category_id, Application.status == ApplicationStatus.WAITLISTED)
         .order_by(Application.lottery_rank)
-        .with_for_update(skip_locked=True)
+        .with_for_update()
     ).all()
     for app in candidates:
         if capacity.hold_seats(db, ev.id, category_id, app.party_size):
@@ -204,6 +235,13 @@ def decline(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
         Ticket.application_id == app.id, Ticket.is_inside))
     if inside:
         raise conflict("holder_inside", "Some members of this party are inside the venue; scan them out first")
+    if app.status == ApplicationStatus.APPLIED and app.mode == ApplicationMode.PHYSICAL:
+        # Same lock as create_application: closing registration waits for this withdrawal.
+        event = db.scalars(select(Event).where(Event.id == app.event_id)
+                           .with_for_update(read=True, key_share=True)).first()
+        if event.status != EventStatus.REGISTRATION_OPEN:
+            # The entries are frozen for the lottery; a withdrawal now would block the draw.
+            raise conflict("entries_frozen", "Registration is closed: you can decline once the draw is done")
     freed = app.status in SEAT_HOLDING_STATUSES
     _release(db, app, ApplicationStatus.DECLINED)
     audit(db, actor_id, "application.declined", "application", app.id, freed_seats=app.party_size if freed else 0)
