@@ -36,11 +36,12 @@ def current_principal_optional(
 ) -> Principal | None:
     if creds is None:
         return None
-    user_id = decode_access_token(creds.credentials)
-    if user_id is None:
+    decoded = decode_access_token(creds.credentials)
+    if decoded is None:
         raise DomainError(401, "invalid_token", "Invalid or expired token")
+    user_id, version = decoded
     user = db.query(User).options(selectinload(User.roles)).filter(User.id == user_id).first()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.token_version != version:
         raise DomainError(401, "invalid_token", "Invalid or expired token")
     return Principal(user=user, assignments=list(user.roles))
 

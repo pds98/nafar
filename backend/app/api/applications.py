@@ -5,7 +5,6 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, current_principal, idempotency_key
@@ -13,7 +12,7 @@ from app.api.events import ev_target
 from app.audit import audit
 from app.config import get_settings
 from app.db import get_db
-from app.errors import DomainError, conflict, forbidden, not_found
+from app.errors import DomainError, forbidden, not_found
 from app.idempotency import idempotency_hash, run_idempotent
 from app.models import (
     Application,
@@ -22,13 +21,9 @@ from app.models import (
     Event,
     EventVenue,
     IdempotencyRecord,
-    Role,
-    RoleAssignment,
-    ScopeType,
-    User,
     utcnow,
 )
-from app.rbac import ROLE_PERMISSIONS, P, Target
+from app.rbac import P, Target
 from app.schemas import (
     ApplicationIn,
     ApplicationOut,
@@ -38,7 +33,7 @@ from app.schemas import (
     TicketOut,
 )
 from app.security import sha256_hex
-from app.services import reservations
+from app.services import phone_identity, reservations
 from app.services.notifications import notify_phone
 
 router = APIRouter(tags=["applications"])
@@ -191,19 +186,9 @@ def assisted_apply(event_id: uuid.UUID, data: AssistedApplicationIn, p: Principa
             raise DomainError(422, "otp_invalid", "Wrong code")
         otp.used_at = utcnow()
 
-        db.execute(pg_insert(User).values(
-            id=uuid.uuid4(), full_name=data.full_name, phone=data.phone, created_via_assisted=True,
-            phone_verified_at=utcnow(), preferred_language="fr", is_active=True, created_at=utcnow(),
-        ).on_conflict_do_nothing(index_elements=[User.phone]))
-        user = db.scalars(select(User).where(User.phone == data.phone)).one()
-        if user.phone_verified_at is None:
-            # Someone self-registered with this phone without proving they own it: never hand them
-            # this person's seats. Staff must resolve it (account claim flow comes with phone OTP sign-up).
-            audit(db, p.id, "assisted.phone_conflict", "user", user.id)
-            raise conflict("phone_owned_by_unverified_account",
-                           "This phone belongs to an unverified account; it cannot receive an assisted reservation")
-        if not user.roles:
-            db.add(RoleAssignment(user_id=user.id, role=Role.LISTENER, scope_type=ScopeType.PLATFORM))
+        # The OTP proved the person holds this phone: create their account, or take it back from
+        # an unverified account that squatted the number (password removed, sessions revoked).
+        user, _ = phone_identity.claim_or_create(db, data.phone, data.full_name, p.id, assisted=True)
         app = reservations.create_application(db, event_id, user.id, app_in, assisted_by=p.id)
         return reservations.to_out(db, app)
 

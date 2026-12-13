@@ -7,7 +7,7 @@ from sqlalchemy import text
 from app.db import engine
 from app.models import Role, ScopeType
 from tests.conftest import make_user
-from tests.helpers import apply, build_world, commit_close_draw, new_key
+from tests.helpers import apply, build_world, commit_close_draw
 
 
 def _otp(client, w, phone):
@@ -15,16 +15,20 @@ def _otp(client, w, phone):
                        json={"phone": phone, "event_venue_id": w.event_venue_id}).json()["simulated_code"]
 
 
-def test_assisted_reservation_never_attached_to_unverified_squatter(client):
+def test_assisted_reservation_takes_number_back_from_unverified_squatter(client):
     w = build_world(client)
     phone = "+221770000123"
     r = client.post("/auth/register", json={"full_name": "Squatteur", "phone": phone, "password": "password123"})
     assert r.status_code == 201
+    squat = client.post("/auth/login", json={"identifier": phone, "password": "password123"}).json()["access_token"]
     code = _otp(client, w, phone)
     r = client.post(f"/events/{w.event_id}/assisted-applications", headers=w.staff.h, json={
         "mode": "physical", "event_venue_id": w.event_venue_id, "party_size": 3,
         "phone": phone, "full_name": "Vraie Personne", "otp_code": code})
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "phone_owned_by_unverified_account"
+    assert r.status_code == 201
+    # the squatter's session and password are gone: they can't see or confirm the reservation
+    assert client.get("/me/applications", headers={"Authorization": f"Bearer {squat}"}).status_code == 401
+    assert client.post("/auth/login", json={"identifier": phone, "password": "password123"}).status_code == 401
 
 
 def test_otp_requires_scope_and_is_rate_limited(client):

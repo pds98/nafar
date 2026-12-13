@@ -18,11 +18,10 @@ from app.models import (
     ApplicationStatus,
     AuditLog,
     EventVenue,
-    Role,
     RoleAssignment,
     User,
 )
-from app.rbac import P, ROLES_NEEDING_COMMITTEE_APPROVAL, Target
+from app.rbac import ROLES_NEEDING_COMMITTEE_APPROVAL, P
 from app.schemas import (
     EstimateIn,
     ManifestOut,

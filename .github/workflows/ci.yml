@@ -17,8 +17,12 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U nafar" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
     env:
       NAFAR_DATABASE_URL: postgresql+psycopg://nafar:nafar@localhost:5432/nafar_test
+      NAFAR_REDIS_URL: redis://localhost:6379/15
     defaults:
       run:
         working-directory: backend
@@ -28,6 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ".[dev]"
+      - run: ruff check .
       - run: alembic upgrade head && alembic check
       - run: pytest -q
 

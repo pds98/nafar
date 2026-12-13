@@ -50,6 +50,27 @@ class LoginIn(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    is_new_user: bool | None = None
+
+
+PHONE_PATTERN = r"^\+[0-9]{8,15}$"  # E.164, e.g. +221771234567
+
+
+class OtpRequestIn(BaseModel):
+    phone: str = Field(pattern=PHONE_PATTERN)
+
+
+class OtpRequestOut(BaseModel):
+    expires_at: datetime
+    simulated: bool
+    simulated_code: str | None = None  # dev only, while SMS is simulated
+
+
+class OtpVerifyIn(BaseModel):
+    phone: str = Field(pattern=PHONE_PATTERN)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+    preferred_language: Literal["fr", "en", "ar", "wo"] = "fr"
 
 
 class RoleOut(ORM):
@@ -62,6 +83,7 @@ class UserOut(ORM):
     id: uuid.UUID
     full_name: str
     phone: str | None
+    phone_verified_at: datetime | None = None
     email: str | None
     preferred_language: str
     roles: list[RoleOut]

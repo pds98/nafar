@@ -25,20 +25,21 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: uuid.UUID) -> str:
+def create_access_token(user_id: uuid.UUID, token_version: int = 0) -> str:
     s = get_settings()
     now = datetime.now(timezone.utc)
-    payload = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=s.jwt_ttl_minutes), "typ": "access"}
+    payload = {"sub": str(user_id), "ver": token_version, "iat": now,
+               "exp": now + timedelta(minutes=s.jwt_ttl_minutes), "typ": "access"}
     return jwt.encode(payload, s.jwt_secret, algorithm="HS256")
 
 
-def decode_access_token(token: str) -> uuid.UUID | None:
+def decode_access_token(token: str) -> tuple[uuid.UUID, int] | None:
     try:
         payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
         if payload.get("typ") != "access":
             return None
-        return uuid.UUID(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
+        return uuid.UUID(payload["sub"]), int(payload.get("ver", 0))
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         return None
 
 
