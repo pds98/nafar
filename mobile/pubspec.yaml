@@ -21,6 +21,8 @@ dependencies:
   intl: ">=0.19.0 <0.21.0"
   uuid: ^4.5.1
   qr_flutter: ^4.1.0
+  # Ed25519 + PBKDF2 for offline gates (pure Dart, no native code).
+  cryptography: ^2.7.0
 
 dev_dependencies:
   flutter_test:

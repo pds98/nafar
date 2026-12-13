@@ -392,6 +392,7 @@ class Application(Base):
             " OR (mode = 'physical' AND event_venue_id IS NOT NULL AND category_id IS NOT NULL)",
             name="app_mode_consistency",
         ),
+        UniqueConstraint("event_venue_id", "backup_code_lookup", name="uq_app_backup_code"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -408,6 +409,10 @@ class Application(Base):
     lottery_rank: Mapped[int | None] = mapped_column(Integer)
     confirm_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     assisted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # SMS backup code (8 characters, derived from the id): keyed hash for gate lookups, slow salted
+    # hash for staff lists used offline. Set when the reservation is confirmed.
+    backup_code_lookup: Mapped[str | None] = mapped_column(String(64))
+    backup_code_offline: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -424,6 +429,8 @@ class Ticket(Base):
     seat_index: Mapped[int] = mapped_column(Integer)
     status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus, "ticket_status"), default=TicketStatus.VALID)
     is_inside: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Device time of the scan that set is_inside: offline scans synced late never override a newer one.
+    state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -442,6 +449,13 @@ class Scan(Base):
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # device clock
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     offline: Mapped[bool] = mapped_column(Boolean, default=False)
+    # How the holder was identified: "qr" or "code" (SMS backup code typed by staff).
+    method: Mapped[str] = mapped_column(String(8), default="qr", server_default="qr")
+    # Offline scan the server could not accept (e.g. the same ticket admitted by two devices while
+    # offline): the person may physically be inside, so a supervisor must look at it.
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    review_note: Mapped[str | None] = mapped_column(Text)
 
 
 class AllocationRun(Base):

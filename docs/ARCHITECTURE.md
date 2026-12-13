@@ -129,3 +129,55 @@ rate limiting Redis sur login/OTP, notifications réelles via un agrégateur SMS
   (la place libérée va à la liste d'attente) ; refusé entre la clôture et le tirage.
 - **Libération automatique** : le service `worker` libère les offres expirées, sert la liste
   d'attente et envoie les SMS toutes les 30 s (verrous SKIP LOCKED : plusieurs workers possibles).
+
+## 8. Phase 2, incrément 4 — billets, SMS, scan hors ligne
+
+Critère de sortie : **2 000 personnes entrent par 4 appareils hors ligne ; chaque entrée est
+synchronisée une seule fois, chaque double admission est signalée, aucun faux billet n'entre**
+(`backend/tests/test_tickets_offline.py::test_entry_of_2000_people_on_4_offline_gates`).
+
+- **Billets v2** : QR `NAFAR2.<billet>.<lieu>.<signature>` (identifiants et signature en base64url),
+  signature **Ed25519** sur `NAFAR2:<billet uuid>:<lieu uuid>`. Un appareil d'agent vérifie avec la
+  seule clé publique (`GET /tickets/signing-key`) : aucun secret sur le téléphone. Les billets
+  `NAFAR1` (HMAC) restent acceptés en ligne. Clé privée : `NAFAR_TICKET_SIGNING_KEY` (graine de 32
+  octets en base64), obligatoire hors dev.
+- **Code SMS de secours** (10 caractères, base32 Crockford, 50 bits, affiché `XXXXX-XXXXX`) : dérivé de
+  l'identifiant de la demande avec le secret des billets, envoyé dans le SMS de confirmation, valable
+  pour tout le groupe (un passage par personne). La base ne garde qu'une empreinte HMAC pour la
+  recherche, et la liste des agents une empreinte PBKDF2 salée (20 000 itérations) : un téléphone
+  perdu ne révèle pas les codes (retrouver tous les codes d'un lieu de 2 000 groupes demanderait
+  environ deux semaines de calcul GPU haut de gamme ; la liste n'est donnée qu'aux agents du lieu). La saisie tolère minuscules, espaces, tirets, O/0 et I/L/1 (ASCII
+  seulement). Une collision de code à la confirmation est tracée et la demande garde son QR seul.
+- **Liste signée des agents** (`GET /event-venues/{id}/offline-manifest`) : `payload` JSON signé tel
+  quel (billets valides, annulés, empreintes des codes), vérifié par l'appli avant usage ; une liste
+  modifiée ou signée par une autre clé est refusée, et l'appli refuse un changement de clé silencieux.
+- **Ordre des passages** : chaque billet garde l'heure (appareil) du passage qui a fixé son état ;
+  un passage hors ligne synchronisé plus tard et plus ancien ne l'écrase jamais (entrée à la porte A
+  puis sortie à la porte B, même si B se synchronise d'abord). Une heure d'appareil en avance est
+  ramenée à l'heure du serveur. Une porte hors ligne laisse toujours sortir : la personne a pu
+  entrer ailleurs, et une sortie n'est jamais signalée.
+- **Hors ligne** : chaque appareil décide seul (il ne connaît que ses propres entrées), garde ses
+  passages même après redémarrage et les envoie dès que le réseau revient (`POST /scans/batch`,
+  idempotent par `scan_id`, avec `local_result`). Le serveur respecte la décision de la porte : un
+  passage refusé sur place est enregistré tel quel sans changer l'état (personne n'est entré). Un
+  passage accepté à la porte mais refusé par le serveur (même billet à deux portes, billet annulé
+  après le téléchargement de la liste) est **signalé** : liste dans l'admin (page d'occupation,
+  « Passages à vérifier ») et `GET /event-venues/{id}/scan-conflicts`. La clôture
+  (`POST /scans/{id}/review`, note obligatoire, tracée) demande la permission `scan:review`
+  (coordination régionale, organisateur, responsable du lieu) : un agent de porte voit les cas mais
+  ne les clôt pas. L'appli envoie ses passages toutes les 30 s, l'un après l'autre si le serveur
+  refuse un lot, et ne met de côté qu'un passage illisible (400/422) ; une session expirée ou un
+  accès retiré laisse tout en file. Les données de porte sur le téléphone sont rangées par compte
+  d'agent. L'appli épingle la clé publique elle-même (pas seulement son identifiant) et recalcule
+  l'identifiant ; une version publiée sans `TICKET_KEY_ID` refuse d'ouvrir une porte.
+- **Limites** : `NAFAR_TICKET_SECRET` ne doit pas changer pendant un événement (il dérive les codes
+  SMS et les anciens billets `NAFAR1`) ; une rotation demandera un numéro de version de clé. Les
+  réservations confirmées avant la migration 0008 n'ont pas de code SMS (aucune donnée réelle à ce
+  jour : le pilote n'a pas commencé). Les billets `NAFAR1` ne sont vérifiés qu'en ligne : l'appli
+  montre un `NAFAR2` à chaque détenteur.
+- **Billet imprimable** : `GET /applications/{id}/tickets.pdf` (une page A4 par place, QR + code de
+  secours, en français, anglais ou wolof ; l'arabe suivra avec une police intégrée).
+- **Appli** : code de secours sous le QR du billet ; « Mon espace › Contrôle des entrées » pour les
+  agents (saisie du code ou du contenu du QR, entrée/sortie, file de synchronisation, cas signalés).
+  Le scan par caméra viendra avec l'appli des agents (dossiers natifs à créer).
+

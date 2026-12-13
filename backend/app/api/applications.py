@@ -3,7 +3,7 @@ import secrets
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from app.api.events import ev_target
 from app.audit import audit
 from app.config import get_settings
 from app.db import get_db
-from app.errors import DomainError, forbidden, not_found
+from app.errors import DomainError, conflict, forbidden, not_found
 from app.idempotency import idempotency_hash, run_idempotent
 from app.models import (
     Application,
@@ -21,6 +21,8 @@ from app.models import (
     Event,
     EventVenue,
     IdempotencyRecord,
+    TicketStatus,
+    User,
     utcnow,
 )
 from app.rbac import P, Target
@@ -33,7 +35,7 @@ from app.schemas import (
     TicketOut,
 )
 from app.security import sha256_hex
-from app.services import phone_identity, reservations
+from app.services import phone_identity, reservations, ticket_pdf
 from app.services.notifications import notify_phone
 
 router = APIRouter(tags=["applications"])
@@ -109,6 +111,35 @@ def application_tickets(application_id: uuid.UUID, p: Principal = Depends(curren
     if not _can_act_for(db, p, app):
         raise forbidden()
     return reservations.tickets_out(db, app)
+
+
+@router.get("/applications/{application_id}/tickets.pdf", response_class=Response,
+            responses={200: {"content": {"application/pdf": {}}}})
+def application_tickets_pdf(application_id: uuid.UUID, p: Principal = Depends(current_principal),
+                            db: Session = Depends(get_db)):
+    """Printable tickets (one page per seat), for people who prefer paper or have no smartphone."""
+    app = db.get(Application, application_id)
+    if app is None:
+        raise not_found("application")
+    if not _can_act_for(db, p, app):
+        raise forbidden()
+    tickets = reservations.tickets_out(db, app)
+    if not tickets:
+        raise conflict("no_tickets", "Tickets are issued once the reservation is confirmed")
+    event = db.get(Event, app.event_id)
+    ev = db.get(EventVenue, app.event_venue_id)
+    starts = reservations.venue_starts_at(db, ev, event) or event.starts_at
+    owner = db.get(User, app.user_id)
+    pages = [{"event_title": event.title, "venue": f"{ev.venue.name}, {ev.venue.city}",
+              "starts_at": ticket_pdf.format_start(starts), "seat_index": t.seat_index,
+              "party_size": app.party_size, "qr_payload": t.qr_payload, "backup_code": t.backup_code}
+             for t in tickets if t.status == TicketStatus.VALID]
+    if not pages:
+        raise conflict("no_tickets", "These tickets are no longer valid")
+    pdf = ticket_pdf.render(pages, owner.preferred_language if owner else "fr")
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="nafar-billets-{str(app.id)[:8]}.pdf"',
+        "Cache-Control": "no-store"})
 
 
 @router.get("/me/tickets", response_model=list[TicketOut])

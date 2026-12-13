@@ -1498,6 +1498,51 @@
     }
    }
   },
+  "/applications/{application_id}/tickets.pdf": {
+   "get": {
+    "tags": [
+     "applications"
+    ],
+    "summary": "Application Tickets Pdf",
+    "description": "Printable tickets (one page per seat), for people who prefer paper or have no smartphone.",
+    "operationId": "application_tickets_pdf_applications__application_id__tickets_pdf_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "application_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Application Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/pdf": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/me/tickets": {
    "get": {
     "tags": [
@@ -2003,6 +2048,180 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ManifestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/gates": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "My Gates",
+    "description": "Entrances (event x venue) this person may scan for, for events that are not over.",
+    "operationId": "my_gates_me_gates_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/GateOut"
+         },
+         "type": "array",
+         "title": "Response My Gates Me Gates Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/tickets/signing-key": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Signing Key",
+    "description": "Public: the Ed25519 key that signs tickets and staff lists. Devices keep it to work offline.",
+    "operationId": "signing_key_tickets_signing_key_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SigningKeyOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/scan-conflicts": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Scan Conflicts",
+    "description": "Offline scans accepted at a gate but refused at sync (e.g. one ticket admitted by two devices).",
+    "operationId": "scan_conflicts_event_venues__event_venue_id__scan_conflicts_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     },
+     {
+      "name": "include_reviewed",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Include Reviewed"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ScanConflictOut"
+         },
+         "title": "Response Scan Conflicts Event Venues  Event Venue Id  Scan Conflicts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/scans/{scan_id}/review": {
+   "post": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "Review Scan Conflict",
+    "operationId": "review_scan_conflict_scans__scan_id__review_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "scan_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Scan Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScanReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScanConflictOut"
         }
        }
       }
@@ -3468,6 +3687,42 @@
     ],
     "title": "EventVenueOut"
    },
+   "GateOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "event_title": {
+      "type": "string",
+      "title": "Event Title"
+     },
+     "venue_name": {
+      "type": "string",
+      "title": "Venue Name"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "event_title",
+     "venue_name",
+     "city",
+     "starts_at"
+    ],
+    "title": "GateOut",
+    "description": "A venue entrance the current staff member may control."
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -3499,52 +3754,34 @@
     ],
     "title": "LoginIn"
    },
-   "ManifestEntry": {
-    "properties": {
-     "ticket_id": {
-      "type": "string",
-      "format": "uuid",
-      "title": "Ticket Id"
-     },
-     "mac_sha256": {
-      "type": "string",
-      "title": "Mac Sha256"
-     }
-    },
-    "type": "object",
-    "required": [
-     "ticket_id",
-     "mac_sha256"
-    ],
-    "title": "ManifestEntry"
-   },
    "ManifestOut": {
     "properties": {
-     "event_venue_id": {
+     "format": {
       "type": "string",
-      "format": "uuid",
-      "title": "Event Venue Id"
+      "title": "Format",
+      "default": "nafar-manifest-v2"
      },
-     "generated_at": {
+     "key_id": {
       "type": "string",
-      "format": "date-time",
-      "title": "Generated At"
+      "title": "Key Id"
      },
-     "tickets": {
-      "items": {
-       "$ref": "#/components/schemas/ManifestEntry"
-      },
-      "type": "array",
-      "title": "Tickets"
+     "payload": {
+      "type": "string",
+      "title": "Payload"
+     },
+     "signature": {
+      "type": "string",
+      "title": "Signature"
      }
     },
     "type": "object",
     "required": [
-     "event_venue_id",
-     "generated_at",
-     "tickets"
+     "key_id",
+     "payload",
+     "signature"
     ],
-    "title": "ManifestOut"
+    "title": "ManifestOut",
+    "description": "Signed staff list for offline gates.\n\n`payload` is a JSON string, signed as-is (no re-serialisation on the device):\n{\"format\", \"event_venue_id\", \"generated_at\", \"valid_tickets\": [ids], \"revoked_tickets\": [ids],\n \"codes\": [{\"hash\": pbkdf2 hex, \"tickets\": [ids by seat]}], \"code_iterations\"}.\nVerify `signature` (Ed25519, base64url) with the key from GET /tickets/signing-key."
    },
    "NearbyIn": {
     "properties": {
@@ -4080,6 +4317,85 @@
     ],
     "title": "ScanBatchIn"
    },
+   "ScanConflictOut": {
+    "properties": {
+     "scan_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Scan Id"
+     },
+     "ticket_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ticket Id"
+     },
+     "direction": {
+      "$ref": "#/components/schemas/ScanDirection"
+     },
+     "result": {
+      "$ref": "#/components/schemas/ScanResult"
+     },
+     "method": {
+      "type": "string",
+      "title": "Method"
+     },
+     "device_id": {
+      "type": "string",
+      "title": "Device Id"
+     },
+     "scanned_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scanned At"
+     },
+     "received_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Received At"
+     },
+     "reviewed": {
+      "type": "boolean",
+      "title": "Reviewed"
+     },
+     "review_note": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Review Note"
+     },
+     "can_review": {
+      "type": "boolean",
+      "title": "Can Review",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "scan_id",
+     "ticket_id",
+     "direction",
+     "result",
+     "method",
+     "device_id",
+     "scanned_at",
+     "received_at",
+     "reviewed",
+     "review_note"
+    ],
+    "title": "ScanConflictOut"
+   },
    "ScanDirection": {
     "type": "string",
     "enum": [
@@ -4096,9 +4412,28 @@
       "title": "Scan Id"
      },
      "qr_payload": {
-      "type": "string",
-      "maxLength": 200,
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Qr Payload"
+     },
+     "code": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 20
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
      },
      "direction": {
       "$ref": "#/components/schemas/ScanDirection"
@@ -4120,16 +4455,26 @@
        }
       ],
       "title": "Scanned At"
+     },
+     "local_result": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ScanResult"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "type": "object",
     "required": [
      "scan_id",
-     "qr_payload",
      "direction",
      "device_id"
     ],
-    "title": "ScanIn"
+    "title": "ScanIn",
+    "description": "Either the QR payload, or the 8-character SMS backup code typed by staff."
    },
    "ScanOut": {
     "properties": {
@@ -4157,6 +4502,16 @@
       "type": "boolean",
       "title": "Replayed",
       "default": false
+     },
+     "method": {
+      "type": "string",
+      "title": "Method",
+      "default": "qr"
+     },
+     "flagged": {
+      "type": "boolean",
+      "title": "Flagged",
+      "default": false
      }
     },
     "type": "object",
@@ -4178,6 +4533,21 @@
      "rejected_not_inside"
     ],
     "title": "ScanResult"
+   },
+   "ScanReviewIn": {
+    "properties": {
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "note"
+    ],
+    "title": "ScanReviewIn"
    },
    "ScopeType": {
     "type": "string",
@@ -4273,6 +4643,29 @@
     ],
     "title": "SensitiveActionStatus"
    },
+   "SigningKeyOut": {
+    "properties": {
+     "algorithm": {
+      "type": "string",
+      "title": "Algorithm",
+      "default": "Ed25519"
+     },
+     "key_id": {
+      "type": "string",
+      "title": "Key Id"
+     },
+     "public_key": {
+      "type": "string",
+      "title": "Public Key"
+     }
+    },
+    "type": "object",
+    "required": [
+     "key_id",
+     "public_key"
+    ],
+    "title": "SigningKeyOut"
+   },
    "TicketOut": {
     "properties": {
      "id": {
@@ -4305,6 +4698,17 @@
      "qr_payload": {
       "type": "string",
       "title": "Qr Payload"
+     },
+     "backup_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backup Code"
      }
     },
     "type": "object",

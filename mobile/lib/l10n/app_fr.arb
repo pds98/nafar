@@ -310,5 +310,62 @@
         "type": "String"
       }
     }
-  }
+  },
+  "gatesTitle": "Contrôle des entrées",
+  "gatesEmpty": "Aucune entrée à contrôler pour le moment.",
+  "gateNoList": "Téléchargez la liste des billets avant l'ouverture des portes. Une connexion suffit une fois : ensuite, le contrôle marche sans réseau.",
+  "gateDownloadList": "Télécharger la liste",
+  "gateRefreshList": "Mettre à jour la liste",
+  "gateListInfo": "Liste du {date} · {count} billets",
+  "@gateListInfo": {
+    "description": "Offline list download time and size.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gateEntry": "Entrée",
+  "gateExit": "Sortie",
+  "gateInputLabel": "Code SMS ou contenu du QR",
+  "gateCheck": "Vérifier",
+  "gateCameraSoon": "Le scan par caméra arrivera avec l'appli des agents. En attendant, saisissez le code SMS de la personne.",
+  "gateAccepted": "Accès autorisé. Bienvenue !",
+  "gateExitAccepted": "Sortie enregistrée.",
+  "gateInvalid": "Billet ou code inconnu pour cette entrée.",
+  "gateRevoked": "Ce billet a été annulé.",
+  "gateAlreadyInside": "Déjà entré. Prévenez le responsable.",
+  "gateNotInside": "Cette personne n'est pas enregistrée à l'intérieur.",
+  "gatePending": "{count} passage(s) à synchroniser",
+  "@gatePending": {
+    "description": "Scans recorded at the gate not yet sent to the server.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gateSynced": "Tout est synchronisé",
+  "gateSync": "Synchroniser",
+  "gateFlagged": "{count} cas à vérifier par le responsable",
+  "@gateFlagged": {
+    "description": "Scans the server flagged (e.g. one ticket used at two gates offline).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "gateListRefused": "Cette liste n'est pas signée par NAFAR : elle a été refusée.",
+  "gateKeyChanged": "La clé des billets a changé. Demandez au responsable avant de continuer.",
+  "ticketBackupCode": "Code de secours",
+  "ticketBackupCodeHint": "Sans téléphone à l'entrée ? Donnez ce code à l'agent : un passage par personne du groupe. Il vous a aussi été envoyé par SMS.",
+  "@ticketBackupCodeHint": {
+    "description": "Explains the 8-character SMS code under the ticket QR."
+  },
+  "errorWindowClosed": "Les demandes pour cet événement sont closes.",
+  "errorEntriesFrozen": "Les inscriptions sont closes : vous pourrez vous désister après le tirage."
 }

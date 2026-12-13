@@ -51,7 +51,9 @@ createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .v
   30 s ; `--once` pour un cron), qui envoie aussi les SMS (simulés).
 - **Rejeu indépendant du tirage** : `python3 backend/tools/verify_lottery.py <url ou fichier JSON
   de /allocation-runs/{id}>` (Python standard seul, aucun code NAFAR) refait tout le tirage.
-- Billets uniques par place (QR signé HMAC), anti-passback, comptage entrées/sorties.
+- Billets uniques par place (QR signé Ed25519, vérifiable hors ligne), code SMS de secours à 10
+  caractères, billet imprimable (PDF), anti-passback, comptage entrées/sorties, conflits hors ligne
+  signalés au superviseur.
 - Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
   journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
 - Inscription assistée par le personnel avec **code OTP** envoyé au téléphone de la personne.

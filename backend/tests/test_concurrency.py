@@ -1,5 +1,6 @@
 """Concurrency tests against a real PostgreSQL: many threads, separate connections, one barrier."""
 
+import json
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -127,7 +128,7 @@ def test_offline_batch_resync_is_idempotent(client):
     occ = client.get(f"/event-venues/{w.event_venue_id}/occupancy", headers=w.organizer.h).json()
     assert occ["checked_in_present"] == 2 and occ["entries"] == 2
     manifest = client.get(f"/event-venues/{w.event_venue_id}/offline-manifest", headers=w.staff.h).json()
-    assert len(manifest["tickets"]) == 2
+    assert len(json.loads(manifest["payload"])["valid_tickets"]) == 2
 
 
 def test_concurrent_declines_and_expiry_keep_counts_consistent(client):

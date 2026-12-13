@@ -23,10 +23,15 @@ abstract final class Routes {
   static const tickets = '/me/tickets';
   static const settings = '/me/settings';
 
+  /// Entrance control (event staff).
+  static const gates = '/me/gates';
+
   /// Routes reachable without a session.
   static const Set<String> public = <String>{login, passwordLogin, register};
 
   static String ticket(String id) => '$tickets/${Uri.encodeComponent(id)}';
+  static String gate(String eventVenueId) =>
+      '$gates/${Uri.encodeComponent(eventVenueId)}';
   static String event(String id) => '$events/${Uri.encodeComponent(id)}';
   static String eventLive(String id) => '${event(id)}/live';
 }

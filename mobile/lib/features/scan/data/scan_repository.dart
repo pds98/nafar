@@ -6,57 +6,56 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/models/json.dart';
 import '../../../core/models/scan.dart';
 
-/// Ticket scanning for event staff (no UI yet: the scanner screen needs a
-/// camera plugin and will be added with the staff app).
+/// Entrance control API for event staff.
 ///
-/// * online: `POST /event-venues/{id}/scans` (one [ScanRequest]);
-/// * offline: queue scans locally, then `POST /scans/batch`
-///   `{event_venue_id, scans}` — `scan_id` makes retries idempotent.
+/// The gate decides locally from the signed staff list (works offline) and
+/// syncs its scans with `POST /scans/batch`: `scan_id` makes retries
+/// idempotent, and the server is the source of truth.
 class ScanRepository {
   ScanRepository(this._dio);
 
   final Dio _dio;
 
-  Future<ScanOutcome> scan(String eventVenueId, ScanRequest scan) async {
+  Future<T> _call<T>(Future<T> Function() f) async {
     try {
-      final res = await _dio.post<Object?>(
-        '/event-venues/${Uri.encodeComponent(eventVenueId)}/scans',
-        data: scan.toJson(),
-      );
-      return ScanOutcome.fromJson(asJson(res.data));
+      return await f();
     } on DioException catch (e) {
       throw ApiException.from(e);
     }
   }
+
+  Future<List<Gate>> myGates() => _call(() async {
+        final res = await _dio.get<Object?>('/me/gates');
+        return asJsonList(res.data).map(Gate.fromJson).toList();
+      });
+
+  Future<SigningKey> signingKey() => _call(() async {
+        final res = await _dio.get<Object?>('/tickets/signing-key');
+        return SigningKey.fromJson(asJson(res.data));
+      });
+
+  Future<SignedManifest> offlineManifest(String eventVenueId) =>
+      _call(() async {
+        final res = await _dio.get<Object?>(
+          '/event-venues/${Uri.encodeComponent(eventVenueId)}/offline-manifest',
+        );
+        return SignedManifest.fromJson(asJson(res.data));
+      });
 
   Future<List<ScanOutcome>> batch(
     String eventVenueId,
     List<ScanRequest> scans,
-  ) async {
-    try {
-      final res = await _dio.post<Object?>(
-        '/scans/batch',
-        data: <String, dynamic>{
-          'event_venue_id': eventVenueId,
-          'scans': scans.map((s) => s.toJson()).toList(),
-        },
-      );
-      return asJsonList(res.data).map(ScanOutcome.fromJson).toList();
-    } on DioException catch (e) {
-      throw ApiException.from(e);
-    }
-  }
-
-  Future<OfflineManifest> offlineManifest(String eventVenueId) async {
-    try {
-      final res = await _dio.get<Object?>(
-        '/event-venues/${Uri.encodeComponent(eventVenueId)}/offline-manifest',
-      );
-      return OfflineManifest.fromJson(asJson(res.data));
-    } on DioException catch (e) {
-      throw ApiException.from(e);
-    }
-  }
+  ) =>
+      _call(() async {
+        final res = await _dio.post<Object?>(
+          '/scans/batch',
+          data: <String, dynamic>{
+            'event_venue_id': eventVenueId,
+            'scans': scans.map((s) => s.toJson()).toList(),
+          },
+        );
+        return asJsonList(res.data).map(ScanOutcome.fromJson).toList();
+      });
 }
 
 final scanRepositoryProvider = Provider<ScanRepository>(

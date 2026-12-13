@@ -93,6 +93,32 @@ class TicketQrView extends StatelessWidget {
           textAlign: TextAlign.center,
           style: const TextStyle(color: NafarColors.textMuted),
         ),
+        if (usable && ticket.backupCode != null) ...<Widget>[
+          const SizedBox(height: NafarSpacing.xl),
+          Text(
+            l10n.ticketBackupCode,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: NafarSpacing.xs),
+          SelectableText(
+            ticket.backupCode!,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: Theme.of(context)
+                .textTheme
+                .headlineMedium
+                ?.copyWith(letterSpacing: 3, fontFeatures: const [
+              FontFeature.tabularFigures(),
+            ]),
+          ),
+          const SizedBox(height: NafarSpacing.sm),
+          Text(
+            l10n.ticketBackupCodeHint,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: NafarColors.textMuted),
+          ),
+        ],
       ],
     );
   }

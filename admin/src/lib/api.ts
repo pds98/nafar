@@ -283,6 +283,22 @@ export interface AllocationRunOut {
   verification: string;
 }
 
+/** ScanConflictOut: offline scan accepted at a gate but refused at sync. */
+export interface ScanConflictOut {
+  scan_id: string;
+  ticket_id: string | null;
+  direction: "in" | "out";
+  result: string;
+  method: "qr" | "code";
+  device_id: string;
+  scanned_at: string;
+  received_at: string;
+  reviewed: boolean;
+  review_note: string | null;
+  /** Whether the caller may close it (supervisors); gate staff only see it. */
+  can_review: boolean;
+}
+
 /** OccupancyOut */
 export interface OccupancyOut {
   event_venue_id: string;
@@ -683,6 +699,10 @@ export const api = {
     request<ScanOut>(`/event-venues/${enc(eventVenueId)}/scans`, { method: "POST", body: scan }),
   scanBatch: (event_venue_id: string, scans: ScanIn[]) =>
     request<ScanOut[]>("/scans/batch", { method: "POST", body: { event_venue_id, scans } }),
+  getScanConflicts: (eventVenueId: string, signal?: AbortSignal) =>
+    request<ScanConflictOut[]>(`/event-venues/${enc(eventVenueId)}/scan-conflicts`, { signal }),
+  reviewScanConflict: (scanId: string, note: string) =>
+    request<ScanConflictOut>(`/scans/${enc(scanId)}/review`, { method: "POST", body: { note } }),
   getOccupancy: (eventVenueId: string, signal?: AbortSignal) =>
     request<OccupancyOut>(`/event-venues/${enc(eventVenueId)}/occupancy`, { signal }),
   setEstimatedAttendance: (eventVenueId: string, estimated_attendance: number) =>

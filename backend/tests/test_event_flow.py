@@ -25,7 +25,7 @@ def test_full_flow_registration_to_entry(client):
     assert r.status_code == 200 and r.json()["status"] == "confirmed"
 
     tickets = client.get("/me/tickets", headers=listener.h).json()
-    assert len(tickets) == 3 and all(t["qr_payload"].startswith("NAFAR1.") for t in tickets)
+    assert len(tickets) == 3 and all(t["qr_payload"].startswith("NAFAR2.") for t in tickets)
 
     def scan(ticket, direction):
         return client.post(f"/event-venues/{w.event_venue_id}/scans", headers=w.staff.h, json={

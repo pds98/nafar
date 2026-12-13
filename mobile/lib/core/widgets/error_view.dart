@@ -21,6 +21,8 @@ String errorMessage(BuildContext context, Object error) {
     'unknown_category' => l10n.errorGeneric,
     'remote_disabled' => l10n.errorRemoteDisabled,
     'deadline_passed' => l10n.errorDeadlinePassed,
+    'registration_window_closed' => l10n.errorWindowClosed,
+    'entries_frozen' => l10n.errorEntriesFrozen,
     'not_selected' || 'nothing_to_confirm' => l10n.errorNotSelected,
     'forbidden' => l10n.errorForbidden,
     ApiException.otpInvalidCode => l10n.errorOtpInvalid,

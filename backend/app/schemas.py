@@ -318,6 +318,8 @@ class TicketOut(BaseModel):
     seat_index: int
     status: TicketStatus
     qr_payload: str
+    # 8-character code sent by SMS, valid for the whole party (one entry per person).
+    backup_code: str | None = None
 
 
 # ---------------------------------------------------------------- allocation
@@ -367,11 +369,23 @@ class AllocationRunOut(BaseModel):
 
 # ---------------------------------------------------------------- scans & dashboards
 class ScanIn(BaseModel):
+    """Either the QR payload, or the 8-character SMS backup code typed by staff."""
+
     scan_id: uuid.UUID
-    qr_payload: str = Field(max_length=200)
+    qr_payload: str | None = Field(default=None, max_length=200)
+    code: str | None = Field(default=None, max_length=20)
     direction: ScanDirection
     device_id: str = Field(min_length=1, max_length=80)
     scanned_at: datetime | None = None
+    # Offline sync only: what the device decided at the gate. A scan the device accepted but the
+    # server rejects is flagged for a supervisor (the person probably went in).
+    local_result: ScanResult | None = None
+
+    @model_validator(mode="after")
+    def _one_credential(self) -> "ScanIn":
+        if (self.qr_payload is None) == (self.code is None):
+            raise ValueError("Send exactly one of qr_payload or code")
+        return self
 
 
 class ScanBatchIn(BaseModel):
@@ -384,6 +398,43 @@ class ScanOut(BaseModel):
     result: ScanResult
     ticket_id: uuid.UUID | None
     replayed: bool = False
+    method: str = "qr"
+    # An offline scan the server could not accept: the holder may be inside, a supervisor must check.
+    flagged: bool = False
+
+
+class ScanConflictOut(BaseModel):
+    scan_id: uuid.UUID
+    ticket_id: uuid.UUID | None
+    direction: ScanDirection
+    result: ScanResult
+    method: str
+    device_id: str
+    scanned_at: datetime
+    received_at: datetime
+    reviewed: bool
+    review_note: str | None
+    can_review: bool = False  # whether the caller may close it (scan:review)
+
+
+class ScanReviewIn(BaseModel):
+    note: str = Field(min_length=3, max_length=500)
+
+
+class GateOut(BaseModel):
+    """A venue entrance the current staff member may control."""
+
+    event_venue_id: uuid.UUID
+    event_title: str
+    venue_name: str
+    city: str
+    starts_at: datetime
+
+
+class SigningKeyOut(BaseModel):
+    algorithm: str = "Ed25519"
+    key_id: str
+    public_key: str  # base64url, raw 32 bytes
 
 
 class OccupancyOut(BaseModel):
@@ -405,12 +456,16 @@ class EstimateIn(BaseModel):
     estimated_attendance: int = Field(ge=0)
 
 
-class ManifestEntry(BaseModel):
-    ticket_id: uuid.UUID
-    mac_sha256: str
-
-
 class ManifestOut(BaseModel):
-    event_venue_id: uuid.UUID
-    generated_at: datetime
-    tickets: list[ManifestEntry]
+    """Signed staff list for offline gates.
+
+    `payload` is a JSON string, signed as-is (no re-serialisation on the device):
+    {"format", "event_venue_id", "generated_at", "valid_tickets": [ids], "revoked_tickets": [ids],
+     "codes": [{"hash": pbkdf2 hex, "tickets": [ids by seat]}], "code_iterations"}.
+    Verify `signature` (Ed25519, base64url) with the key from GET /tickets/signing-key.
+    """
+
+    format: str = "nafar-manifest-v2"
+    key_id: str
+    payload: str
+    signature: str
