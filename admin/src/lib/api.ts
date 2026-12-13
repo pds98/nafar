@@ -1,0 +1,613 @@
+/**
+ * NAFAR admin — typed API client.
+ *
+ * Mirrors backend/openapi.json exactly (schemas and paths). Everything that
+ * talks to the FastAPI backend lives in this single file so that contract
+ * changes can be fixed in one place.
+ *
+ * Auth: bearer JWT stored in localStorage (DEV ONLY). The production target is
+ * an httpOnly, Secure, SameSite=strict cookie set by the backend — see README.
+ */
+
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000").replace(
+  /\/+$/,
+  "",
+);
+
+const TOKEN_KEY = "nafar_admin_token";
+
+// ---------------------------------------------------------------------------
+// Schemas (backend/openapi.json → components.schemas)
+// ---------------------------------------------------------------------------
+
+export type Language = "fr" | "en" | "ar" | "wo";
+
+export type Role =
+  | "guest"
+  | "listener"
+  | "reciter"
+  | "guardian"
+  | "school_rep"
+  | "teacher"
+  | "juror"
+  | "regional_coord"
+  | "organizer"
+  | "venue_manager"
+  | "event_staff"
+  | "media_team"
+  | "sponsor"
+  | "committee"
+  | "platform_admin";
+
+export type ScopeType = "platform" | "region" | "event" | "venue" | "school" | "family" | "competition";
+
+/** RoleOut */
+export interface RoleOut {
+  role: Role;
+  scope_type: ScopeType;
+  scope_id: string | null;
+}
+
+/** UserOut */
+export interface UserOut {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  preferred_language: string;
+  roles: RoleOut[];
+}
+
+/** TokenOut */
+export interface TokenOut {
+  access_token: string;
+  token_type?: string;
+}
+
+export type EventStatus =
+  | "draft"
+  | "registration_open"
+  | "registration_closed"
+  | "allocated"
+  | "postponed"
+  | "cancelled"
+  | "completed";
+
+export type VenueKind = "arena" | "community_center" | "mosque" | "school" | "other";
+export type VenueStatus = "pending" | "approved" | "rejected" | "suspended";
+
+/** VenueOut */
+export interface VenueOut {
+  id: string;
+  name: string;
+  kind: VenueKind;
+  city: string;
+  region: string;
+  country: string;
+  latitude: number | null;
+  longitude: number | null;
+  max_capacity: number;
+  accessibility_info: string | null;
+  status: VenueStatus;
+}
+
+/** VenueIn */
+export interface VenueIn {
+  name: string;
+  kind: VenueKind;
+  city: string;
+  region: string;
+  country?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  max_capacity: number;
+  accessibility_info?: string | null;
+}
+
+/** CategoryIn */
+export interface CategoryIn {
+  code: string;
+  name: string;
+  quota_seats: number;
+  priority?: number;
+}
+
+/** CategoryOut */
+export interface CategoryOut {
+  id: string;
+  code: string;
+  name: string;
+  quota_seats: number;
+  held_seats: number;
+  priority: number;
+}
+
+export type CapacityStatus = "proposed" | "approved";
+
+/** EventVenueOut */
+export interface EventVenueOut {
+  event_venue_id: string;
+  venue: VenueOut;
+  approved_capacity: number;
+  capacity_status: CapacityStatus;
+  held_seats: number;
+  categories: CategoryOut[];
+}
+
+/** EventVenueIn */
+export interface EventVenueIn {
+  venue_id: string;
+  approved_capacity: number;
+  categories: CategoryIn[];
+}
+
+/** EventOut */
+export interface EventOut {
+  id: string;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string | null;
+  status: EventStatus;
+  status_reason: string | null;
+  registration_closes_at: string | null;
+  confirmation_window_hours: number;
+  max_party_size: number;
+  remote_participation_enabled: boolean;
+  venues: EventVenueOut[];
+}
+
+/** EventIn */
+export interface EventIn {
+  title: string;
+  description?: string;
+  starts_at: string;
+  ends_at?: string | null;
+  registration_closes_at?: string | null;
+  confirmation_window_hours?: number;
+  max_party_size?: number;
+  remote_participation_enabled?: boolean;
+}
+
+/** EventPatch */
+export interface EventPatch {
+  title?: string | null;
+  description?: string | null;
+  ends_at?: string | null;
+  registration_closes_at?: string | null;
+  confirmation_window_hours?: number | null;
+  max_party_size?: number | null;
+}
+
+export type SensitiveActionKind = "cancel_event" | "postpone_event";
+export type SensitiveActionStatus = "pending" | "executed" | "rejected";
+
+/** SensitiveActionOut */
+export interface SensitiveActionOut {
+  id: string;
+  kind: SensitiveActionKind;
+  event_id: string;
+  reason: string;
+  payload: Record<string, unknown>;
+  status: SensitiveActionStatus;
+  requested_by: string;
+  decided_by: string | null;
+  created_at: string;
+}
+
+/** CommitOut */
+export interface CommitOut {
+  run_id: string;
+  seed_hash: string;
+  algorithm_version: string;
+}
+
+export type AllocationOutcome = "selected" | "waitlisted";
+export type AllocationRunStatus = "committed" | "drawn";
+
+/** AllocationResultOut */
+export interface AllocationResultOut {
+  rank: number;
+  application_id_hash: string;
+  category_code: string;
+  party_size: number;
+  outcome: AllocationOutcome;
+}
+
+/** AllocationRunOut */
+export interface AllocationRunOut {
+  id: string;
+  event_venue_id: string;
+  status: AllocationRunStatus;
+  algorithm_version: string;
+  seed_hash: string;
+  seed: string | null;
+  public_entropy: string | null;
+  results_digest: string | null;
+  committed_at: string;
+  drawn_at: string | null;
+  results: AllocationResultOut[];
+  verification: string;
+}
+
+/** OccupancyOut */
+export interface OccupancyOut {
+  event_venue_id: string;
+  approved_capacity: number;
+  applications: number;
+  applied_seats: number;
+  selected_pending_seats: number;
+  confirmed_seats: number;
+  waitlisted_seats: number;
+  checked_in_present: number;
+  entries: number;
+  exits: number;
+  estimated_attendance: number | null;
+  remote_registrations: number;
+}
+
+export type ApplicationMode = "physical" | "remote";
+export type ApplicationStatus =
+  | "applied"
+  | "selected"
+  | "waitlisted"
+  | "confirmed"
+  | "declined"
+  | "expired"
+  | "cancelled";
+
+/** ApplicationOut */
+export interface ApplicationOut {
+  id: string;
+  event_id: string;
+  user_id: string;
+  mode: ApplicationMode;
+  event_venue_id: string | null;
+  category_code?: string | null;
+  party_size: number;
+  accessibility_needs: string | null;
+  status: ApplicationStatus;
+  lottery_rank: number | null;
+  waitlist_position?: number | null;
+  confirm_deadline: string | null;
+  created_at: string;
+}
+
+/** AssistedOtpOut */
+export interface AssistedOtpOut {
+  expires_at: string;
+  simulated: boolean;
+  simulated_code?: string | null;
+}
+
+/**
+ * AssistedApplicationIn. Remote: send only `mode` (+ identity/otp).
+ * Physical: `category_code` defaults server-side to "general".
+ */
+export type AssistedApplicationIn = {
+  phone: string;
+  full_name: string;
+  otp_code: string;
+} & (
+  | { mode: "remote" }
+  | {
+      mode: "physical";
+      event_venue_id: string;
+      category_code?: string | null;
+      party_size?: number;
+      accessibility_needs?: string | null;
+    }
+);
+
+export type ScanDirection = "in" | "out";
+export type ScanResult =
+  | "accepted"
+  | "rejected_invalid"
+  | "rejected_revoked"
+  | "rejected_wrong_venue"
+  | "rejected_already_inside"
+  | "rejected_not_inside";
+
+/** ScanIn */
+export interface ScanIn {
+  scan_id: string;
+  qr_payload: string;
+  direction: ScanDirection;
+  device_id: string;
+  scanned_at?: string | null;
+}
+
+/** ScanOut */
+export interface ScanOut {
+  scan_id: string;
+  result: ScanResult;
+  ticket_id: string | null;
+  replayed?: boolean;
+}
+
+/** AuditLog rows (`GET /admin/audit-log` — untyped in the spec). */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  data: Record<string, unknown>;
+}
+
+// Backwards-friendly aliases used by pages.
+export type Me = UserOut;
+export type Venue = VenueOut;
+export type EventDetail = EventOut;
+export type EventSummary = EventOut;
+export type EventVenue = EventVenueOut;
+export type AllocationRun = AllocationRunOut;
+export type Occupancy = OccupancyOut;
+
+// ---------------------------------------------------------------------------
+// Token storage
+// ---------------------------------------------------------------------------
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string): void {
+  window.localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_KEY);
+}
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+/**
+ * Backend errors are `{"detail": {"code", "message"}}` (DomainError) or, for
+ * request validation, FastAPI's 422 `{"detail": [{loc, msg, type}, ...]}`.
+ */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    /** Stable machine code from `detail.code` (or "validation_error"/"network_error"). */
+    public code: string | null = null,
+    public body?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** French copy for known backend error codes (the backend messages are English). */
+const ERROR_MESSAGES_FR: Record<string, string> = {
+  invalid_credentials: "Identifiants incorrects.",
+  invalid_token: "Session expirée. Veuillez vous reconnecter.",
+  not_authenticated: "Authentification requise.",
+  forbidden: "Vous n'avez pas les droits nécessaires pour cette action.",
+  account_exists: "Un compte existe déjà pour ce téléphone ou cet e-mail.",
+  self_approval: "Un lieu ne peut pas être validé par son propre gestionnaire.",
+  event_closed: "Cet événement ne peut plus être modifié.",
+  rules_frozen: "Les règles d'attribution sont figées une fois les inscriptions ouvertes.",
+  event_locked: "Les lieux ne peuvent être ajoutés qu'avant la clôture des inscriptions.",
+  venue_not_approved: "Le lieu (ou sa capacité) n'est pas encore validé.",
+  capacity_above_venue_max: "La capacité dépasse le maximum de sécurité déclaré du lieu.",
+  duplicate_category: "Les codes de catégorie doivent être uniques.",
+  quotas_exceed_capacity: "La somme des quotas dépasse la capacité approuvée.",
+  venue_already_added: "Ce lieu est déjà rattaché à l'événement.",
+  bad_transition: "Cette transition de statut n'est pas autorisée.",
+  lottery_not_committed: "Engagez la graine du tirage pour chaque lieu avant de clôturer les inscriptions.",
+  already_decided: "Cette action a déjà été tranchée.",
+  commit_requires_open_registration: "La graine doit être engagée pendant que les inscriptions sont ouvertes.",
+  already_committed: "Une graine est déjà engagée pour ce lieu.",
+  already_drawn: "Ce tirage a déjà été effectué.",
+  draw_requires_closed_registration: "Clôturez les inscriptions avant d'effectuer le tirage.",
+  registration_not_open: "Les inscriptions ne sont pas ouvertes pour cet événement.",
+  party_too_large: "Le groupe dépasse la taille maximale autorisée.",
+  unknown_category: "Catégorie inconnue pour ce lieu.",
+  remote_disabled: "La participation à distance n'est pas activée pour cet événement.",
+  already_applied: "Une demande existe déjà pour cette personne et cet événement.",
+  otp_invalid: "Code de vérification invalide ou expiré. Demandez un nouveau code.",
+  committee_approval_required: "Cette attribution de rôle nécessite l'approbation du comité.",
+  scope_id_required: "Le périmètre (scope_id) est requis pour ce rôle.",
+};
+
+interface DomainErrorDetail {
+  code: string;
+  message: string;
+}
+
+function isDomainDetail(d: unknown): d is DomainErrorDetail {
+  return !!d && typeof d === "object" && "code" in d && "message" in d;
+}
+
+function parseError(status: number, body: unknown): ApiError {
+  const detail = body && typeof body === "object" && "detail" in body ? (body as { detail: unknown }).detail : undefined;
+  if (isDomainDetail(detail)) {
+    let text = ERROR_MESSAGES_FR[detail.code] ?? (detail.code.endsWith("_not_found") ? "Ressource introuvable." : null);
+    // "forbidden" carries a specific reason (e.g. four-eyes rule): keep it as context.
+    if (detail.code === "forbidden" && detail.message && detail.message !== "Not allowed") {
+      text = `${text} (${detail.message})`;
+    }
+    text = text ?? detail.message;
+    return new ApiError(status, text, detail.code, body);
+  }
+  if (Array.isArray(detail)) {
+    const text = detail
+      .map((d) => {
+        if (!d || typeof d !== "object") return String(d);
+        const e = d as { loc?: unknown[]; msg?: unknown };
+        const field = Array.isArray(e.loc) ? e.loc.filter((x) => x !== "body").join(".") : "";
+        return field ? `${field} : ${String(e.msg)}` : String(e.msg);
+      })
+      .join(" ; ");
+    return new ApiError(status, `Données invalides — ${text}`, "validation_error", body);
+  }
+  if (typeof detail === "string") return new ApiError(status, detail, null, body);
+  return new ApiError(status, `Erreur ${status}`, null, body);
+}
+
+// ---------------------------------------------------------------------------
+// Core request helper
+// ---------------------------------------------------------------------------
+
+export function newIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  /** Value for the `Idempotency-Key` header (only on endpoints that accept it). */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
+      cache: "no-store",
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(0, "Impossible de joindre le serveur. Vérifiez votre connexion.", "network_error");
+  }
+
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    clearToken();
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+      window.location.href = "/login";
+    }
+  }
+
+  const text = await res.text();
+  let data: unknown = undefined;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!res.ok) throw parseError(res.status, data);
+  return data as T;
+}
+
+const enc = encodeURIComponent;
+
+// ---------------------------------------------------------------------------
+// Endpoints (backend/openapi.json → paths)
+// ---------------------------------------------------------------------------
+
+export const api = {
+  // auth
+  login: (identifier: string, password: string) =>
+    request<TokenOut>("/auth/login", { method: "POST", body: { identifier, password } }),
+  me: () => request<UserOut>("/me"),
+
+  // venues
+  /** `GET /venues?status=` — backend defaults to `approved`. */
+  listVenues: (params: { status?: VenueStatus; region?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    if (params.region) q.set("region", params.region);
+    const qs = q.toString();
+    return request<VenueOut[]>(`/venues${qs ? `?${qs}` : ""}`);
+  },
+  createVenue: (payload: VenueIn) => request<VenueOut>("/venues", { method: "POST", body: payload }),
+  approveVenue: (id: string) => request<VenueOut>(`/venues/${enc(id)}/approve`, { method: "POST" }),
+
+  // events
+  listEvents: () => request<EventOut[]>("/events"),
+  getEvent: (id: string) => request<EventOut>(`/events/${enc(id)}`),
+  createEvent: (payload: EventIn) => request<EventOut>("/events", { method: "POST", body: payload }),
+  updateEvent: (id: string, payload: EventPatch) =>
+    request<EventOut>(`/events/${enc(id)}`, { method: "PATCH", body: payload }),
+  /** Returns the whole event (201 EventOut). Capacity starts as `proposed`. */
+  addEventVenue: (eventId: string, payload: EventVenueIn) =>
+    request<EventOut>(`/events/${enc(eventId)}/venues`, { method: "POST", body: payload }),
+  /** Venue manager approves the proposed capacity. */
+  approveCapacity: (eventVenueId: string) =>
+    request<EventVenueOut>(`/event-venues/${enc(eventVenueId)}/approve-capacity`, { method: "POST" }),
+  openRegistration: (id: string) => request<EventOut>(`/events/${enc(id)}/open-registration`, { method: "POST" }),
+  closeRegistration: (id: string) => request<EventOut>(`/events/${enc(id)}/close-registration`, { method: "POST" }),
+  /** 202: creates a pending SensitiveAction that a second organizer must approve. */
+  cancelEvent: (id: string, reason: string) =>
+    request<SensitiveActionOut>(`/events/${enc(id)}/cancel`, { method: "POST", body: { reason } }),
+  /** 202: creates a pending SensitiveAction that a second organizer must approve. */
+  postponeEvent: (id: string, new_starts_at: string, reason: string) =>
+    request<SensitiveActionOut>(`/events/${enc(id)}/postpone`, { method: "POST", body: { reason, new_starts_at } }),
+  listSensitiveActions: (eventId: string) =>
+    request<SensitiveActionOut[]>(`/events/${enc(eventId)}/sensitive-actions`),
+  approveSensitiveAction: (actionId: string) =>
+    request<SensitiveActionOut>(`/sensitive-actions/${enc(actionId)}/approve`, { method: "POST" }),
+  rejectSensitiveAction: (actionId: string) =>
+    request<SensitiveActionOut>(`/sensitive-actions/${enc(actionId)}/reject`, { method: "POST" }),
+  sendAlert: (eventId: string, message: string, event_venue_id?: string | null) =>
+    request<Record<string, unknown>>(`/events/${enc(eventId)}/alerts`, {
+      method: "POST",
+      body: { message, event_venue_id: event_venue_id ?? null },
+    }),
+
+  // assisted registration (staff)
+  requestAssistedOtp: (phone: string) => request<AssistedOtpOut>("/assisted/otp", { method: "POST", body: { phone } }),
+  createAssistedApplication: (eventId: string, payload: AssistedApplicationIn, idempotencyKey: string) =>
+    request<ApplicationOut>(`/events/${enc(eventId)}/assisted-applications`, {
+      method: "POST",
+      body: payload,
+      idempotencyKey,
+    }),
+
+  // allocation (commit while registration open → draw after close → audit)
+  commitAllocation: (eventVenueId: string) =>
+    request<CommitOut>(`/event-venues/${enc(eventVenueId)}/allocation/commit`, { method: "POST" }),
+  drawAllocation: (runId: string, public_entropy?: string | null) =>
+    request<AllocationRunOut>(`/allocation-runs/${enc(runId)}/draw`, {
+      method: "POST",
+      body: { public_entropy: public_entropy?.trim() ? public_entropy.trim() : null },
+    }),
+  listAllocationRuns: (eventVenueId: string) =>
+    request<AllocationRunOut[]>(`/event-venues/${enc(eventVenueId)}/allocation-runs`),
+  getAllocationRun: (runId: string) => request<AllocationRunOut>(`/allocation-runs/${enc(runId)}`),
+
+  // operations
+  scan: (eventVenueId: string, scan: ScanIn) =>
+    request<ScanOut>(`/event-venues/${enc(eventVenueId)}/scans`, { method: "POST", body: scan }),
+  scanBatch: (event_venue_id: string, scans: ScanIn[]) =>
+    request<ScanOut[]>("/scans/batch", { method: "POST", body: { event_venue_id, scans } }),
+  getOccupancy: (eventVenueId: string, signal?: AbortSignal) =>
+    request<OccupancyOut>(`/event-venues/${enc(eventVenueId)}/occupancy`, { signal }),
+  setEstimatedAttendance: (eventVenueId: string, estimated_attendance: number) =>
+    request<OccupancyOut>(`/event-venues/${enc(eventVenueId)}/estimated-attendance`, {
+      method: "PUT",
+      body: { estimated_attendance },
+    }),
+  auditLog: (params: { entity_id?: string; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (params.entity_id) q.set("entity_id", params.entity_id);
+    if (params.limit) q.set("limit", String(params.limit));
+    const qs = q.toString();
+    return request<AuditEntry[]>(`/admin/audit-log${qs ? `?${qs}` : ""}`);
+  },
+  jobReleaseExpired: () => request<{ expired: number }>("/admin/jobs/release-expired", { method: "POST" }),
+  jobDispatchNotifications: () =>
+    request<{ processed: number; simulated?: boolean }>("/admin/jobs/dispatch-notifications", { method: "POST" }),
+};

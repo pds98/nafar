@@ -1,0 +1,34 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="NAFAR_", env_file=".env", extra="ignore")
+
+    env: str = "dev"
+    database_url: str = "postgresql+psycopg://nafar:nafar@localhost:5432/nafar"
+    redis_url: str = "redis://localhost:6379/0"
+    jwt_secret: str = "dev-only-jwt-secret-change-me-0123456789"
+    jwt_ttl_minutes: int = 60 * 12
+    ticket_secret: str = "dev-only-ticket-secret-change-me"
+    otp_secret: str = "dev-only-otp-secret-change-me"
+    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
+    # Simulated integrations: nothing leaves the platform while these are true.
+    sms_simulated: bool = True
+    streaming_simulated: bool = True
+    payments_simulated: bool = True
+
+
+_DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-secret-change-me",
+                "dev-only-otp-secret-change-me"}
+
+
+@lru_cache
+def get_settings() -> Settings:
+    s = Settings()
+    if s.env != "dev" and ({s.jwt_secret, s.ticket_secret, s.otp_secret} & _DEV_SECRETS or len(s.jwt_secret) < 32):
+        raise RuntimeError("Set strong NAFAR_JWT_SECRET, NAFAR_TICKET_SECRET and NAFAR_OTP_SECRET outside dev")
+    if s.env == "prod" and s.sms_simulated:
+        raise RuntimeError("SMS cannot be simulated in prod: assisted registration relies on real OTP delivery")
+    return s

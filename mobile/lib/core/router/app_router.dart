@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/application/auth_controller.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/register_screen.dart';
+import '../../features/discover/presentation/discover_screen.dart';
+import '../../features/events/presentation/event_detail_screen.dart';
+import '../../features/events/presentation/events_list_screen.dart';
+import '../../features/home/presentation/home_shell.dart';
+import '../../features/live/presentation/live_screen.dart';
+import '../../features/my_applications/presentation/my_applications_screen.dart';
+import '../../features/my_space/presentation/my_space_screen.dart';
+import '../../features/quran/presentation/quran_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tickets/presentation/ticket_detail_screen.dart';
+import '../../features/tickets/presentation/tickets_screen.dart';
+import 'routes.dart';
+
+export 'routes.dart';
+
+/// Bridges Riverpod auth state to GoRouter's `refreshListenable`.
+class _AuthRefresh extends ChangeNotifier {
+  _AuthRefresh(Ref<Object?> ref) {
+    ref.listen<AsyncValue<bool>>(
+      authControllerProvider,
+      (_, __) => notifyListeners(),
+    );
+  }
+}
+
+/// Pure redirect logic (unit-testable).
+String? authRedirect({
+  required AsyncValue<bool> auth,
+  required String location,
+}) {
+  final isPublic = location == Routes.login || location == Routes.register;
+  if (auth.isLoading && !auth.hasValue) {
+    return location == Routes.splash ? null : Routes.splash;
+  }
+  final loggedIn = auth.valueOrNull ?? false;
+  if (!loggedIn) return isPublic ? null : Routes.login;
+  if (isPublic || location == Routes.splash) return Routes.events;
+  return null;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _AuthRefresh(ref);
+  ref.onDispose(refresh.dispose);
+  final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
+  final router = GoRouter(
+    navigatorKey: rootKey,
+    initialLocation: Routes.events,
+    refreshListenable: refresh,
+    debugLogDiagnostics: false,
+    redirect: (context, state) => authRedirect(
+      auth: ref.read(authControllerProvider),
+      location: state.matchedLocation,
+    ),
+    routes: <RouteBase>[
+      GoRoute(
+        path: Routes.splash,
+        builder: (_, __) =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
+      ),
+      GoRoute(path: Routes.login, builder: (_, __) => const LoginScreen()),
+      GoRoute(
+        path: Routes.register,
+        builder: (_, __) => const RegisterScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => HomeShell(navigationShell: shell),
+        branches: <StatefulShellBranch>[
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.events,
+                builder: (_, __) => const EventsListScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, state) =>
+                        EventDetailScreen(eventId: state.pathParameters['id']!),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'live',
+                        parentNavigatorKey:
+                            rootKey, // full-screen, no bottom bar
+                        builder: (_, state) =>
+                            LiveScreen(eventId: state.pathParameters['id']),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.discover,
+                builder: (_, __) => const DiscoverScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.live,
+                builder: (_, __) => const LiveScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.quran,
+                builder: (_, __) => const QuranScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.mySpace,
+                builder: (_, __) => const MySpaceScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'applications',
+                    builder: (_, __) => const MyApplicationsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'tickets',
+                    builder: (_, __) => const TicketsScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: ':ticketId',
+                        builder: (_, state) => TicketDetailScreen(
+                          ticketId: state.pathParameters['ticketId']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'settings',
+                    builder: (_, __) => const SettingsScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});

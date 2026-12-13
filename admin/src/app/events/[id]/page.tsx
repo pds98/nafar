@@ -1,0 +1,780 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  api,
+  type AllocationRunOut,
+  type EventOut,
+  type EventVenueOut,
+  type SensitiveActionOut,
+  type VenueOut,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { VENUE_KIND_LABELS, formatDateTime, formatNumber, localInputToIso } from "@/lib/format";
+import { EventStatusBadge } from "@/components/StatusBadge";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { ErrorAlert } from "@/components/ErrorAlert";
+import { SimBadge } from "@/components/SimBadge";
+
+type Dialog =
+  | { kind: "none" }
+  | { kind: "open" }
+  | { kind: "close" }
+  | { kind: "postpone" }
+  | { kind: "cancel" }
+  | { kind: "commit"; ev: EventVenueOut }
+  | { kind: "draw"; ev: EventVenueOut; run: AllocationRunOut }
+  | { kind: "approveCapacity"; ev: EventVenueOut }
+  | { kind: "decide"; action: SensitiveActionOut; decision: "approve" | "reject" };
+
+export default function EventDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = params.id;
+  const router = useRouter();
+
+  const [event, setEvent] = useState<EventOut | null>(null);
+  const [actions, setActions] = useState<SensitiveActionOut[] | null>(null);
+  const [actionsError, setActionsError] = useState<unknown>(null);
+  const [runs, setRuns] = useState<Record<string, AllocationRunOut[]>>({});
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
+  const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<unknown>(null);
+
+  // Postpone / cancel / draw form state
+  const [newStartsAt, setNewStartsAt] = useState("");
+  const [reason, setReason] = useState("");
+  const [cancelConfirmText, setCancelConfirmText] = useState("");
+  const [entropy, setEntropy] = useState("");
+
+  const loadActions = useCallback(async () => {
+    try {
+      setActions(await api.listSensitiveActions(id));
+      setActionsError(null);
+    } catch (e) {
+      setActionsError(e);
+    }
+  }, [id]);
+
+  const load = useCallback(async () => {
+    try {
+      const ev = await api.getEvent(id);
+      setEvent(ev);
+      const entries = await Promise.all(
+        ev.venues.map(async (v) => {
+          try {
+            return [v.event_venue_id, await api.listAllocationRuns(v.event_venue_id)] as const;
+          } catch {
+            return [v.event_venue_id, []] as const;
+          }
+        }),
+      );
+      setRuns(Object.fromEntries(entries));
+    } catch (e) {
+      setError(e);
+    }
+    void loadActions();
+  }, [id, loadActions]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const closeDialog = useCallback(() => {
+    setDialog({ kind: "none" });
+    setDialogError(null);
+    setReason("");
+    setNewStartsAt("");
+    setCancelConfirmText("");
+    setEntropy("");
+  }, []);
+
+  async function runAction(fn: () => Promise<unknown>, successMsg: string, after?: (r: unknown) => void) {
+    setBusy(true);
+    setDialogError(null);
+    try {
+      const r = await fn();
+      closeDialog();
+      setNotice(successMsg);
+      after?.(r);
+      await load();
+    } catch (e) {
+      setDialogError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) return <ErrorAlert error={error} />;
+  if (!event) return <p className="muted">Chargement…</p>;
+
+  const s = event.status;
+  const canOpen = s === "draft";
+  const canClose = s === "registration_open";
+  const canCommit = s === "registration_open";
+  const canDraw = s === "registration_closed";
+  const isFinal = s === "cancelled" || s === "completed";
+  const proposedCount = event.venues.filter((v) => v.capacity_status !== "approved").length;
+
+  return (
+    <>
+      <p className="small">
+        <Link href="/events">← Événements</Link>
+      </p>
+      <div className="row between">
+        <h1>{event.title}</h1>
+        <EventStatusBadge status={s} />
+      </div>
+      {notice && (
+        <div className="alert success" role="status">
+          {notice}
+        </div>
+      )}
+      {event.status_reason && (s === "cancelled" || s === "postponed") && (
+        <div className="alert" role="note">
+          Motif : {event.status_reason}
+        </div>
+      )}
+
+      <section className="card">
+        <div className="grid-2">
+          <div>
+            <div className="muted small">Début</div>
+            <div>{formatDateTime(event.starts_at)}</div>
+          </div>
+          <div>
+            <div className="muted small">Clôture des inscriptions</div>
+            <div>{formatDateTime(event.registration_closes_at)}</div>
+          </div>
+          <div>
+            <div className="muted small">Délai de confirmation</div>
+            <div>{event.confirmation_window_hours} h</div>
+          </div>
+          <div>
+            <div className="muted small">Taille max. d&apos;un groupe</div>
+            <div>{event.max_party_size}</div>
+          </div>
+          <div>
+            <div className="muted small">Participation à distance</div>
+            <div>{event.remote_participation_enabled ? "Activée" : "Désactivée"}</div>
+          </div>
+        </div>
+        {event.description && <p style={{ whiteSpace: "pre-wrap" }}>{event.description}</p>}
+
+        <div className="row" style={{ marginTop: "var(--nf-space-4)" }}>
+          <button disabled={!canOpen || event.venues.length === 0} onClick={() => setDialog({ kind: "open" })}>
+            Ouvrir les inscriptions
+          </button>
+          <button className="secondary" disabled={!canClose} onClick={() => setDialog({ kind: "close" })}>
+            Clôturer les inscriptions
+          </button>
+          <button className="accent" disabled={isFinal} onClick={() => setDialog({ kind: "postpone" })}>
+            Demander un report
+          </button>
+          <button className="danger" disabled={isFinal} onClick={() => setDialog({ kind: "cancel" })}>
+            Demander l&apos;annulation
+          </button>
+        </div>
+        {canOpen && event.venues.length === 0 && (
+          <p className="muted small">Ajoutez au moins un lieu avant d&apos;ouvrir les inscriptions.</p>
+        )}
+        {canOpen && proposedCount > 0 && (
+          <p className="small" style={{ color: "var(--nf-danger)" }}>
+            {proposedCount} lieu(x) avec une capacité encore proposée : les demandes de place y seront refusées tant que
+            le gestionnaire du lieu ne l&apos;a pas approuvée.
+          </p>
+        )}
+        <p className="muted small">
+          Report et annulation exigent la validation d&apos;un second organisateur (principe des quatre yeux). Les
+          participants sont ensuite informés par SMS <SimBadge /> et notification dans l&apos;application.
+        </p>
+      </section>
+
+      <PendingActionsPanel
+        actions={actions}
+        error={actionsError}
+        onDecide={(action, decision) => setDialog({ kind: "decide", action, decision })}
+      />
+
+      <h2>Lieux et capacités</h2>
+      {event.venues.length === 0 && <p className="muted">Aucun lieu rattaché.</p>}
+      {event.venues.map((ev) => (
+        <EventVenueCard
+          key={ev.event_venue_id}
+          ev={ev}
+          runs={runs[ev.event_venue_id] ?? []}
+          canCommit={canCommit}
+          canDraw={canDraw}
+          onApproveCapacity={() => setDialog({ kind: "approveCapacity", ev })}
+          onCommit={() => setDialog({ kind: "commit", ev })}
+          onDraw={(run) => setDialog({ kind: "draw", ev, run })}
+        />
+      ))}
+
+      {(s === "draft" || s === "registration_open") && <AddVenueForm eventId={event.id} onAdded={load} />}
+
+      {/* ---------------- Dialogs ---------------- */}
+      <ConfirmModal
+        open={dialog.kind === "open"}
+        title="Ouvrir les inscriptions ?"
+        confirmLabel="Ouvrir"
+        busy={busy}
+        onCancel={closeDialog}
+        onConfirm={() => runAction(() => api.openRegistration(event.id), "Inscriptions ouvertes.")}
+      >
+        <ErrorAlert error={dialogError} />
+        <p>
+          Les fidèles pourront demander une place sur site ou s&apos;inscrire pour le direct. Les règles d&apos;attribution
+          (quotas, délai de confirmation, taille des groupes) seront alors figées.
+        </p>
+        <p className="small">
+          Pensez à engager la graine du tirage pour chaque lieu pendant la période d&apos;inscription : elle est requise
+          pour clôturer.
+        </p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={dialog.kind === "close"}
+        title="Clôturer les inscriptions ?"
+        confirmLabel="Clôturer"
+        busy={busy}
+        onCancel={closeDialog}
+        onConfirm={() => runAction(() => api.closeRegistration(event.id), "Inscriptions clôturées.")}
+      >
+        <ErrorAlert error={dialogError} />
+        <p>Plus aucune nouvelle demande ne sera acceptée. Le tirage au sort pourra ensuite être effectué par lieu.</p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={dialog.kind === "postpone"}
+        title="Demander le report de l'événement"
+        confirmLabel="Soumettre la demande"
+        busy={busy}
+        confirmDisabled={!newStartsAt || reason.trim().length < 5}
+        onCancel={closeDialog}
+        onConfirm={() =>
+          runAction(
+            () => api.postponeEvent(event.id, localInputToIso(newStartsAt), reason.trim()),
+            "Demande de report enregistrée : elle doit être approuvée par un second organisateur.",
+          )
+        }
+      >
+        <ErrorAlert error={dialogError} />
+        <label>
+          Nouvelle date de début
+          <input type="datetime-local" value={newStartsAt} onChange={(e) => setNewStartsAt(e.target.value)} />
+        </label>
+        <label>
+          Motif (communiqué aux participants)
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <p className="small muted">Le report ne prend effet qu&apos;après approbation par un autre organisateur.</p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={dialog.kind === "cancel"}
+        title="Demander l'annulation de l'événement ?"
+        confirmLabel="Soumettre la demande"
+        cancelLabel="Retour"
+        danger
+        busy={busy}
+        confirmDisabled={reason.trim().length < 5 || cancelConfirmText.trim().toUpperCase() !== "ANNULER"}
+        onCancel={closeDialog}
+        onConfirm={() =>
+          runAction(
+            () => api.cancelEvent(event.id, reason.trim()),
+            "Demande d'annulation enregistrée : elle doit être approuvée par un second organisateur.",
+          )
+        }
+      >
+        <ErrorAlert error={dialogError} />
+        <p>
+          Une fois approuvée par un second organisateur, l&apos;annulation est irréversible : toutes les demandes et tous
+          les billets seront annulés, et les participants notifiés.
+        </p>
+        <label>
+          Motif (communiqué aux participants)
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <label>
+          Tapez ANNULER pour confirmer
+          <input value={cancelConfirmText} onChange={(e) => setCancelConfirmText(e.target.value)} />
+        </label>
+      </ConfirmModal>
+
+      {dialog.kind === "decide" && (
+        <ConfirmModal
+          open
+          title={
+            dialog.decision === "approve"
+              ? `Approuver : ${ACTION_LABELS[dialog.action.kind]} ?`
+              : `Rejeter : ${ACTION_LABELS[dialog.action.kind]} ?`
+          }
+          confirmLabel={dialog.decision === "approve" ? "Approuver et exécuter" : "Rejeter la demande"}
+          danger={dialog.decision === "approve" && dialog.action.kind === "cancel_event"}
+          busy={busy}
+          onCancel={closeDialog}
+          onConfirm={() =>
+            runAction(
+              () =>
+                dialog.decision === "approve"
+                  ? api.approveSensitiveAction(dialog.action.id)
+                  : api.rejectSensitiveAction(dialog.action.id),
+              dialog.decision === "approve" ? "Action approuvée et exécutée." : "Demande rejetée.",
+            )
+          }
+        >
+          <ErrorAlert error={dialogError} />
+          <p>
+            <strong>Motif :</strong> {dialog.action.reason}
+          </p>
+          {dialog.action.kind === "postpone_event" && typeof dialog.action.payload.new_starts_at === "string" && (
+            <p>
+              <strong>Nouvelle date :</strong> {formatDateTime(dialog.action.payload.new_starts_at)}
+            </p>
+          )}
+          {dialog.decision === "approve" && dialog.action.kind === "cancel_event" && (
+            <p className="small">
+              Toutes les demandes et tous les billets seront annulés et les participants notifiés. Irréversible.
+            </p>
+          )}
+        </ConfirmModal>
+      )}
+
+      {dialog.kind === "approveCapacity" && (
+        <ConfirmModal
+          open
+          title={`Approuver la capacité — ${dialog.ev.venue.name}`}
+          confirmLabel="Approuver la capacité"
+          busy={busy}
+          onCancel={closeDialog}
+          onConfirm={() => runAction(() => api.approveCapacity(dialog.ev.event_venue_id), "Capacité approuvée.")}
+        >
+          <ErrorAlert error={dialogError} />
+          <p>
+            Capacité proposée : <strong>{formatNumber(dialog.ev.approved_capacity)}</strong> places (maximum de sécurité
+            du lieu : {formatNumber(dialog.ev.venue.max_capacity)}).
+          </p>
+          <p className="small muted">
+            Réservé au gestionnaire du lieu (équipe locale responsable). Je confirme que cette jauge respecte les
+            contraintes de sécurité (issues de secours, sanitaires, accessibilité).
+          </p>
+        </ConfirmModal>
+      )}
+
+      {dialog.kind === "commit" && (
+        <ConfirmModal
+          open
+          title={`Engager la graine — ${dialog.ev.venue.name}`}
+          confirmLabel="Engager la graine"
+          busy={busy}
+          onCancel={closeDialog}
+          onConfirm={() =>
+            runAction(
+              () => api.commitAllocation(dialog.ev.event_venue_id),
+              "Graine engagée : son empreinte est publiée dans l'audit du tirage.",
+            )
+          }
+        >
+          <ErrorAlert error={dialogError} />
+          <p className="small">
+            Le serveur génère une graine secrète et publie uniquement son empreinte SHA-256. Personne ne peut ensuite
+            choisir la graine en fonction des inscrits. La graine sera révélée au moment du tirage, après clôture.
+          </p>
+        </ConfirmModal>
+      )}
+
+      {dialog.kind === "draw" && (
+        <ConfirmModal
+          open
+          title={`Tirage au sort — ${dialog.ev.venue.name}`}
+          confirmLabel="Effectuer le tirage"
+          busy={busy}
+          onCancel={closeDialog}
+          onConfirm={() =>
+            runAction(
+              () => api.drawAllocation(dialog.run.id, entropy),
+              "Tirage effectué.",
+              () => router.push(`/allocation-runs/${dialog.run.id}`),
+            )
+          }
+        >
+          <ErrorAlert error={dialogError} />
+          <p className="small">Empreinte engagée :</p>
+          <code>{dialog.run.seed_hash}</code>
+          <label>
+            Entropie publique (optionnelle)
+            <input
+              value={entropy}
+              onChange={(e) => setEntropy(e.target.value)}
+              placeholder="ex. résultat d'un tirage public annoncé à l'avance"
+            />
+          </label>
+          <p className="small muted">
+            Valeur annoncée publiquement à l&apos;avance et lue en direct ; elle est mélangée à la graine
+            (final_seed = sha256(graine + &quot;:&quot; + entropie)) pour qu&apos;aucune partie ne contrôle seule le
+            résultat.
+          </p>
+        </ConfirmModal>
+      )}
+    </>
+  );
+}
+
+const ACTION_LABELS: Record<SensitiveActionOut["kind"], string> = {
+  cancel_event: "annulation de l'événement",
+  postpone_event: "report de l'événement",
+};
+
+const ACTION_STATUS_LABELS: Record<SensitiveActionOut["status"], string> = {
+  pending: "En attente",
+  executed: "Exécutée",
+  rejected: "Rejetée",
+};
+
+function PendingActionsPanel({
+  actions,
+  error,
+  onDecide,
+}: {
+  actions: SensitiveActionOut[] | null;
+  error: unknown;
+  onDecide: (a: SensitiveActionOut, d: "approve" | "reject") => void;
+}) {
+  const { me } = useAuth();
+  if (!error && (!actions || actions.length === 0)) return null;
+  const pending = actions?.filter((a) => a.status === "pending") ?? [];
+  const decided = actions?.filter((a) => a.status !== "pending") ?? [];
+
+  return (
+    <section className="card" aria-labelledby="pending-actions-title">
+      <h2 id="pending-actions-title">Actions sensibles en attente ({pending.length})</h2>
+      <ErrorAlert error={error} />
+      {pending.length === 0 && <p className="muted small">Aucune action en attente.</p>}
+      {pending.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Motif</th>
+              <th>Demandée le</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {pending.map((a) => {
+              const mine = me?.id === a.requested_by;
+              return (
+                <tr key={a.id}>
+                  <td>
+                    {ACTION_LABELS[a.kind]}
+                    {a.kind === "postpone_event" && typeof a.payload.new_starts_at === "string" && (
+                      <div className="small muted">→ {formatDateTime(a.payload.new_starts_at)}</div>
+                    )}
+                  </td>
+                  <td>{a.reason}</td>
+                  <td>
+                    {formatDateTime(a.created_at)}
+                    {mine && <div className="small muted">par vous</div>}
+                  </td>
+                  <td>
+                    <div className="row">
+                      <button
+                        disabled={mine}
+                        title={mine ? "Un second organisateur, différent du demandeur, doit approuver." : undefined}
+                        onClick={() => onDecide(a, "approve")}
+                      >
+                        Approuver
+                      </button>
+                      <button className="secondary" onClick={() => onDecide(a, "reject")}>
+                        {mine ? "Retirer" : "Rejeter"}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {decided.length > 0 && (
+        <details style={{ marginTop: "var(--nf-space-3)" }}>
+          <summary className="small">Historique ({decided.length})</summary>
+          <ul className="small">
+            {decided.map((a) => (
+              <li key={a.id}>
+                {formatDateTime(a.created_at)} — {ACTION_LABELS[a.kind]} — {ACTION_STATUS_LABELS[a.status]} — «{" "}
+                {a.reason} »
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function EventVenueCard({
+  ev,
+  runs,
+  canCommit,
+  canDraw,
+  onApproveCapacity,
+  onCommit,
+  onDraw,
+}: {
+  ev: EventVenueOut;
+  runs: AllocationRunOut[];
+  canCommit: boolean;
+  canDraw: boolean;
+  onApproveCapacity: () => void;
+  onCommit: () => void;
+  onDraw: (run: AllocationRunOut) => void;
+}) {
+  const quotaTotal = ev.categories.reduce((acc, c) => acc + c.quota_seats, 0);
+  const run = runs[0] ?? null; // one run per event-venue
+  const approved = ev.capacity_status === "approved";
+
+  return (
+    <section className="card">
+      <div className="row between">
+        <div>
+          <h3 style={{ marginBottom: 0 }}>{ev.venue.name}</h3>
+          <div className="muted small">
+            {ev.venue.city} · {ev.venue.region} · {VENUE_KIND_LABELS[ev.venue.kind] ?? ev.venue.kind}
+          </div>
+          <div style={{ marginTop: 4 }}>
+            <span className={`badge ${approved ? "ok" : "warn"}`}>
+              {approved ? "Capacité approuvée" : "Capacité proposée"}
+            </span>{" "}
+            {run && (
+              <span className={`badge ${run.status === "drawn" ? "ok" : ""}`}>
+                {run.status === "drawn" ? "Tirage effectué" : "Graine engagée"}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="row">
+          {!approved && (
+            <button className="accent" onClick={onApproveCapacity} title="Réservé au gestionnaire du lieu">
+              Approuver la capacité
+            </button>
+          )}
+          <Link className="btn secondary" href={`/event-venues/${ev.event_venue_id}/occupancy`}>
+            Occupation
+          </Link>
+          {run && (
+            <Link className="btn secondary" href={`/allocation-runs/${run.id}`}>
+              Audit du tirage
+            </Link>
+          )}
+          {!run && (
+            <button disabled={!canCommit} onClick={onCommit} title="Pendant la période d'inscription">
+              Engager la graine
+            </button>
+          )}
+          {run && run.status === "committed" && (
+            <button disabled={!canDraw} onClick={() => onDraw(run)} title="Après clôture des inscriptions">
+              Effectuer le tirage
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="stats" style={{ marginTop: "var(--nf-space-4)" }}>
+        <div className="stat">
+          <div className="value">{formatNumber(ev.approved_capacity)}</div>
+          <div className="label">{approved ? "Capacité approuvée" : "Capacité proposée"}</div>
+        </div>
+        <div className="stat">
+          <div className="value">{formatNumber(ev.venue.max_capacity)}</div>
+          <div className="label">Maximum de sécurité du lieu</div>
+        </div>
+        <div className="stat">
+          <div className="value">{formatNumber(ev.held_seats)}</div>
+          <div className="label">Places attribuées (tenues)</div>
+        </div>
+        <div className="stat">
+          <div className="value">{formatNumber(quotaTotal)}</div>
+          <div className="label">Total des quotas</div>
+        </div>
+      </div>
+      {ev.categories.length > 0 && (
+        <table style={{ marginTop: "var(--nf-space-4)" }}>
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Catégorie</th>
+              <th>Priorité</th>
+              <th>Quota</th>
+              <th>Tenues</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...ev.categories]
+              .sort((a, b) => a.priority - b.priority || a.code.localeCompare(b.code))
+              .map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <code>{c.code}</code>
+                  </td>
+                  <td>{c.name}</td>
+                  <td>{c.priority}</td>
+                  <td>{formatNumber(c.quota_seats)}</td>
+                  <td>{formatNumber(c.held_seats)}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+
+interface CategoryDraft {
+  code: string;
+  name: string;
+  quota_seats: number;
+  priority: number;
+}
+
+function AddVenueForm({ eventId, onAdded }: { eventId: string; onAdded: () => Promise<void> }) {
+  const [venues, setVenues] = useState<VenueOut[]>([]);
+  const [venueId, setVenueId] = useState("");
+  const [capacity, setCapacity] = useState(0);
+  const [cats, setCats] = useState<CategoryDraft[]>([
+    { code: "accessibility", name: "Accessibilité (PMR)", quota_seats: 0, priority: 10 },
+    { code: "general", name: "Grand public", quota_seats: 0, priority: 100 },
+  ]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    // Default status filter server-side is "approved".
+    api.listVenues().then(setVenues).catch(setError);
+  }, []);
+
+  const selected = venues.find((v) => v.id === venueId);
+  const quotaSum = cats.reduce((a, c) => a + (Number.isFinite(c.quota_seats) ? c.quota_seats : 0), 0);
+  const overMax = selected != null && capacity > selected.max_capacity;
+  const overQuota = quotaSum > capacity;
+
+  function updateCat(i: number, patch: Partial<CategoryDraft>) {
+    setCats((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (overMax || overQuota) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.addEventVenue(eventId, {
+        venue_id: venueId,
+        approved_capacity: capacity,
+        categories: cats
+          .filter((c) => c.code.trim())
+          .map((c) => ({ code: c.code.trim(), name: c.name.trim(), quota_seats: c.quota_seats, priority: c.priority })),
+      });
+      setVenueId("");
+      setCapacity(0);
+      await onAdded();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card stack" onSubmit={onSubmit}>
+      <h2>Rattacher un lieu</h2>
+      <p className="muted small">
+        La capacité saisie est une <strong>proposition</strong> : elle doit être approuvée par le gestionnaire du lieu.
+        Une catégorie <code>general</code> est utilisée par défaut pour les demandes sans catégorie.
+      </p>
+      <ErrorAlert error={error} />
+      <div className="grid-2">
+        <label>
+          Lieu (validés uniquement)
+          <select value={venueId} onChange={(e) => setVenueId(e.target.value)} required>
+            <option value="">— Choisir —</option>
+            {venues.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({v.city}) — max {v.max_capacity}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Capacité proposée
+          <input type="number" min={1} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} required />
+        </label>
+      </div>
+      {overMax && (
+        <div className="alert error">La capacité dépasse le maximum déclaré du lieu ({selected?.max_capacity}).</div>
+      )}
+
+      <h3>Catégories et quotas</h3>
+      <p className="muted small">Priorité croissante : les catégories de plus faible priorité sont tirées en premier.</p>
+      {cats.map((c, i) => (
+        <div className="row" key={i}>
+          <input
+            aria-label="Code"
+            placeholder="code"
+            value={c.code}
+            onChange={(e) => updateCat(i, { code: e.target.value })}
+            style={{ width: 140 }}
+          />
+          <input
+            aria-label="Nom"
+            placeholder="Nom"
+            value={c.name}
+            onChange={(e) => updateCat(i, { name: e.target.value })}
+            style={{ flex: 1 }}
+          />
+          <input
+            aria-label="Quota"
+            type="number"
+            min={0}
+            value={c.quota_seats}
+            onChange={(e) => updateCat(i, { quota_seats: Number(e.target.value) })}
+            style={{ width: 110 }}
+          />
+          <input
+            aria-label="Priorité"
+            type="number"
+            min={0}
+            value={c.priority}
+            onChange={(e) => updateCat(i, { priority: Number(e.target.value) })}
+            style={{ width: 90 }}
+          />
+          <button type="button" className="secondary" onClick={() => setCats((p) => p.filter((_, j) => j !== i))}>
+            Retirer
+          </button>
+        </div>
+      ))}
+      <div className="row">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => setCats((p) => [...p, { code: "", name: "", quota_seats: 0, priority: 100 }])}
+        >
+          + Catégorie
+        </button>
+        <span className={`small ${overQuota ? "" : "muted"}`} style={overQuota ? { color: "var(--nf-danger)" } : {}}>
+          Total quotas : {formatNumber(quotaSum)} / {formatNumber(capacity)}
+          {overQuota ? " — dépasse la capacité" : ""}
+        </span>
+      </div>
+      <div>
+        <button type="submit" disabled={busy || !venueId || capacity <= 0 || overMax || overQuota}>
+          {busy ? "Ajout…" : "Rattacher le lieu"}
+        </button>
+      </div>
+    </form>
+  );
+}

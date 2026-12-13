@@ -1,0 +1,117 @@
+/*
+ * NAFAR design tokens — admin console.
+ *
+ * Section 1 is the PUBLISHED token set v0.1, copied verbatim from
+ * nafar/design/tokens.css (source of truth: nafar/design/tokens.json).
+ * Do not edit it by hand: re-copy when the design system publishes a new version.
+ *
+ * Section 2 contains values that are in tokens.json but not in the generated
+ * tokens.css (live palette, status colors, type scale, radii, touch, motion),
+ * plus a few admin-only extensions (spacing scale, warning/simulated colours),
+ * all under the same --nf- prefix. Mirror: mobile/lib/core/theme/tokens.dart.
+ *
+ * Rules (tokens.json): no animation/reaction/notification during a recitation;
+ * no popularity rankings; gold (#C9A45C) never as text on ivory (use emerald);
+ * contrast AA minimum; touch targets >= 44px; reduced-motion cuts all animation.
+ */
+
+/* ---- 1. Published (verbatim) ------------------------------------------- */
+/* NAFAR design tokens v0.1 — généré depuis tokens.json */
+:root{--nf-emerald:#073B32;--nf-emerald2:#0A4A3F;--nf-gold:#C9A45C;--nf-gold-light:#E2C68B;--nf-ivory:#FAF8F1;--nf-navy:#081A24;--nf-sage:#DCE9E1;
+--nf-bg:var(--nf-ivory);--nf-surface:#fff;--nf-ink:#0D2520;--nf-muted:#5A6B64;--nf-line:rgba(7,59,50,.10);--nf-soft:var(--nf-sage);--nf-accent:var(--nf-emerald);--nf-on-accent:var(--nf-ivory);
+--nf-r-card:24px;--nf-r-hero:28px;--nf-r-control:18px;--nf-gutter:20px;--nf-touch:44px;
+--nf-font-display:"Cormorant",Georgia,serif;--nf-font-ui:"Manrope",system-ui,sans-serif;--nf-font-quran:"Amiri Quran","Amiri","Noto Naskh Arabic",serif}
+[data-theme=dark]{--nf-bg:var(--nf-navy);--nf-surface:#0F2430;--nf-ink:#EEF2EC;--nf-muted:#9DB1A9;--nf-line:rgba(255,255,255,.08);--nf-soft:#12302E;--nf-accent:var(--nf-gold);--nf-on-accent:var(--nf-navy)}
+
+/* ---- 2. From tokens.json (not in the generated CSS) + admin extensions --- */
+:root {
+  /* color.live — recitation stage / live screens */
+  --nf-live-bg: #050f15;
+  --nf-live-surface: #0c1e27;
+
+  /* color.status */
+  --nf-status-live: #e0574a;
+  --nf-danger: #c0533f;
+  --nf-success: #073b32;
+
+  /* admin extensions (AA on ivory/white) */
+  --nf-warning: #7a5a1e;
+  --nf-warning-soft: rgba(201, 164, 92, 0.18);
+  --nf-danger-soft: rgba(192, 83, 63, 0.1);
+  --nf-simulated: #5b4a8a;
+  --nf-simulated-soft: rgba(91, 74, 138, 0.1);
+  --nf-font-arabic-ui: "Amiri", "Noto Naskh Arabic", serif;
+  --nf-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* type: [size, line-height] */
+  --nf-type-display: 32px;
+  --nf-lh-display: 1.05;
+  --nf-type-h2: 24px;
+  --nf-lh-h2: 1.1;
+  --nf-type-body: 16px;
+  --nf-lh-body: 1.55;
+  --nf-type-small: 13px;
+  --nf-lh-small: 1.45;
+  --nf-type-label: 11.5px;
+  --nf-lh-label: 1.2;
+  --nf-type-quran-verse: 28px;
+  --nf-lh-quran-verse: 2.1;
+  --nf-type-quran-hero: 42px;
+  --nf-lh-quran-hero: 1.7;
+
+  /* radius (card/hero/control already published) */
+  --nf-r-chip: 999px;
+  --nf-r-sheet: 30px;
+
+  /* space */
+  --nf-space-section: 28px;
+  --nf-space-card-pad: 16px;
+  --nf-space-stack: 12px;
+  /* admin spacing scale (4px grid) */
+  --nf-space-1: 4px;
+  --nf-space-2: 8px;
+  --nf-space-3: 12px;
+  --nf-space-4: 16px;
+  --nf-space-5: 24px;
+  --nf-space-6: 32px;
+
+  /* touch */
+  --nf-touch-primary: 48px;
+  --nf-nav-height: 72px;
+
+  /* elevation */
+  --nf-elev-card: 0 1px 0 var(--nf-line), 0 8px 24px rgba(7, 59, 50, 0.06);
+  --nf-elev-nav: 0 10px 30px rgba(0, 0, 0, 0.14);
+
+  /* motion */
+  --nf-motion-fade: 350ms ease;
+  --nf-motion-fade-shift: 6px;
+  --nf-motion-sheet: 300ms ease;
+  --nf-motion-breathe: 6s ease-in-out;
+}
+
+[data-theme="live"] {
+  --nf-bg: var(--nf-live-bg);
+  --nf-surface: var(--nf-live-surface);
+  --nf-ink: #eef2ec;
+  --nf-muted: #9db1a9;
+  --nf-line: rgba(255, 255, 255, 0.08);
+  --nf-soft: #12302e;
+  --nf-accent: var(--nf-gold);
+  --nf-on-accent: var(--nf-navy);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --nf-motion-fade: 0ms linear;
+    --nf-motion-fade-shift: 0px;
+    --nf-motion-sheet: 0ms linear;
+    --nf-motion-breathe: 0s linear;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

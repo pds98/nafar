@@ -1,0 +1,248 @@
+"""Applications, confirmations, waiting lists, expiries and tickets.
+
+Services never commit: the API layer (or run_idempotent) commits once per request so the
+business change, its audit rows and its outbox notifications land atomically.
+"""
+
+import uuid
+from datetime import timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.audit import audit
+from app.errors import DomainError, conflict, not_found
+from app.models import (
+    SEAT_HOLDING_STATUSES,
+    AllocationCategory,
+    Application,
+    ApplicationMode,
+    ApplicationStatus,
+    CapacityStatus,
+    Event,
+    EventStatus,
+    EventVenue,
+    Ticket,
+    TicketStatus,
+    VenueStatus,
+    utcnow,
+)
+from app.schemas import ApplicationIn, ApplicationOut, TicketOut
+from app.security import ticket_qr_payload
+from app.services import capacity
+from app.services.notifications import notify_user
+
+
+# ------------------------------------------------------------------ helpers
+def lock_application(db: Session, application_id: uuid.UUID) -> Application:
+    app = db.scalars(select(Application).where(Application.id == application_id).with_for_update()).first()
+    if app is None:
+        raise not_found("application")
+    return app
+
+
+def waitlist_position(db: Session, app: Application) -> int | None:
+    if app.status != ApplicationStatus.WAITLISTED or app.lottery_rank is None:
+        return None
+    ahead = db.scalar(
+        select(func.count())
+        .select_from(Application)
+        .where(
+            Application.category_id == app.category_id,
+            Application.status == ApplicationStatus.WAITLISTED,
+            Application.lottery_rank < app.lottery_rank,
+        )
+    )
+    return int(ahead or 0) + 1
+
+
+def to_out(db: Session, app: Application) -> ApplicationOut:
+    out = ApplicationOut.model_validate(app)
+    if app.category_id:
+        out.category_code = db.scalar(select(AllocationCategory.code).where(AllocationCategory.id == app.category_id))
+    out.waitlist_position = waitlist_position(db, app)
+    return out
+
+
+def tickets_out(db: Session, app: Application) -> list[TicketOut]:
+    tickets = db.scalars(select(Ticket).where(Ticket.application_id == app.id).order_by(Ticket.seat_index)).all()
+    return [
+        TicketOut(
+            id=t.id,
+            application_id=app.id,
+            event_id=app.event_id,
+            event_venue_id=t.event_venue_id,
+            seat_index=t.seat_index,
+            status=t.status,
+            qr_payload=ticket_qr_payload(t.id, t.event_venue_id),
+        )
+        for t in tickets
+    ]
+
+
+# ------------------------------------------------------------------ apply
+def create_application(
+    db: Session, event_id: uuid.UUID, user_id: uuid.UUID, data: ApplicationIn, assisted_by: uuid.UUID | None = None
+) -> Application:
+    event = db.get(Event, event_id)
+    if event is None:
+        raise not_found("event")
+    if event.status != EventStatus.REGISTRATION_OPEN:
+        raise conflict("registration_not_open", "Registration is not open for this event")
+    if data.party_size > event.max_party_size:
+        raise DomainError(422, "party_too_large", f"Maximum party size is {event.max_party_size}")
+
+    category_id = None
+    if data.mode == ApplicationMode.PHYSICAL:
+        ev = db.get(EventVenue, data.event_venue_id)
+        if ev is None or ev.event_id != event.id:
+            raise not_found("event_venue")
+        if ev.capacity_status != CapacityStatus.APPROVED or ev.venue.status != VenueStatus.APPROVED:
+            raise conflict("venue_not_approved", "This venue's capacity is not approved yet")
+        cats = {c.code: c for c in ev.categories}
+        code = data.category_code or "general"
+        if code not in cats:
+            raise DomainError(422, "unknown_category", f"Unknown category '{code}'")
+        category_id = cats[code].id
+    elif not event.remote_participation_enabled:
+        raise conflict("remote_disabled", "Remote participation is not enabled for this event")
+
+    app = Application(
+        event_id=event.id,
+        user_id=user_id,
+        mode=data.mode,
+        event_venue_id=data.event_venue_id if data.mode == ApplicationMode.PHYSICAL else None,
+        category_id=category_id,
+        party_size=data.party_size if data.mode == ApplicationMode.PHYSICAL else 1,
+        accessibility_needs=data.accessibility_needs,
+        status=ApplicationStatus.APPLIED,
+        assisted_by=assisted_by,
+    )
+    try:
+        with db.begin_nested():
+            db.add(app)
+            db.flush()
+    except IntegrityError:
+        raise conflict("already_applied", "You already have an application for this event") from None
+    audit(db, assisted_by or user_id, "application.created", "application", app.id,
+          mode=data.mode.value, party_size=app.party_size, assisted=assisted_by is not None)
+    notify_user(db, user_id, "application_received", event=event.title)
+    return app
+
+
+# ------------------------------------------------------------------ offer / promote
+def offer(db: Session, app: Application, event: Event) -> None:
+    app.status = ApplicationStatus.SELECTED
+    app.confirm_deadline = utcnow() + timedelta(hours=event.confirmation_window_hours)
+    notify_user(db, app.user_id, "seat_offered", event=event.title, deadline=app.confirm_deadline.isoformat())
+
+
+def promote_waitlist(db: Session, category_id: uuid.UUID, actor_id: uuid.UUID | None = None) -> int:
+    """Offer freed seats to waitlisted applicants of the same category, in lottery order.
+
+    First-fit: a family that does not fit is skipped (keeps its position) and a smaller
+    party behind it may be offered the seats. Returns number of applications promoted.
+    """
+    cat = db.get(AllocationCategory, category_id)
+    ev = db.get(EventVenue, cat.event_venue_id)
+    event = db.get(Event, ev.event_id)
+    if event.status not in (EventStatus.ALLOCATED, EventStatus.REGISTRATION_CLOSED, EventStatus.POSTPONED):
+        return 0
+    promoted = 0
+    candidates = db.scalars(
+        select(Application)
+        .where(Application.category_id == category_id, Application.status == ApplicationStatus.WAITLISTED)
+        .order_by(Application.lottery_rank)
+        .with_for_update(skip_locked=True)
+    ).all()
+    for app in candidates:
+        if capacity.hold_seats(db, ev.id, category_id, app.party_size):
+            offer(db, app, event)
+            audit(db, actor_id, "application.promoted", "application", app.id, rank=app.lottery_rank)
+            promoted += 1
+        db.refresh(cat)
+        if cat.held_seats >= cat.quota_seats:
+            break
+    return promoted
+
+
+def _release(db: Session, app: Application, new_status: ApplicationStatus) -> None:
+    held = app.status in SEAT_HOLDING_STATUSES
+    if app.status == ApplicationStatus.CONFIRMED:
+        for t in db.scalars(select(Ticket).where(Ticket.application_id == app.id)).all():
+            t.status = TicketStatus.REVOKED
+    if held:
+        capacity.release_seats(db, app.event_venue_id, app.category_id, app.party_size)
+    app.status = new_status
+    app.confirm_deadline = None
+
+
+# ------------------------------------------------------------------ confirm / decline / expire
+def confirm(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
+    if app.status == ApplicationStatus.CONFIRMED:
+        return app  # naturally idempotent
+    if app.mode == ApplicationMode.REMOTE:
+        raise conflict("nothing_to_confirm", "Remote participation needs no confirmation")
+    if app.status != ApplicationStatus.SELECTED:
+        raise conflict("not_selected", f"Application is {app.status.value}, not selected")
+    if app.confirm_deadline is None or app.confirm_deadline <= utcnow():
+        raise conflict("deadline_passed", "The confirmation deadline has passed")
+    app.status = ApplicationStatus.CONFIRMED
+    for i in range(app.party_size):
+        db.add(Ticket(application_id=app.id, event_venue_id=app.event_venue_id, seat_index=i + 1))
+    db.flush()
+    audit(db, actor_id, "application.confirmed", "application", app.id, seats=app.party_size)
+    notify_user(db, app.user_id, "reservation_confirmed", seats=app.party_size)
+    return app
+
+
+def decline(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
+    if app.status in (ApplicationStatus.DECLINED, ApplicationStatus.EXPIRED, ApplicationStatus.CANCELLED):
+        return app
+    inside = db.scalar(select(func.count()).select_from(Ticket).where(
+        Ticket.application_id == app.id, Ticket.is_inside))
+    if inside:
+        raise conflict("holder_inside", "Some members of this party are inside the venue; scan them out first")
+    freed = app.status in SEAT_HOLDING_STATUSES
+    _release(db, app, ApplicationStatus.DECLINED)
+    audit(db, actor_id, "application.declined", "application", app.id, freed_seats=app.party_size if freed else 0)
+    if freed:
+        promote_waitlist(db, app.category_id, actor_id)
+    return app
+
+
+def release_expired(db: Session) -> int:
+    """Expire offers past their confirmation deadline and promote the waiting list. Cron-safe."""
+    expired = db.scalars(
+        select(Application)
+        .where(Application.status == ApplicationStatus.SELECTED, Application.confirm_deadline <= utcnow())
+        .with_for_update(skip_locked=True)
+    ).all()
+    categories = set()
+    for app in expired:
+        _release(db, app, ApplicationStatus.EXPIRED)
+        audit(db, None, "application.expired", "application", app.id)
+        notify_user(db, app.user_id, "offer_expired")
+        categories.add(app.category_id)
+    for cat_id in categories:
+        promote_waitlist(db, cat_id)
+    return len(expired)
+
+
+def cancel_all_for_event(db: Session, event: Event, actor_id: uuid.UUID, reason: str) -> int:
+    apps = db.scalars(
+        select(Application)
+        .where(
+            Application.event_id == event.id,
+            Application.status.in_(
+                [ApplicationStatus.APPLIED, ApplicationStatus.SELECTED,
+                 ApplicationStatus.WAITLISTED, ApplicationStatus.CONFIRMED]
+            ),
+        )
+        .with_for_update()
+    ).all()
+    for app in apps:
+        _release(db, app, ApplicationStatus.CANCELLED)
+        notify_user(db, app.user_id, "event_cancelled", priority="emergency", event=event.title, reason=reason)
+    return len(apps)

@@ -1,0 +1,18 @@
+{
+  "@@locale": "wo",
+  "@@x-todo": "TODO(l10n): Wolof translation is PARTIAL and must be reviewed by a native speaker. Missing keys fall back to French (template).",
+  "appTitle": "NAFAR",
+  "navEvents": "Xew yi",
+  "navTickets": "Tike yi",
+  "loginButton": "Dugg",
+  "retry": "Jéemaatal",
+  "cancel": "Bàyyi",
+  "modePhysical": "Ci bérab bi",
+  "liveSimulationBanner": "SIMULATION — streaming non connecté",
+  "simulatedBadge": "Simulé",
+  "navHome": "Kër",
+  "navDiscover": "Gëstu",
+  "navLive": "Live",
+  "navQuran": "Alxuraan",
+  "navMySpace": "Sama bopp"
+}

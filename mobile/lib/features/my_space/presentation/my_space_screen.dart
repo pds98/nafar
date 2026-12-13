@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/l10n/l10n.dart';
+import '../../../core/router/routes.dart';
+import '../../../core/theme/tokens.dart';
+import '../../auth/data/auth_repository.dart';
+
+/// "Mon espace" (prototype tab): requests, tickets, settings.
+class MySpaceScreen extends ConsumerWidget {
+  const MySpaceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final me = ref.watch(meProvider).valueOrNull;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.mySpaceTitle)),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: NafarSpacing.md),
+        children: <Widget>[
+          if (me != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: NafarSpacing.gutter,
+                vertical: NafarSpacing.sm,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(NafarSpacing.xl),
+                decoration: BoxDecoration(
+                  color: NafarBrand.emerald,
+                  borderRadius: BorderRadius.circular(NafarRadius.hero),
+                ),
+                child: Text(
+                  me.fullName,
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(color: NafarBrand.ivory),
+                ),
+              ),
+            ),
+          ListTile(
+            leading: const Icon(Icons.assignment_outlined),
+            title: Text(l10n.myApplicationsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.applications),
+          ),
+          ListTile(
+            leading: const Icon(Icons.qr_code_2_outlined),
+            title: Text(l10n.ticketsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.tickets),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: Text(l10n.settingsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.settings),
+          ),
+        ],
+      ),
+    );
+  }
+}
