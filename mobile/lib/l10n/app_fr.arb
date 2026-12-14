@@ -187,7 +187,7 @@
   "errorForbidden": "Action non autorisée.",
   "errorValidation": "Certaines informations sont invalides. Vérifiez le formulaire.",
   "navHome": "Accueil",
-  "navDiscover": "Découvrir",
+  "navDiscover": "Communauté",
   "navLive": "Live",
   "navQuran": "Coran",
   "navMySpace": "Mon espace",
@@ -225,8 +225,7 @@
   "liveLightOff": "Allumer ma lumière",
   "liveLightOn": "Votre lumière brille dans la salle",
   "liveLightHint": "Silencieux : aucune animation, aucun compteur, aucune notification pendant la récitation.",
-  "discoverTitle": "Découvrir",
-  "discoverPlaceholder": "Replays, documentaires et salons : bientôt disponibles. Les « J'aime » y seront possibles, jamais pendant une récitation, et sans classement des récitateurs.",
+  "discoverTitle": "Communauté",
   "quranTitle": "Coran",
   "quranPlaceholder": "Lecture et écoute du Coran : bientôt disponibles, uniquement à partir d'un texte et d'enregistrements validés (Hafs et Warsh).",
   "comingSoon": "Bientôt",
@@ -603,5 +602,168 @@
   "academyErrFull": "Plus de place dans ce parcours.",
   "academyErrAlreadyEnrolled": "Déjà inscrit à ce parcours.",
   "academyErrAge": "Ce parcours est prévu pour une autre tranche d'âge.",
-  "academyErrAdult": "À partir de 18 ans, la personne s'inscrit avec son propre compte."
+  "academyErrAdult": "À partir de 18 ans, la personne s'inscrit avec son propre compte.",
+  "connectIntro": "Retrouvez votre famille, votre région et la communauté du monde entier. Pas de classement : chaque voix compte autant.",
+  "connectJoinTitle": "Rejoindre la communauté",
+  "connectDisplayName": "Nom affiché",
+  "connectDisplayNameHint": "Le nom que les membres verront, jamais votre numéro",
+  "connectRegion": "Ville ou région",
+  "connectRules": "Règles de la communauté : respect et bienveillance ; pas de publicité ni d'insulte ; les enfants n'ont pas de compte, un parent les accompagne ; aucun classement entre récitateurs ; pendant une récitation, écoute silencieuse.",
+  "connectAdult": "J'ai 18 ans ou plus et j'accepte ces règles.",
+  "connectJoin": "Rejoindre",
+  "connectBanned": "Votre accès à la communauté est suspendu : {reason}",
+  "@connectBanned": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "connectLivesNow": "Directs des salons",
+  "connectNoLive": "Aucun direct prévu pour le moment.",
+  "connectMyRooms": "Mes salons",
+  "connectNoRoom": "Vous n'êtes dans aucun salon. Rejoignez-en un ou créez celui de votre famille.",
+  "connectDiscover": "Salons à découvrir",
+  "connectNoDiscover": "Aucun autre salon public pour le moment.",
+  "connectJoinCode": "J'ai un code",
+  "connectCodeLabel": "Code d'invitation",
+  "connectCreateRoom": "Créer un salon",
+  "connectKindFamily": "Famille",
+  "connectKindCommunity": "Communauté",
+  "connectKindRegional": "Région",
+  "connectKindFamilyHelp": "Privé : seules les personnes à qui vous donnez le code peuvent entrer.",
+  "connectRoomName": "Nom du salon",
+  "connectRoomLanguage": "Langue du salon",
+  "connectPrivate": "Salon privé (sur invitation)",
+  "connectCreate": "Créer",
+  "connectMembers": "{count, plural, =1{1 membre} other{{count} membres}}",
+  "@connectMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectLiveNow": "En direct",
+  "connectPrivatePill": "Privé",
+  "connectInviteCode": "Code à partager : {code}",
+  "@connectInviteCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "connectCodeCopied": "Code copié",
+  "connectJoinRoom": "Rejoindre le salon",
+  "connectLeave": "Quitter le salon",
+  "connectLeaveConfirm": "Quitter ce salon ?",
+  "connectSuspended": "Salon suspendu par les modérateurs : {reason}",
+  "@connectSuspended": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "connectPosts": "Messages",
+  "connectNoPost": "Pas encore de message. Dites bonjour !",
+  "connectWrite": "Écrire un message",
+  "connectSend": "Envoyer",
+  "connectPostHidden": "Masqué après des signalements, en attente d'un modérateur.",
+  "connectLike": "J'aime",
+  "connectReport": "Signaler",
+  "connectReportTitle": "Pourquoi signalez-vous ?",
+  "connectReportSent": "Merci. Les modérateurs vont regarder. Votre nom ne leur est pas montré.",
+  "connectReasonSpam": "Publicité ou spam",
+  "connectReasonHarassment": "Harcèlement",
+  "connectReasonHate": "Haine ou insulte",
+  "connectReasonInappropriate": "Contenu inapproprié",
+  "connectReasonMinor": "La sécurité d'un enfant",
+  "connectReasonOther": "Autre chose",
+  "connectDelete": "Supprimer",
+  "connectRemove": "Retirer (modération)",
+  "connectLives": "Directs du salon",
+  "connectNoRoomLive": "Aucun direct prévu dans ce salon.",
+  "connectPlanLive": "Programmer un direct",
+  "connectLiveTitle": "Titre du direct",
+  "connectWhen": "Quand ?",
+  "connectWhenNow": "Maintenant",
+  "connectWhenHour": "Dans une heure",
+  "connectWhenTomorrow": "Demain",
+  "connectChildAppears": "Un enfant apparaît dans ce direct",
+  "connectChildConsent": "Je suis son parent ou son tuteur légal. J'accepte qu'il apparaisse dans ce direct, visible seulement par les membres du salon et jamais enregistré. Hors salon familial, un modérateur valide le direct avant.",
+  "connectPlan": "Programmer",
+  "connectStatusPending": "En attente de validation",
+  "connectStatusScheduled": "Prévu le {date}",
+  "@connectStatusScheduled": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "connectStatusEnded": "Terminé",
+  "connectStatusRejected": "Refusé",
+  "connectReviewNote": "Mot du modérateur : {note}",
+  "@connectReviewNote": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "connectHostedBy": "Animé par {name}",
+  "@connectHostedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectChildPill": "Enfant présent, accord parental",
+  "connectStart": "Démarrer le direct",
+  "connectEnd": "Terminer le direct",
+  "connectRecitationOn": "Récitation en cours",
+  "connectRecitationStart": "Une récitation commence",
+  "connectRecitationStop": "Fin de la récitation",
+  "connectRecitationHint": "Pendant la récitation : écoute silencieuse. Pas de compteur ni de « J'aime », seulement votre Light.",
+  "connectListen": "Écouter",
+  "connectStop": "Arrêter",
+  "connectViewers": "{count, plural, =0{Personne n'écoute encore} =1{1 personne écoute} other{{count} personnes écoutent}}",
+  "@connectViewers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectLikes": "{count, plural, =0{Aucun J'aime} =1{1 J'aime} other{{count} J'aime}}",
+  "@connectLikes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectLight": "Allumer ma Light",
+  "connectLit": "Votre Light est allumée",
+  "connectLights": "{count, plural, =0{Aucune Light} =1{1 Light} other{{count} Lights}}",
+  "@connectLights": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectNotRecorded": "Les directs des salons ne sont jamais enregistrés.",
+  "connectErrCode": "Ce code ne correspond à aucun salon.",
+  "connectErrFull": "Ce salon est complet.",
+  "connectErrSuspended": "Ce salon est suspendu par les modérateurs.",
+  "connectErrAwaiting": "Un modérateur doit d'abord valider ce direct.",
+  "connectErrRecitation": "Pas de « J'aime » pendant une récitation : allumez votre Light.",
+  "connectErrBusy": "Un autre direct est déjà en cours dans ce salon.",
+  "connectErrTooMany": "Vous avez atteint le nombre maximum de salons.",
+  "connectErrBanned": "Votre accès à la communauté est suspendu.",
+  "connectErrHost": "Les modérateurs du salon choisissent qui anime les directs."
 }

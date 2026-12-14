@@ -388,6 +388,7 @@ class FakeStream:
         self.real.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
         self.calls = []
         self.recordings = {"rec1", "rec2"}
+        self.recording_modes = []
 
     def handler(self, req: httpx.Request):
         self.calls.append((req.method, req.url.path))
@@ -400,6 +401,7 @@ class FakeStream:
         if req.method == "POST":
             body = json.loads(req.content)
             assert body["recording"]["requireSignedURLs"] is True
+            self.recording_modes.append(body["recording"]["mode"])
             return httpx.Response(200, json={"success": True, "result": {"uid": "live123"}})
         return httpx.Response(200, json={"success": True, "result": {
             "uid": "live123", "rtmps": {"url": "rtmps://live.cloudflare.com:443/live/", "streamKey": "KEY"},
@@ -592,3 +594,35 @@ def test_files_kept_locally_stay_readable_after_switching_to_the_bucket(settings
     assert not local.exists()
     with pytest.raises(ClientError):
         s3.get("anon/missing.m4a")
+
+
+def test_room_lives_are_not_recorded_and_leave_nothing_at_the_provider(client, settings):
+    from datetime import datetime, timezone
+
+    from app.models import RoomLive
+    from app.services.live import purge_room_live_inputs
+    from tests.test_connect import member, room
+
+    fake = FakeStream()
+    stream_mod.set_stream(fake.real)
+    settings(streaming_simulated=False)
+    host = member(client, "Hôte")
+    r = room(client, host)
+    live = client.post(f"/connect/rooms/{r['id']}/lives", headers=host.h, json={
+        "title": "Veillée", "scheduled_at": datetime.now(timezone.utc).isoformat()}).json()
+    on = client.post(f"/connect/lives/{live['id']}/start", headers=host.h).json()
+    assert on["status"] == "live" and not on["simulated"] and fake.recording_modes == ["off"]
+    ingest = client.get(f"/connect/lives/{live['id']}/ingest", headers=host.h)
+    assert ingest.status_code == 200 and ingest.json()["rtmps_key"] == "KEY"
+    viewer = member(client, "Spectateur")
+    assert client.get(f"/connect/lives/{live['id']}/ingest", headers=viewer.h).status_code == 403
+    pb = client.post(f"/connect/lives/{live['id']}/playback", headers=viewer.h).json()
+    assert pb["master_url"].startswith("https://customer-demo.cloudflarestream.com/")
+    with SessionLocal() as db:
+        assert purge_room_live_inputs(db) == 0  # still on air
+    client.post(f"/connect/lives/{live['id']}/end", headers=host.h)
+    with SessionLocal() as db:
+        assert purge_room_live_inputs(db) == 1  # right after the end, no retention
+        assert purge_room_live_inputs(db) == 0
+        assert db.scalars(select(RoomLive)).one().provider_purged_at is not None
+    assert ("DELETE", "/client/v4/accounts/acc/stream/live_inputs/live123") in fake.calls

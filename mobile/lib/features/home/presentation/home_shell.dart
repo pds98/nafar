@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/l10n.dart';
 
 /// Bottom-navigation shell — tabs of the prototype:
-/// Accueil · Découvrir · Live · Coran · Mon espace.
+/// Accueil · Communauté · Live · Coran · Mon espace.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.navigationShell});
 
@@ -28,8 +28,8 @@ class HomeShell extends StatelessWidget {
             label: l10n.navHome,
           ),
           NavigationDestination(
-            icon: const Icon(Icons.explore_outlined),
-            selectedIcon: const Icon(Icons.explore),
+            icon: const Icon(Icons.groups_outlined),
+            selectedIcon: const Icon(Icons.groups),
             label: l10n.navDiscover,
           ),
           NavigationDestination(

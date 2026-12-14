@@ -1064,3 +1064,225 @@ class StepProgress(Base):
     review_level: Mapped[int] = mapped_column(Integer, default=0)
     last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
+# ---------------------------------------------------------------------------------------------
+# Nafar Connect: the international community
+#
+#   connect_profiles (adults only, community rules accepted)
+#   rooms (family: private, invite code · community: public or private · regional: public, opened
+#          by a regional coordinator) -> room_members -> room_posts -> post_likes
+#                                    -> room_lives (hosted by members) -> room_live_likes
+#   reports -> reviewed by room moderators or platform moderators (connect:moderate)
+#
+# No ranking anywhere: rooms are listed by name, lives by time. Likes and view counts exist only
+# outside recitation; during a recitation only the silent Light remains. A child never has an
+# account: a parent or guardian may show their child in a live, with consent, and outside family
+# rooms a platform moderator approves that live first. Room lives are not recorded.
+# ---------------------------------------------------------------------------------------------
+class ConnectStatus(str, enum.Enum):
+    ACTIVE = "active"
+    BANNED = "banned"  # by a platform moderator, with a reason
+
+
+class RoomKind(str, enum.Enum):
+    FAMILY = "family"
+    COMMUNITY = "community"
+    REGIONAL = "regional"
+
+
+class RoomStatus(str, enum.Enum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"  # by a platform moderator: hidden, read-only for its members
+    ARCHIVED = "archived"  # by its owner
+
+
+class MemberRole(str, enum.Enum):
+    OWNER = "owner"
+    MODERATOR = "moderator"
+    MEMBER = "member"
+
+
+class PostStatus(str, enum.Enum):
+    VISIBLE = "visible"
+    HIDDEN = "hidden"  # several reports: hidden until a moderator looks at it
+    REMOVED = "removed"  # by a moderator, or deleted by its author
+
+
+class RoomLiveStatus(str, enum.Enum):
+    PENDING_REVIEW = "pending_review"  # a child appears and the room is not a family room
+    SCHEDULED = "scheduled"
+    LIVE = "live"
+    ENDED = "ended"
+    REJECTED = "rejected"
+
+
+class ReportTarget(str, enum.Enum):
+    POST = "post"
+    LIVE = "live"
+    ROOM = "room"
+    MEMBER = "member"
+
+
+class ReportReason(str, enum.Enum):
+    SPAM = "spam"
+    HARASSMENT = "harassment"
+    HATE = "hate"
+    INAPPROPRIATE = "inappropriate"
+    MINOR_SAFETY = "minor_safety"
+    OTHER = "other"
+
+
+class ReportStatus(str, enum.Enum):
+    OPEN = "open"
+    ACTIONED = "actioned"
+    DISMISSED = "dismissed"
+
+
+class ConnectProfile(Base):
+    """Community identity: a display name, never a phone number. Adults only (declared)."""
+
+    __tablename__ = "connect_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(80))
+    region: Mapped[str] = mapped_column(String(100), default="")  # city or region, as the person writes it
+    country: Mapped[str | None] = mapped_column(String(2))
+    adult_confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rules_version: Mapped[str] = mapped_column(String(20))
+    status: Mapped[ConnectStatus] = mapped_column(_enum(ConnectStatus, "connect_status"), default=ConnectStatus.ACTIVE)
+    status_reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+    __table_args__ = (
+        CheckConstraint("kind <> 'regional' OR (region IS NOT NULL AND NOT is_private)", name="room_regional_public"),
+        CheckConstraint("kind <> 'family' OR is_private", name="room_family_private"),
+        CheckConstraint("NOT is_private OR invite_code IS NOT NULL", name="room_private_has_code"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[RoomKind] = mapped_column(_enum(RoomKind, "room_kind"))
+    name: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    language: Mapped[str] = mapped_column(String(8))
+    region: Mapped[str | None] = mapped_column(String(100), index=True)  # required for regional rooms
+    country: Mapped[str | None] = mapped_column(String(2))
+    is_private: Mapped[bool] = mapped_column(Boolean)
+    invite_code: Mapped[str | None] = mapped_column(String(16), unique=True)
+    members_can_host: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[RoomStatus] = mapped_column(_enum(RoomStatus, "room_status"), default=RoomStatus.ACTIVE)
+    status_reason: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RoomMember(Base):
+    __tablename__ = "room_members"
+    __table_args__ = (Index("uq_room_one_owner", "room_id", unique=True, postgresql_where=text("role = 'owner'")),)
+
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                               index=True)
+    role: Mapped[MemberRole] = mapped_column(_enum(MemberRole, "member_role"), default=MemberRole.MEMBER)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RoomBan(Base):
+    """Removed from a room by its moderators: cannot join again, even with the invite code."""
+
+    __tablename__ = "room_bans"
+
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    banned_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RoomPost(Base):
+    __tablename__ = "room_posts"
+    __table_args__ = (Index("ix_room_posts_room_created", "room_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[PostStatus] = mapped_column(_enum(PostStatus, "post_status"), default=PostStatus.VISIBLE)
+    removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    removal_reason: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PostLike(Base):
+    __tablename__ = "post_likes"
+
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("room_posts.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RoomLive(Base):
+    """A live hosted by a member in their room. Never recorded; streaming simulated or Cloudflare."""
+
+    __tablename__ = "room_lives"
+    __table_args__ = (
+        # at most one live on air per room
+        Index("uq_room_one_live", "room_id", unique=True, postgresql_where=text("status = 'live'")),
+        CheckConstraint("NOT features_minor OR consent_text_version IS NOT NULL", name="room_live_minor_consent"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[RoomLiveStatus] = mapped_column(_enum(RoomLiveStatus, "room_live_status"))
+    # A child appears: the host is their parent or guardian and accepted this consent text version.
+    features_minor: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    recitation_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    provider: Mapped[str] = mapped_column(String(40), default="simulated")
+    provider_ref: Mapped[str] = mapped_column(String(120))
+    provider_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by_moderator: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RoomLiveLike(Base):
+    """A like on a room live, only accepted outside recitation."""
+
+    __tablename__ = "room_live_likes"
+
+    live_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("room_lives.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    __table_args__ = (
+        # one open report per person and target
+        Index("uq_report_open", "target_type", "target_id", "reporter_id", unique=True,
+              postgresql_where=text("status = 'open'")),
+        Index("ix_reports_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    target_type: Mapped[ReportTarget] = mapped_column(_enum(ReportTarget, "report_target"))
+    target_id: Mapped[uuid.UUID] = mapped_column()
+    room_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rooms.id", ondelete="CASCADE"), index=True)
+    reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    reason: Mapped[ReportReason] = mapped_column(_enum(ReportReason, "report_reason"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[ReportStatus] = mapped_column(_enum(ReportStatus, "report_status"), default=ReportStatus.OPEN)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -11,15 +11,24 @@ from app.models import (
     ApplicationStatus,
     CapacityStatus,
     CompetitionStatus,
+    ConnectStatus,
     CourseLevel,
     CourseStatus,
     Decision,
     EnrollmentStatus,
     EventStatus,
     LiveStatus,
+    MemberRole,
+    PostStatus,
     RelayStatus,
+    ReportReason,
+    ReportStatus,
+    ReportTarget,
     Riwaya,
     Role,
+    RoomKind,
+    RoomLiveStatus,
+    RoomStatus,
     ScanDirection,
     ScanResult,
     ScopeType,
@@ -1014,3 +1023,186 @@ class TeachingLearnerOut(BaseModel):
 class TeachingCourseOut(BaseModel):
     course: CourseOut
     learners: list[TeachingLearnerOut]
+
+
+# ---------------------------------------------------------------- Nafar Connect
+Country = Field(default=None, pattern=r"^[A-Z]{2}$")
+
+
+class ConnectProfileIn(BaseModel):
+    display_name: str = Field(min_length=2, max_length=80)
+    region: str = Field(default="", max_length=100)
+    country: str | None = Country
+    adult: bool  # "I am 18 or older": children never have their own community account
+    rules_version: str = Field(max_length=20)
+
+
+class ConnectProfileOut(ORM):
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    country: str | None
+    rules_version: str
+    status: ConnectStatus
+    status_reason: str
+    created_at: datetime
+
+
+class RoomIn(BaseModel):
+    kind: RoomKind
+    name: str = Field(min_length=3, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    language: Language
+    region: str | None = Field(default=None, min_length=2, max_length=100)
+    country: str | None = Country
+    is_private: bool = False  # family rooms are always private, regional rooms always public
+    members_can_host: bool = False
+
+
+class RoomUpdateIn(BaseModel):
+    name: str = Field(min_length=3, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    language: Language
+    members_can_host: bool = False
+
+
+class RoomOut(BaseModel):
+    """`member_count` is shown on the room itself; lists never sort by it."""
+
+    id: uuid.UUID
+    kind: RoomKind
+    name: str
+    description: str
+    language: str
+    region: str | None
+    country: str | None
+    is_private: bool
+    members_can_host: bool
+    status: RoomStatus
+    status_reason: str
+    member_count: int
+    live_now: bool
+    my_role: MemberRole | None
+    invite_code: str | None  # only for the room's owner and moderators
+    created_at: datetime
+
+
+class JoinIn(BaseModel):
+    invite_code: str | None = Field(default=None, max_length=16)
+
+
+class RoomMemberOut(BaseModel):
+    """Display name and region only: never a phone number."""
+
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    role: MemberRole
+    joined_at: datetime
+
+
+class MemberRoleIn(BaseModel):
+    role: Literal["moderator", "member"]
+
+
+class ModerationNoteIn(BaseModel):
+    reason: str = Field(default="", max_length=500)
+
+
+class PostIn(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class PostOut(BaseModel):
+    id: uuid.UUID
+    room_id: uuid.UUID
+    author_id: uuid.UUID
+    author_name: str
+    body: str  # empty when removed
+    status: PostStatus
+    likes: int
+    liked_by_me: bool
+    mine: bool
+    created_at: datetime
+
+
+class LikeOut(BaseModel):
+    liked: bool
+    likes: int | None  # None during a recitation: no counter is shown
+
+
+class RoomLiveIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    scheduled_at: AwareDatetime
+    features_minor: bool = False
+    consent: ConsentIn | None = None  # required when a child appears, from their parent or guardian
+
+
+class RoomLiveOut(BaseModel):
+    """Counters are null during a recitation: only the silent Light remains."""
+
+    id: uuid.UUID
+    room_id: uuid.UUID
+    room_name: str
+    host_id: uuid.UUID
+    host_name: str
+    title: str
+    scheduled_at: datetime
+    status: RoomLiveStatus
+    features_minor: bool
+    review_note: str
+    recitation_active: bool
+    started_at: datetime | None
+    ended_at: datetime | None
+    viewers: int | None
+    likes: int | None
+    lights: int | None
+    liked_by_me: bool
+    lit_by_me: bool
+    can_host: bool  # this person drives the live (host)
+    can_moderate: bool  # this person may end it (room or platform moderator)
+    simulated: bool
+
+
+class RoomLiveReviewIn(BaseModel):
+    approve: bool
+    note: str = Field(default="", max_length=500)
+
+
+class ReportIn(BaseModel):
+    target_type: ReportTarget
+    target_id: uuid.UUID
+    reason: ReportReason
+    note: str = Field(default="", max_length=500)
+
+
+class ReportOut(BaseModel):
+    id: uuid.UUID
+    target_type: ReportTarget
+    target_id: uuid.UUID
+    room_id: uuid.UUID
+    room_name: str
+    reason: ReportReason
+    note: str
+    status: ReportStatus
+    reports_on_target: int
+    excerpt: str  # the reported post, live title, room name or member name, for the moderator
+    review_note: str
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class ReportReviewIn(BaseModel):
+    action: Literal["dismiss", "remove_post", "restore_post", "end_live", "remove_member", "suspend_room",
+                    "ban_user"]
+    note: str = Field(default="", max_length=500)
+
+
+class RoomStatusIn(BaseModel):
+    status: Literal["active", "suspended"]
+    reason: str = Field(default="", max_length=500)
+
+
+class ConnectBanIn(BaseModel):
+    banned: bool
+    reason: str = Field(default="", max_length=500)

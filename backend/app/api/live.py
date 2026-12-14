@@ -23,7 +23,17 @@ from app.audit import audit
 from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, not_found
-from app.models import Event, EventStatus, LiveSession, LiveStatus, RelaySegment, RelayStatus, utcnow
+from app.models import (
+    Event,
+    EventStatus,
+    LiveSession,
+    LiveStatus,
+    RelaySegment,
+    RelayStatus,
+    RoomLive,
+    RoomLiveStatus,
+    utcnow,
+)
 from app.providers.stream import StreamError
 from app.providers.stream import stream as live_stream
 from app.rbac import P, Target
@@ -375,12 +385,21 @@ def advance(session_id: uuid.UUID, p: Principal = Depends(current_principal), db
 
 
 # ------------------------------------------------------------------ simulated provider
-def _check_token(s: LiveSession, token: str) -> None:
+def _sim_source(db: Session, stream_id: uuid.UUID, token: str) -> None:
+    """The simulated provider serves main stage sessions and room lives (Nafar Connect) alike."""
     if not get_settings().streaming_simulated:
         raise not_found("stream")
-    if parse_playback_token(token, s.id) is None:
+    s = db.get(LiveSession, stream_id)
+    if s is not None:
+        on_air = s.status == LiveStatus.LIVE
+    else:
+        room_live = db.get(RoomLive, stream_id)
+        if room_live is None:
+            raise not_found("live_session")
+        on_air = room_live.status == RoomLiveStatus.LIVE
+    if parse_playback_token(token, stream_id) is None:
         raise DomainError(403, "invalid_playback_token", "Playback token invalid or expired")
-    if s.status != LiveStatus.LIVE:
+    if not on_air:
         raise DomainError(410, "not_live", "This live session is not on air")
 
 
@@ -389,8 +408,7 @@ _M3U8 = "application/vnd.apple.mpegurl"
 
 @router.get("/sim-stream/{session_id}/master.m3u8", include_in_schema=False)
 def sim_master(session_id: uuid.UUID, token: str = Query(max_length=300), db: Session = Depends(get_db)):
-    s = _load(db, session_id)
-    _check_token(s, token)
+    _sim_source(db, session_id, token)
     lines = ["#EXTM3U", "#EXT-X-VERSION:3"]
     for name, kbps in AUDIO_RENDITIONS:  # lowest first: players start cautiously on weak networks
         lines += [f'#EXT-X-STREAM-INF:BANDWIDTH={kbps * 1000 + 16000},CODECS="mp4a.40.2"',
@@ -401,8 +419,7 @@ def sim_master(session_id: uuid.UUID, token: str = Query(max_length=300), db: Se
 @router.get("/sim-stream/{session_id}/{rendition}/live.m3u8", include_in_schema=False)
 def sim_playlist(session_id: uuid.UUID, rendition: str, token: str = Query(max_length=300),
                  db: Session = Depends(get_db)):
-    s = _load(db, session_id)
-    _check_token(s, token)
+    _sim_source(db, session_id, token)
     if rendition not in dict(AUDIO_RENDITIONS):
         raise not_found("rendition")
     n = int(time.time() // SEGMENT_SECONDS)
@@ -424,8 +441,7 @@ def _segment_bytes(rendition: str) -> bytes:
 @router.get("/sim-stream/{session_id}/{rendition}/{seq}.ts", include_in_schema=False)
 def sim_segment(session_id: uuid.UUID, rendition: str, seq: int, token: str = Query(max_length=300),
                 db: Session = Depends(get_db)):
-    s = _load(db, session_id)
-    _check_token(s, token)
+    _sim_source(db, session_id, token)
     if rendition not in dict(AUDIO_RENDITIONS):
         raise not_found("rendition")
     return Response(_segment_bytes(rendition), media_type="video/mp2t", headers={"Cache-Control": "max-age=60"})

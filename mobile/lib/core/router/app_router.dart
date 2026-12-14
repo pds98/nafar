@@ -9,7 +9,9 @@ import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/phone_sign_in_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
-import '../../features/discover/presentation/discover_screen.dart';
+import '../../features/connect/presentation/connect_screen.dart';
+import '../../features/connect/presentation/room_live_screen.dart';
+import '../../features/connect/presentation/room_screen.dart';
 import '../../features/events/presentation/event_detail_screen.dart';
 import '../../features/events/presentation/events_list_screen.dart';
 import '../../features/home/presentation/home_shell.dart';
@@ -118,7 +120,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: Routes.discover,
-                builder: (_, __) => const DiscoverScreen(),
+                builder: (_, __) => const ConnectScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'rooms/:roomId',
+                    builder: (_, state) =>
+                        RoomScreen(roomId: state.pathParameters['roomId']!),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'lives/:liveId',
+                        parentNavigatorKey: rootKey, // full-screen
+                        builder: (_, state) => RoomLiveScreen(
+                            liveId: state.pathParameters['liveId']!),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

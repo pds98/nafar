@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import live_counters
 from app.config import get_settings
-from app.models import LightCount, LiveSession, LiveStatus, utcnow
+from app.models import LightCount, LiveSession, LiveStatus, RoomLive, RoomLiveStatus, utcnow
 from app.providers.stream import StreamError
 from app.providers.stream import stream as live_stream
 
@@ -52,6 +52,28 @@ def purge_live_inputs(db: Session, limit: int = 20) -> int:
             log.warning("could not purge live input of session %s; will retry", session_id)
             continue
         db.execute(update(LiveSession).where(LiveSession.id == session_id).values(provider_purged_at=utcnow()))
+        db.commit()
+        n += 1
+    return n
+
+
+def purge_room_live_inputs(db: Session, limit: int = 20) -> int:
+    """Room lives (Nafar Connect) are not recorded and leave nothing behind: their provider input is
+    deleted as soon as the live has ended or was stopped by a moderator."""
+    if get_settings().streaming_simulated:
+        return 0
+    due = db.execute(select(RoomLive.id, RoomLive.provider_ref).where(
+        RoomLive.provider == "cloudflare", RoomLive.status.in_((RoomLiveStatus.ENDED, RoomLiveStatus.REJECTED)),
+        RoomLive.provider_purged_at.is_(None)).limit(limit)).all()
+    db.rollback()
+    n = 0
+    for live_id, ref in due:
+        try:
+            live_stream().purge(ref)
+        except StreamError:
+            log.warning("could not purge live input of room live %s; will retry", live_id)
+            continue
+        db.execute(update(RoomLive).where(RoomLive.id == live_id).values(provider_purged_at=utcnow()))
         db.commit()
         n += 1
     return n

@@ -73,11 +73,13 @@ class CloudflareStream:
             raise StreamError(f"cloudflare {resp.status_code}: {errors}")
         return body.get("result") or {}
 
-    def create_live_input(self, name: str) -> str:
+    def create_live_input(self, name: str, record: bool = True) -> str:
+        """`record`: main stage lives are recorded for replays (validated before any publication),
+        playable only with a signed URL. Room lives are never recorded."""
         result = self._call("POST", "/live_inputs", json={
             "meta": {"name": name[:100]},
-            # Recorded for replays (validated before any publication), playable only with a signed URL.
-            "recording": {"mode": "automatic", "requireSignedURLs": True, "timeoutSeconds": 60},
+            "recording": {"mode": "automatic" if record else "off", "requireSignedURLs": True,
+                          "timeoutSeconds": 60},
         })
         return result["uid"]
 

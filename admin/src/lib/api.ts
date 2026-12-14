@@ -872,6 +872,122 @@ export interface JuryAssignmentOut {
 }
 
 // ---------------------------------------------------------------------------
+// Nafar Connect (community)
+// ---------------------------------------------------------------------------
+
+export type RoomKind = "family" | "community" | "regional";
+export type RoomStatus = "active" | "suspended" | "archived";
+export type MemberRole = "owner" | "moderator" | "member";
+export type RoomLiveStatus = "pending_review" | "scheduled" | "live" | "ended" | "rejected";
+export type ReportTarget = "post" | "live" | "room" | "member";
+export type ReportReason = "spam" | "harassment" | "hate" | "inappropriate" | "minor_safety" | "other";
+export type ReportStatus = "open" | "actioned" | "dismissed";
+export type ReportAction =
+  | "dismiss"
+  | "remove_post"
+  | "restore_post"
+  | "end_live"
+  | "remove_member"
+  | "suspend_room"
+  | "ban_user";
+
+/** Version of the community rules the app shows (backend RULES_VERSION). */
+export const CONNECT_RULES_VERSION = "2026-12-rules";
+
+export interface ConnectProfileIn {
+  display_name: string;
+  region: string;
+  country: string | null;
+  /** "I am 18 or older": children never have a community account. */
+  adult: boolean;
+  rules_version: string;
+}
+
+export interface ConnectProfileOut {
+  user_id: string;
+  display_name: string;
+  region: string;
+  country: string | null;
+  rules_version: string;
+  status: "active" | "banned";
+  status_reason: string;
+  created_at: string;
+}
+
+export interface RoomIn {
+  kind: RoomKind;
+  name: string;
+  description: string;
+  language: Language;
+  region: string | null;
+  country: string | null;
+  is_private: boolean;
+  members_can_host: boolean;
+}
+
+/** Lists are sorted by name, never by `member_count`. */
+export interface RoomOut {
+  id: string;
+  kind: RoomKind;
+  name: string;
+  description: string;
+  language: string;
+  region: string | null;
+  country: string | null;
+  is_private: boolean;
+  members_can_host: boolean;
+  status: RoomStatus;
+  status_reason: string;
+  member_count: number;
+  live_now: boolean;
+  my_role: MemberRole | null;
+  invite_code: string | null;
+  created_at: string;
+}
+
+/** Counters are null during a recitation: only the silent Light remains. */
+export interface RoomLiveOut {
+  id: string;
+  room_id: string;
+  room_name: string;
+  host_id: string;
+  host_name: string;
+  title: string;
+  scheduled_at: string;
+  status: RoomLiveStatus;
+  features_minor: boolean;
+  review_note: string;
+  recitation_active: boolean;
+  started_at: string | null;
+  ended_at: string | null;
+  viewers: number | null;
+  likes: number | null;
+  lights: number | null;
+  liked_by_me: boolean;
+  lit_by_me: boolean;
+  can_host: boolean;
+  can_moderate: boolean;
+  simulated: boolean;
+}
+
+/** The reporter is never part of a report seen by moderators. */
+export interface ReportOut {
+  id: string;
+  target_type: ReportTarget;
+  target_id: string;
+  room_id: string;
+  room_name: string;
+  reason: ReportReason;
+  note: string;
+  status: ReportStatus;
+  reports_on_target: number;
+  excerpt: string;
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // Nafar Academy
 // ---------------------------------------------------------------------------
 
@@ -1163,6 +1279,33 @@ export const api = {
       body: { person_name, relation },
     }),
   myConflicts: (competitionId: string) => request<ConflictOut[]>(`/competitions/${enc(competitionId)}/my-conflicts`),
+  // connect (community): moderation
+  /** 404 `connect_profile_not_found` before the person joined the community. */
+  myConnectProfile: () => request<ConnectProfileOut>("/connect/profile"),
+  saveConnectProfile: (body: ConnectProfileIn) =>
+    request<ConnectProfileOut>("/connect/profile", { method: "PUT", body }),
+  /** Public, active rooms, by name. */
+  listRooms: (kind?: RoomKind) => request<RoomOut[]>(`/connect/rooms${kind ? `?kind=${enc(kind)}` : ""}`),
+  /** Regional rooms: regional coordinator of that region (regional_room:create) or platform admin. */
+  createRoom: (body: RoomIn) => request<RoomOut>("/connect/rooms", { method: "POST", body }),
+  /** connect:moderate in the room's region. A reason is required to suspend; open lives end at once. */
+  setRoomStatus: (roomId: string, status: "active" | "suspended", reason: string) =>
+    request<RoomOut>(`/connect/rooms/${enc(roomId)}/status`, { method: "PUT", body: { status, reason } }),
+  /** Suspended rooms in my scope, by name. */
+  suspendedRooms: () => request<RoomOut[]>("/connect/moderation/rooms"),
+  /** Open reports in my scope: child safety first, then oldest first. */
+  listReports: (status: ReportStatus = "open") => request<ReportOut[]>(`/connect/reports?status=${enc(status)}`),
+  /** Closes every open report on the same target. */
+  reviewReport: (reportId: string, action: ReportAction, note: string) =>
+    request<ReportOut>(`/connect/reports/${enc(reportId)}/review`, { method: "PUT", body: { action, note } }),
+  /** Lives where a child appears, outside family rooms, waiting for approval. */
+  livesToReview: () => request<RoomLiveOut[]>("/connect/moderation/lives"),
+  /** A note is required to refuse. Nobody reviews their own live. */
+  reviewLive: (liveId: string, approve: boolean, note: string) =>
+    request<RoomLiveOut>(`/connect/lives/${enc(liveId)}/review`, { method: "PUT", body: { approve, note } }),
+  /** Platform-wide moderators only; a reason is required to ban. */
+  banFromCommunity: (userId: string, banned: boolean, reason: string) =>
+    request<ConnectProfileOut>(`/connect/users/${enc(userId)}/ban`, { method: "PUT", body: { banned, reason } }),
   // academy: surah metadata
   surahs: (riwaya: Riwaya) => request<SurahOut[]>(`/academy/surahs?riwaya=${enc(riwaya)}`),
   // academy: teacher profile (any signed-in user may apply)

@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; roles?: string[] }[] = [
   { href: "/jury", label: "Espace juré", roles: ["juror"] },
   { href: "/academy", label: "Academy (comité)", roles: ["committee", "platform_admin"] },
   { href: "/teaching", label: "Enseigner (Academy)" },
+  { href: "/community", label: "Communauté (modération)", roles: ["committee", "platform_admin", "regional_coord"] },
 ];
 
 /** Authenticated layout: sidebar + auth guard. The login page renders without it. */

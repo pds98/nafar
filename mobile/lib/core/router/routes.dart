@@ -1,4 +1,4 @@
-/// Route paths. Tabs follow the prototype: Accueil, Découvrir, Live, Coran,
+/// Route paths. Tabs follow the prototype: Accueil, Communauté, Live, Coran,
 /// Mon espace.
 abstract final class Routes {
   static const splash = '/splash';
@@ -13,6 +13,8 @@ abstract final class Routes {
   // Tabs
   static const events = '/events'; // Accueil (home)
   static const home = events;
+
+  /// "Communauté" tab: Nafar Connect (rooms, lives in rooms) and nearby centres.
   static const discover = '/discover';
   static const live = '/live';
 
@@ -40,6 +42,10 @@ abstract final class Routes {
       '$gates/${Uri.encodeComponent(eventVenueId)}';
   static String event(String id) => '$events/${Uri.encodeComponent(id)}';
   static String eventLive(String id) => '${event(id)}/live';
+  static String connectRoom(String id) =>
+      '$discover/rooms/${Uri.encodeComponent(id)}';
+  static String connectLive(String roomId, String liveId) =>
+      '${connectRoom(roomId)}/lives/${Uri.encodeComponent(liveId)}';
   static String academyCourse(String id) =>
       '$quran/courses/${Uri.encodeComponent(id)}';
   static String academyEnrollment(String id) =>
