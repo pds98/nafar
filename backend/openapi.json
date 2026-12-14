@@ -6276,6 +6276,2368 @@
     }
    }
   },
+  "/connect/profile": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "My Profile",
+    "operationId": "my_profile_connect_profile_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConnectProfileOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Set Profile",
+    "description": "Join the community, or update the profile. Needs the 18+ declaration and the current rules.",
+    "operationId": "set_profile_connect_profile_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConnectProfileIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConnectProfileOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/rooms": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Create Room",
+    "description": "Family rooms are private (invite code). Regional rooms are public and opened by a regional\ncoordinator of that region, or a platform admin. Community rooms are open to every member.",
+    "operationId": "create_room_connect_rooms_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Discover Rooms",
+    "description": "Public, active rooms, by name (never by size or activity).",
+    "operationId": "discover_rooms_connect_rooms_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/RoomKind"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "region",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Region"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 8
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 60
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RoomOut"
+         },
+         "title": "Response Discover Rooms Connect Rooms Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/mine": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "My Rooms",
+    "operationId": "my_rooms_connect_rooms_mine_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoomOut"
+         },
+         "type": "array",
+         "title": "Response My Rooms Connect Rooms Mine Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/rooms/{room_id}": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Get Room",
+    "operationId": "get_room_connect_rooms__room_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Update Room",
+    "operationId": "update_room_connect_rooms__room_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomUpdateIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/archive": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Archive Room",
+    "operationId": "archive_room_connect_rooms__room_id__archive_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/invite-code": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "New Invite Code",
+    "description": "A new code for a private room; the old one stops working (a code was shared too widely).",
+    "operationId": "new_invite_code_connect_rooms__room_id__invite_code_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/join": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Join Room",
+    "operationId": "join_room_connect_rooms__room_id__join_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/JoinIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/join": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Join By Code",
+    "description": "Join a private room with the code a member shared (family rooms).",
+    "operationId": "join_by_code_connect_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/rooms/{room_id}/leave": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Leave Room",
+    "operationId": "leave_room_connect_rooms__room_id__leave_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/members": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "List Members",
+    "description": "Members only. By name: moderators first, then everyone else.",
+    "operationId": "list_members_connect_rooms__room_id__members_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RoomMemberOut"
+         },
+         "title": "Response List Members Connect Rooms  Room Id  Members Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/members/{user_id}/role": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Set Member Role",
+    "operationId": "set_member_role_connect_rooms__room_id__members__user_id__role_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     },
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MemberRoleIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomMemberOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/members/{user_id}/remove": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Remove Member",
+    "description": "Remove someone from the room; they cannot come back, even with the invite code.",
+    "operationId": "remove_member_connect_rooms__room_id__members__user_id__remove_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     },
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ModerationNoteIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/bans/{user_id}": {
+   "delete": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Lift Ban",
+    "operationId": "lift_ban_connect_rooms__room_id__bans__user_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     },
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/posts": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "List Posts",
+    "description": "Newest first, by time only. Hidden posts are shown to moderators (to decide) and to their author.",
+    "operationId": "list_posts_connect_rooms__room_id__posts_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/PostOut"
+         },
+         "title": "Response List Posts Connect Rooms  Room Id  Posts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Create Post",
+    "operationId": "create_post_connect_rooms__room_id__posts_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PostIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PostOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/posts/{post_id}": {
+   "delete": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Delete Post",
+    "description": "The author deletes their own post (its text is erased).",
+    "operationId": "delete_post_connect_posts__post_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "post_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Post Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/posts/{post_id}/remove": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Remove Post",
+    "operationId": "remove_post_connect_posts__post_id__remove_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "post_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Post Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ModerationNoteIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/posts/{post_id}/restore": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Restore Post",
+    "description": "Show again a post hidden by reports, after reading it.",
+    "operationId": "restore_post_connect_posts__post_id__restore_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "post_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Post Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PostOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/posts/{post_id}/like": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Like Post",
+    "operationId": "like_post_connect_posts__post_id__like_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "post_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Post Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LikeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Unlike Post",
+    "operationId": "unlike_post_connect_posts__post_id__like_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "post_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Post Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LikeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/lives": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Create Live",
+    "description": "Plan a live in the room. When a child appears, the host is their parent or guardian and gives\nconsent; outside a family room a platform moderator approves the live before it can start.",
+    "operationId": "create_live_connect_rooms__room_id__lives_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomLiveIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Room Lives",
+    "description": "On air and upcoming lives of the room, by time.",
+    "operationId": "room_lives_connect_rooms__room_id__lives_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RoomLiveOut"
+         },
+         "title": "Response Room Lives Connect Rooms  Room Id  Lives Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Lives Feed",
+    "description": "Lives on air or coming up in my rooms and in public rooms, by time (never by audience).",
+    "operationId": "lives_feed_connect_lives_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoomLiveOut"
+         },
+         "type": "array",
+         "title": "Response Lives Feed Connect Lives Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/lives/{live_id}": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Get Live",
+    "operationId": "get_live_connect_lives__live_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/start": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Start Live",
+    "operationId": "start_live_connect_lives__live_id__start_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/end": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "End Live",
+    "description": "The host ends or cancels the live; a room or platform moderator can end it too.",
+    "operationId": "end_live_connect_lives__live_id__end_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ModerationNoteIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/recitation": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Set Recitation",
+    "description": "While someone recites: counters and likes disappear, only the silent Light remains.",
+    "operationId": "set_recitation_connect_lives__live_id__recitation_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/ingest": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Live Ingest",
+    "description": "Encoder settings (RTMPS or SRT) for the host only, read from the provider each time, audited.",
+    "operationId": "live_ingest_connect_lives__live_id__ingest_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/playback": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Live Playback",
+    "operationId": "live_playback_connect_lives__live_id__playback_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PlaybackIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaybackOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/heartbeat": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Live Heartbeat",
+    "description": "Players send one every ~30 s; viewers are counted once per minute (HyperLogLog, no user id).",
+    "operationId": "live_heartbeat_connect_lives__live_id__heartbeat_post",
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeartbeatIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/light": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Light",
+    "description": "NAFAR Light: one silent light per person and per live, allowed during a recitation too.",
+    "operationId": "light_connect_lives__live_id__light_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/lives/{live_id}/like": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Like Live",
+    "operationId": "like_live_connect_lives__live_id__like_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LikeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Unlike Live",
+    "operationId": "unlike_live_connect_lives__live_id__like_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LikeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/reports": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Create Report",
+    "description": "Report a post, a live, a room, or a member (with `room_id`). The room's moderators never see\nwho reported. A post with several reports is hidden until a moderator looks at it.",
+    "operationId": "create_report_connect_reports_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "uuid"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReportIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Create Report Connect Reports Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Platform Reports",
+    "description": "Platform moderators: open reports in their scope (a regional coordinator sees their region).",
+    "operationId": "platform_reports_connect_reports_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/ReportStatus",
+       "default": "open"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ReportOut"
+         },
+         "title": "Response Platform Reports Connect Reports Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/reports": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Room Reports",
+    "description": "The room's own moderators see reports about posts, lives and members of their room.",
+    "operationId": "room_reports_connect_rooms__room_id__reports_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/ReportStatus",
+       "default": "open"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ReportOut"
+         },
+         "title": "Response Room Reports Connect Rooms  Room Id  Reports Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/reports/{report_id}/review": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Review Report",
+    "description": "Decide on a report. The decision closes every open report on the same target.",
+    "operationId": "review_report_connect_reports__report_id__review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "report_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Report Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReportReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/rooms/{room_id}/status": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Set Room Status",
+    "operationId": "set_room_status_connect_rooms__room_id__status_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomStatusIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/users/{user_id}/ban": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Ban User",
+    "description": "Suspend (or restore) someone's access to the whole community. Platform-wide moderators only.",
+    "operationId": "ban_user_connect_users__user_id__ban_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConnectBanIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConnectProfileOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connect/moderation/rooms": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Suspended Rooms",
+    "description": "Suspended rooms in my scope, by name, so they can be reopened.",
+    "operationId": "suspended_rooms_connect_moderation_rooms_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoomOut"
+         },
+         "type": "array",
+         "title": "Response Suspended Rooms Connect Moderation Rooms Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/moderation/lives": {
+   "get": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Lives To Review",
+    "description": "Lives where a child appears, outside family rooms, waiting for approval (oldest first).",
+    "operationId": "lives_to_review_connect_moderation_lives_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/RoomLiveOut"
+         },
+         "type": "array",
+         "title": "Response Lives To Review Connect Moderation Lives Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/connect/lives/{live_id}/review": {
+   "put": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Review Live",
+    "operationId": "review_live_connect_lives__live_id__review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "live_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Live Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoomLiveReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RoomLiveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -7651,6 +10013,133 @@
     ],
     "title": "ConflictReviewIn"
    },
+   "ConnectBanIn": {
+    "properties": {
+     "banned": {
+      "type": "boolean",
+      "title": "Banned"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Reason",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "banned"
+    ],
+    "title": "ConnectBanIn"
+   },
+   "ConnectProfileIn": {
+    "properties": {
+     "display_name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 2,
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "maxLength": 100,
+      "title": "Region",
+      "default": ""
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "adult": {
+      "type": "boolean",
+      "title": "Adult"
+     },
+     "rules_version": {
+      "type": "string",
+      "maxLength": 20,
+      "title": "Rules Version"
+     }
+    },
+    "type": "object",
+    "required": [
+     "display_name",
+     "adult",
+     "rules_version"
+    ],
+    "title": "ConnectProfileIn"
+   },
+   "ConnectProfileOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "rules_version": {
+      "type": "string",
+      "title": "Rules Version"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ConnectStatus"
+     },
+     "status_reason": {
+      "type": "string",
+      "title": "Status Reason"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "country",
+     "rules_version",
+     "status",
+     "status_reason",
+     "created_at"
+    ],
+    "title": "ConnectProfileOut"
+   },
+   "ConnectStatus": {
+    "type": "string",
+    "enum": [
+     "active",
+     "banned"
+    ],
+    "title": "ConnectStatus"
+   },
    "ConsentIn": {
     "properties": {
      "accepted": {
@@ -8943,6 +11432,24 @@
     "title": "IngestOut",
     "description": "Where the venue's encoder sends the live (secret: treat like a password)."
    },
+   "JoinIn": {
+    "properties": {
+     "invite_code": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 16
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Code"
+     }
+    },
+    "type": "object",
+    "title": "JoinIn"
+   },
    "JurorIn": {
     "properties": {
      "user_id": {
@@ -9168,6 +11675,31 @@
      "lights"
     ],
     "title": "LightOut"
+   },
+   "LikeOut": {
+    "properties": {
+     "liked": {
+      "type": "boolean",
+      "title": "Liked"
+     },
+     "likes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Likes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "liked",
+     "likes"
+    ],
+    "title": "LikeOut"
    },
    "LiveSessionIn": {
     "properties": {
@@ -9410,6 +11942,44 @@
     ],
     "title": "ManifestOut",
     "description": "Signed staff list for offline gates.\n\n`payload` is a JSON string, signed as-is (no re-serialisation on the device):\n{\"format\", \"event_venue_id\", \"generated_at\", \"valid_tickets\": [ids], \"revoked_tickets\": [ids],\n \"codes\": [{\"hash\": pbkdf2 hex, \"tickets\": [ids by seat]}], \"code_iterations\"}.\nVerify `signature` (Ed25519, base64url) with the key from GET /tickets/signing-key."
+   },
+   "MemberRole": {
+    "type": "string",
+    "enum": [
+     "owner",
+     "moderator",
+     "member"
+    ],
+    "title": "MemberRole"
+   },
+   "MemberRoleIn": {
+    "properties": {
+     "role": {
+      "type": "string",
+      "enum": [
+       "moderator",
+       "member"
+      ],
+      "title": "Role"
+     }
+    },
+    "type": "object",
+    "required": [
+     "role"
+    ],
+    "title": "MemberRoleIn"
+   },
+   "ModerationNoteIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Reason",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "ModerationNoteIn"
    },
    "MySubmissionOut": {
     "properties": {
@@ -9919,6 +12489,91 @@
     "title": "PlaybackOut",
     "description": "Short-lived signed access to the stream. Renew before `expires_at` (same viewer id)."
    },
+   "PostIn": {
+    "properties": {
+     "body": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Body"
+     }
+    },
+    "type": "object",
+    "required": [
+     "body"
+    ],
+    "title": "PostIn"
+   },
+   "PostOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "room_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Room Id"
+     },
+     "author_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Author Id"
+     },
+     "author_name": {
+      "type": "string",
+      "title": "Author Name"
+     },
+     "body": {
+      "type": "string",
+      "title": "Body"
+     },
+     "status": {
+      "$ref": "#/components/schemas/PostStatus"
+     },
+     "likes": {
+      "type": "integer",
+      "title": "Likes"
+     },
+     "liked_by_me": {
+      "type": "boolean",
+      "title": "Liked By Me"
+     },
+     "mine": {
+      "type": "boolean",
+      "title": "Mine"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "room_id",
+     "author_id",
+     "author_name",
+     "body",
+     "status",
+     "likes",
+     "liked_by_me",
+     "mine",
+     "created_at"
+    ],
+    "title": "PostOut"
+   },
+   "PostStatus": {
+    "type": "string",
+    "enum": [
+     "visible",
+     "hidden",
+     "removed"
+    ],
+    "title": "PostStatus"
+   },
    "PostponeIn": {
     "properties": {
      "reason": {
@@ -10271,6 +12926,175 @@
     ],
     "title": "RenditionOut"
    },
+   "ReportIn": {
+    "properties": {
+     "target_type": {
+      "$ref": "#/components/schemas/ReportTarget"
+     },
+     "target_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Target Id"
+     },
+     "reason": {
+      "$ref": "#/components/schemas/ReportReason"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "target_type",
+     "target_id",
+     "reason"
+    ],
+    "title": "ReportIn"
+   },
+   "ReportOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "target_type": {
+      "$ref": "#/components/schemas/ReportTarget"
+     },
+     "target_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Target Id"
+     },
+     "room_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Room Id"
+     },
+     "room_name": {
+      "type": "string",
+      "title": "Room Name"
+     },
+     "reason": {
+      "$ref": "#/components/schemas/ReportReason"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ReportStatus"
+     },
+     "reports_on_target": {
+      "type": "integer",
+      "title": "Reports On Target"
+     },
+     "excerpt": {
+      "type": "string",
+      "title": "Excerpt"
+     },
+     "review_note": {
+      "type": "string",
+      "title": "Review Note"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "target_type",
+     "target_id",
+     "room_id",
+     "room_name",
+     "reason",
+     "note",
+     "status",
+     "reports_on_target",
+     "excerpt",
+     "review_note",
+     "created_at",
+     "reviewed_at"
+    ],
+    "title": "ReportOut"
+   },
+   "ReportReason": {
+    "type": "string",
+    "enum": [
+     "spam",
+     "harassment",
+     "hate",
+     "inappropriate",
+     "minor_safety",
+     "other"
+    ],
+    "title": "ReportReason"
+   },
+   "ReportReviewIn": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "dismiss",
+       "remove_post",
+       "restore_post",
+       "end_live",
+       "remove_member",
+       "suspend_room",
+       "ban_user"
+      ],
+      "title": "Action"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "ReportReviewIn"
+   },
+   "ReportStatus": {
+    "type": "string",
+    "enum": [
+     "open",
+     "actioned",
+     "dismissed"
+    ],
+    "title": "ReportStatus"
+   },
+   "ReportTarget": {
+    "type": "string",
+    "enum": [
+     "post",
+     "live",
+     "room",
+     "member"
+    ],
+    "title": "ReportTarget"
+   },
    "ResultRowOut": {
     "properties": {
      "submission_id": {
@@ -10465,6 +13289,526 @@
      "scope_id"
     ],
     "title": "RoleOut"
+   },
+   "RoomIn": {
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/RoomKind"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 3,
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Description",
+      "default": ""
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "fr",
+       "en",
+       "ar",
+       "wo"
+      ],
+      "title": "Language"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "is_private": {
+      "type": "boolean",
+      "title": "Is Private",
+      "default": false
+     },
+     "members_can_host": {
+      "type": "boolean",
+      "title": "Members Can Host",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "name",
+     "language"
+    ],
+    "title": "RoomIn"
+   },
+   "RoomKind": {
+    "type": "string",
+    "enum": [
+     "family",
+     "community",
+     "regional"
+    ],
+    "title": "RoomKind"
+   },
+   "RoomLiveIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "features_minor": {
+      "type": "boolean",
+      "title": "Features Minor",
+      "default": false
+     },
+     "consent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsentIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "scheduled_at"
+    ],
+    "title": "RoomLiveIn"
+   },
+   "RoomLiveOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "room_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Room Id"
+     },
+     "room_name": {
+      "type": "string",
+      "title": "Room Name"
+     },
+     "host_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Host Id"
+     },
+     "host_name": {
+      "type": "string",
+      "title": "Host Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RoomLiveStatus"
+     },
+     "features_minor": {
+      "type": "boolean",
+      "title": "Features Minor"
+     },
+     "review_note": {
+      "type": "string",
+      "title": "Review Note"
+     },
+     "recitation_active": {
+      "type": "boolean",
+      "title": "Recitation Active"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "viewers": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Viewers"
+     },
+     "likes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Likes"
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     },
+     "liked_by_me": {
+      "type": "boolean",
+      "title": "Liked By Me"
+     },
+     "lit_by_me": {
+      "type": "boolean",
+      "title": "Lit By Me"
+     },
+     "can_host": {
+      "type": "boolean",
+      "title": "Can Host"
+     },
+     "can_moderate": {
+      "type": "boolean",
+      "title": "Can Moderate"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "room_id",
+     "room_name",
+     "host_id",
+     "host_name",
+     "title",
+     "scheduled_at",
+     "status",
+     "features_minor",
+     "review_note",
+     "recitation_active",
+     "started_at",
+     "ended_at",
+     "viewers",
+     "likes",
+     "lights",
+     "liked_by_me",
+     "lit_by_me",
+     "can_host",
+     "can_moderate",
+     "simulated"
+    ],
+    "title": "RoomLiveOut",
+    "description": "Counters are null during a recitation: only the silent Light remains."
+   },
+   "RoomLiveReviewIn": {
+    "properties": {
+     "approve": {
+      "type": "boolean",
+      "title": "Approve"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "approve"
+    ],
+    "title": "RoomLiveReviewIn"
+   },
+   "RoomLiveStatus": {
+    "type": "string",
+    "enum": [
+     "pending_review",
+     "scheduled",
+     "live",
+     "ended",
+     "rejected"
+    ],
+    "title": "RoomLiveStatus"
+   },
+   "RoomMemberOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "role": {
+      "$ref": "#/components/schemas/MemberRole"
+     },
+     "joined_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Joined At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "role",
+     "joined_at"
+    ],
+    "title": "RoomMemberOut",
+    "description": "Display name and region only: never a phone number."
+   },
+   "RoomOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/RoomKind"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "language": {
+      "type": "string",
+      "title": "Language"
+     },
+     "region": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Region"
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "is_private": {
+      "type": "boolean",
+      "title": "Is Private"
+     },
+     "members_can_host": {
+      "type": "boolean",
+      "title": "Members Can Host"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RoomStatus"
+     },
+     "status_reason": {
+      "type": "string",
+      "title": "Status Reason"
+     },
+     "member_count": {
+      "type": "integer",
+      "title": "Member Count"
+     },
+     "live_now": {
+      "type": "boolean",
+      "title": "Live Now"
+     },
+     "my_role": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/MemberRole"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "invite_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Code"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "name",
+     "description",
+     "language",
+     "region",
+     "country",
+     "is_private",
+     "members_can_host",
+     "status",
+     "status_reason",
+     "member_count",
+     "live_now",
+     "my_role",
+     "invite_code",
+     "created_at"
+    ],
+    "title": "RoomOut",
+    "description": "`member_count` is shown on the room itself; lists never sort by it."
+   },
+   "RoomStatus": {
+    "type": "string",
+    "enum": [
+     "active",
+     "suspended",
+     "archived"
+    ],
+    "title": "RoomStatus"
+   },
+   "RoomStatusIn": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "active",
+       "suspended"
+      ],
+      "title": "Status"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Reason",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "RoomStatusIn"
+   },
+   "RoomUpdateIn": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 3,
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Description",
+      "default": ""
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "fr",
+       "en",
+       "ar",
+       "wo"
+      ],
+      "title": "Language"
+     },
+     "members_can_host": {
+      "type": "boolean",
+      "title": "Members Can Host",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "language"
+    ],
+    "title": "RoomUpdateIn"
    },
    "ScanBatchIn": {
     "properties": {

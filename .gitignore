@@ -14,3 +14,4 @@ backend/var/
 mobile/lib/l10n/app_localizations*.dart
 mobile/pubspec.lock
 backend/*.egg-info/
+backend/build/

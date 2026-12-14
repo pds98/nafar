@@ -37,6 +37,8 @@ class P(str, Enum):
     STREAM_PLAY = "stream:play"
     RELAY_APPROVE = "relay:approve"  # committee validates each Relay reciter before air
     FAMILY_ROOM_CREATE = "family_room:create"
+    REGIONAL_ROOM_CREATE = "regional_room:create"  # open the official room of a region
+    CONNECT_MODERATE = "connect:moderate"  # reports, minor lives, room suspension, community bans
     SUBMISSION_CREATE = "submission:create"
     CONSENT_MANAGE = "consent:manage"
     SUBMISSION_EVALUATE = "submission:evaluate"
@@ -89,6 +91,8 @@ _grant(P.VENUE_REPORT, R.VENUE_MANAGER, R.EVENT_STAFF)
 _grant(P.STREAM_MANAGE, R.MEDIA_TEAM)
 _grant(P.RELAY_APPROVE, R.COMMITTEE)
 _grant(P.FAMILY_ROOM_CREATE, R.LISTENER, R.RECITER, R.GUARDIAN)
+_grant(P.REGIONAL_ROOM_CREATE, R.REGIONAL_COORD, R.PLATFORM_ADMIN)
+_grant(P.CONNECT_MODERATE, R.REGIONAL_COORD, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.SUBMISSION_CREATE, R.RECITER, R.GUARDIAN, R.SCHOOL_REP, R.TEACHER)
 _grant(P.CONSENT_MANAGE, R.GUARDIAN)
 _grant(P.SUBMISSION_EVALUATE, R.JUROR)

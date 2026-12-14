@@ -355,3 +355,49 @@ API : `app/api/academy.py` (préfixe `/academy`), tests : `tests/test_academy.py
   fr/en/ar/wo ; console admin, pages « Academy (comité) » et « Enseigner (Academy) ».
 - **Démo** : `seed.py` ajoute un enseignant fictif validé (`enseignant@demo.nafar.test`) et deux
   parcours fictifs, un Hafs et un Warsh, même sur une base déjà remplie.
+
+## 13. Nafar Connect — la communauté internationale
+
+Salons de famille, de communauté et de région, messages, directs animés par les membres, signalements.
+API : `app/api/connect.py` (préfixe `/connect`), tests : `tests/test_connect.py`.
+
+- **Profil communauté** (`connect_profiles`) : un nom affiché et une ville ou région, jamais un numéro.
+  Réservé aux adultes (déclaration « 18 ans ou plus ») et aux règles acceptées (`RULES_VERSION`) ; une
+  nouvelle version des règles demande de les accepter à nouveau. Un enfant n'a jamais de compte.
+- **Salons** (`rooms`, `room_members`, `room_bans`) : famille = toujours privé, entrée avec un code
+  d'invitation (10 caractères sans 0/O ni 1/I, nouveau code possible, essais limités) ; communauté =
+  public ou privé ; région = public, ouvert par la coordination de la région (`regional_room:create`)
+  ou l'administration. Un propriétaire, des modérateurs nommés par lui, des membres. Une personne
+  retirée ne peut pas revenir, même avec le code. Au plus 10 salons par personne.
+- **Messages** (`room_posts`, `post_likes`) : texte seul, 1000 caractères, du plus récent au plus ancien.
+  « J'aime » possibles (hors récitation, il n'y a pas de récitation dans un message). Trois
+  signalements masquent un message jusqu'à la décision d'un modérateur ; un message retiré ou supprimé
+  perd son texte.
+- **Directs des salons** (`room_lives`, `room_live_likes`) : le propriétaire et les modérateurs animent,
+  ou tous les membres si le salon l'autorise. Un seul direct à la fois par salon. Jamais enregistrés :
+  chez Cloudflare l'entrée est créée sans enregistrement et le worker la supprime dès la fin
+  (`purge_room_live_inputs`). Hors récitation : nombre de personnes qui écoutent et « J'aime » ; pendant
+  une récitation (bouton de l'hôte) : aucun compteur, « J'aime » refusés, seule la Light silencieuse
+  reste. Lecture par jeton signé, comme la grande scène (même fournisseur simulé `/sim-stream`).
+- **Enfants** : un enfant peut apparaître dans un direct si l'hôte est son parent ou tuteur et accepte
+  le texte d'accord (`CONSENT_TEXT_VERSION`, audité). Hors salon familial, le direct attend la
+  validation d'un modérateur de la plateforme avant de pouvoir démarrer. Un tel direct n'est visible que
+  des membres du salon, jamais dans les listes publiques.
+- **Signalements** (`reports`) : message, direct, salon ou membre, avec un motif (dont « sécurité d'un
+  enfant », traité en premier). Les modérateurs du salon voient les signalements de leur salon sans
+  savoir qui a signalé ; une décision ferme tous les signalements du même contenu.
+- **Modération de la plateforme** (`connect:moderate` : comité, administration, coordination régionale
+  pour sa région) : valider les directs avec enfant, suspendre ou rouvrir un salon (motif obligatoire,
+  directs arrêtés), traiter les signalements. Exclure une personne de toute la communauté demande la
+  permission sur toute la plateforme (comité, administration).
+- **Jamais de classement** : salons triés par nom, directs par heure, membres par nom ; le nombre de
+  membres s'affiche sur un salon mais aucune liste n'est triée par taille, audience ou « J'aime ».
+- **Interfaces** : appli mobile, onglet « Communauté » (anciennement « Découvrir » : directs, mes salons,
+  salons publics, puis centres près de moi), salon, direct ; fr/en/ar/wo. Console admin, page
+  « Communauté (modération) ».
+- **Démo** : `seed.py` ajoute trois profils fictifs, un salon régional (Dakar), un salon communautaire
+  (Diaspora Canada), un salon familial (code `DEMOFAMILLE`), quelques messages et un direct prévu.
+- **Limites de cette version** : l'hôte diffuse depuis un encodeur (OBS, Larix) avec les paramètres
+  RTMPS/SRT de `GET /connect/lives/{id}/ingest` ; la diffusion directement depuis la caméra du téléphone
+  viendra ensuite. Pas de photos ni de vidéos dans les messages. Pas de « Surprise » (inviter un talent
+  d'un salon sur la grande scène) pour l'instant.

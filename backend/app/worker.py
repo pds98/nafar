@@ -12,7 +12,7 @@ import logging
 import time
 
 from app.db import SessionLocal
-from app.services.live import purge_live_inputs, snapshot_lights
+from app.services.live import purge_live_inputs, purge_room_live_inputs, snapshot_lights
 from app.services.media import process_pending, purge_deletions
 from app.services.notifications import dispatch_outbox
 from app.services.reservations import release_expired
@@ -61,6 +61,12 @@ def run_once() -> dict[str, int]:
         except Exception:
             db.rollback()
             log.exception("purge_live_inputs failed")
+    with SessionLocal() as db:
+        try:
+            out["live_purged"] += purge_room_live_inputs(db)  # room lives: nothing kept after the end
+        except Exception:
+            db.rollback()
+            log.exception("purge_room_live_inputs failed")
     return out
 
 

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
+from app.api.connect import RULES_VERSION
 from app.api.venues import CHECKLIST
 from app.db import SessionLocal
 from app.models import (
@@ -15,6 +16,7 @@ from app.models import (
     CapacityStatus,
     Competition,
     CompetitionStatus,
+    ConnectProfile,
     Course,
     CourseLevel,
     CourseStatus,
@@ -23,10 +25,17 @@ from app.models import (
     EventStatus,
     EventVenue,
     LiveSession,
+    MemberRole,
     RelaySegment,
     Riwaya,
     Role,
     RoleAssignment,
+    Room,
+    RoomKind,
+    RoomLive,
+    RoomLiveStatus,
+    RoomMember,
+    RoomPost,
     RubricCriterion,
     ScopeType,
     TeacherProfile,
@@ -85,13 +94,62 @@ def seed_academy(db, committee) -> bool:
     return True
 
 
+def seed_connect(db) -> bool:
+    """Nafar Connect demo: FICTIONAL profiles, a regional, a community and a family room, a few posts
+    and one planned live. Nothing here shows a child."""
+    if db.scalars(select(Room).where(Room.name.like("[DÉMO]%"))).first():
+        return False
+    now = datetime.now(timezone.utc)
+    coord = user(db, "Coordination Dakar Démo", "coord@demo.nafar.test", Role.REGIONAL_COORD, ScopeType.REGION, "Dakar")
+    awa = user(db, "Awa Démo", "awa@demo.nafar.test", Role.LISTENER)
+    ibrahima = user(db, "Ibrahima Démo", "ibrahima@demo.nafar.test", Role.LISTENER)
+    for u, name, region, country in ((coord, "Coordination Dakar (démo)", "Dakar", "SN"),
+                                     (awa, "Awa (démo)", "Montréal", "CA"), (ibrahima, "Ibrahima (démo)", "Thiès", "SN")):
+        if db.get(ConnectProfile, u.id) is None:
+            db.add(ConnectProfile(user_id=u.id, display_name=name, region=region, country=country,
+                                  adult_confirmed_at=now, rules_version=RULES_VERSION))
+    rooms = [
+        (Room(kind=RoomKind.REGIONAL, name="[DÉMO] Dakar", language="wo", region="Dakar", country="SN",
+              is_private=False, description="Salon régional fictif de Dakar.", created_by=coord.id),
+         coord, [awa, ibrahima]),
+        (Room(kind=RoomKind.COMMUNITY, name="[DÉMO] Diaspora Canada", language="fr", region="Montréal", country="CA",
+              is_private=False, members_can_host=True, description="Salon communautaire fictif.", created_by=awa.id),
+         awa, [ibrahima]),
+        (Room(kind=RoomKind.FAMILY, name="[DÉMO] Famille Fictive", language="fr", is_private=True,
+              invite_code="DEMOFAMILLE", description="Salon familial fictif.", created_by=ibrahima.id),
+         ibrahima, [awa]),
+    ]
+    for r, owner, others in rooms:
+        db.add(r)
+        db.flush()
+        db.add(RoomMember(room_id=r.id, user_id=owner.id, role=MemberRole.OWNER))
+        for o in others:
+            db.add(RoomMember(room_id=r.id, user_id=o.id, role=MemberRole.MEMBER))
+    dakar, diaspora, _ = (r for r, _, _ in rooms)
+    db.add_all([
+        RoomPost(room_id=dakar.id, author_id=coord.id, body="Bienvenue dans le salon de Dakar (message fictif).",
+                 created_at=now - timedelta(hours=2)),
+        RoomPost(room_id=dakar.id, author_id=ibrahima.id, body="Salam ! Qui vient à la soirée de Pikine ?",
+                 created_at=now - timedelta(hours=1)),
+        RoomPost(room_id=diaspora.id, author_id=awa.id, body="On se retrouve samedi pour écouter le direct ensemble.",
+                 created_at=now - timedelta(minutes=30)),
+        RoomLive(room_id=diaspora.id, host_id=awa.id, title="[DÉMO] Veillée de la diaspora",
+                 scheduled_at=now + timedelta(days=1), status=RoomLiveStatus.SCHEDULED, provider="pending",
+                 provider_ref=""),
+    ])
+    db.flush()
+    return True
+
+
 def main():
     with SessionLocal() as db:
         if db.scalars(select(Event).where(Event.title.like("[DÉMO]%"))).first():
             committee = user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
             seeded = seed_academy(db, committee)
+            connect = seed_connect(db)
             db.commit()
-            print("Demo data already present." + (" Added the Academy demo." if seeded else ""))
+            print("Demo data already present." + (" Added the Academy demo." if seeded else "")
+                  + (" Added the Connect demo." if connect else ""))
             return
         org = user(db, "Organisatrice Démo", "organisatrice@demo.nafar.test", Role.ORGANIZER)
         user(db, "Organisateur Démo 2", "organisateur2@demo.nafar.test", Role.ORGANIZER)
@@ -161,6 +219,7 @@ def main():
         for n in (1, 2, 3):
             user(db, f"Juré Démo {n}", f"jure{n}@demo.nafar.test", Role.JUROR, ScopeType.COMPETITION, str(comp.id))
         seed_academy(db, committee)
+        seed_connect(db)
         db.commit()
         print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
 
