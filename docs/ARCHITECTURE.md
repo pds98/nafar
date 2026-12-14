@@ -321,3 +321,37 @@ par variables d'environnement. L'API refuse de démarrer si un fournisseur activ
   enregistrements sont supprimés `NAFAR_STREAM_RETENTION_DAYS` jours (30) après la fin du direct.
 - **Déploiement** (`deploy/`) : Docker Compose sur un serveur, Caddy pour HTTPS, sauvegarde nocturne,
   `tools/grant_role.py` pour le premier administrateur. Guide pas à pas : `deploy/README.md`.
+
+## 12. Nafar Academy — première version
+
+Apprendre le Coran avec un enseignant validé, suivre sa mémorisation, sans classement.
+API : `app/api/academy.py` (préfixe `/academy`), tests : `tests/test_academy.py`.
+
+- **Enseignants** (`teacher_profiles`) : toute personne connectée dépose un profil (nom affiché, riwayat
+  enseignées, langues, ijaza déclarée). Le comité (`teacher:approve`, comité et admin plateforme) le
+  valide après vérification humaine de l'ijaza ; personne ne valide son propre profil. La validation
+  donne le rôle `teacher` ; un refus ou une suspension demande une note et retire le rôle, et une
+  suspension masque aussitôt les parcours. Changer ses riwayat ou son ijaza renvoie le profil au comité.
+- **Parcours** (`courses`, `course_steps`) : une seule riwaya par parcours, parmi celles validées pour
+  l'enseignant ; jamais de mélange Hafs/Warsh. Une étape n'est qu'une référence (sourate, premier et
+  dernier verset), vérifiée selon la numérotation de la riwaya du parcours : 6236 versets en Hafs
+  (compte koufi), 6214 en Warsh (compte médinois). Aucun texte coranique n'est stocké ni généré. Les
+  étapes et la riwaya sont figées à la publication ; un parcours archivé ne prend plus d'inscriptions.
+- **Métadonnées** (`app/data/quran_surahs.json`) : noms des sourates et nombre de versets par riwaya,
+  extraits du paquet npm `quran-meta` 7.1.0 (licence MIT) par `tools/gen_quran_meta.py`, qui lit les
+  tableaux de données sans exécuter le JavaScript du paquet et vérifie les totaux. À régénérer, jamais
+  à modifier à la main.
+- **Élèves et mineurs** (`learners`, `enrollments`) : un adulte s'inscrit lui-même ; un enfant est
+  inscrit par son parent ou tuteur, avec un accord sur un texte versionné (`CONSENT_TEXT_VERSION`) à
+  chaque inscription. L'enseignant voit un nom et la mention « mineur », jamais un numéro de téléphone
+  ni une date de naissance. Places limitées par parcours (ligne du parcours verrouillée pendant
+  l'inscription : jamais de dépassement). Un enseignant ne s'inscrit pas à son propre parcours. Le
+  parent peut retirer l'inscription ou effacer l'élève avec toute sa progression.
+- **Suivi** (`step_progress`) : l'élève (ou son parent) dit « en cours » ou « je la connais » ; seul
+  l'enseignant du parcours valide une étape, après écoute, ou la renvoie « à retravailler » avec un mot.
+  Les étapes validées reviennent en révision espacée (1, 3, 7, 14, 30 puis 60 jours ; « difficile »
+  repart à 1 jour). Pas de score, pas de comparaison : la classe de l'enseignant est triée par nom.
+- **Interfaces** : appli mobile, onglet « Coran » (catalogue, inscription, suivi, révisions) en
+  fr/en/ar/wo ; console admin, pages « Academy (comité) » et « Enseigner (Academy) ».
+- **Démo** : `seed.py` ajoute un enseignant fictif validé (`enseignant@demo.nafar.test`) et deux
+  parcours fictifs, un Hafs et un Warsh, même sur une base déjà remplie.

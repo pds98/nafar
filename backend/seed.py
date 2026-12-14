@@ -15,6 +15,10 @@ from app.models import (
     CapacityStatus,
     Competition,
     CompetitionStatus,
+    Course,
+    CourseLevel,
+    CourseStatus,
+    CourseStep,
     Event,
     EventStatus,
     EventVenue,
@@ -25,6 +29,8 @@ from app.models import (
     RoleAssignment,
     RubricCriterion,
     ScopeType,
+    TeacherProfile,
+    TeacherStatus,
     User,
     Venue,
     VenueChecklistItem,
@@ -32,6 +38,7 @@ from app.models import (
     VenueStatus,
 )
 from app.security import hash_password
+from app.services import academy as academy_meta
 
 PASSWORD = "demo-nafar-2027"
 
@@ -47,10 +54,44 @@ def user(db, name, email, role, scope_type=ScopeType.PLATFORM, scope_id=None):
     return u
 
 
+def seed_academy(db, committee) -> bool:
+    """Nafar Academy demo: one approved FICTIONAL teacher and two courses (one per riwaya, never mixed).
+
+    Steps are verse references only (checked against app/data/quran_surahs.json); no text is seeded.
+    """
+    if db.scalars(select(Course).where(Course.title.like("[DÉMO]%"))).first():
+        return False
+    t = user(db, "Enseignant Démo", "enseignant@demo.nafar.test", Role.TEACHER)
+    if db.get(TeacherProfile, t.id) is None:
+        db.add(TeacherProfile(user_id=t.id, display_name="Oustaz Démo (fictif)",
+                              bio="Enseignant fictif pour la démonstration.", riwayat=["hafs", "warsh"],
+                              ijaza="Ijaza fictive (démonstration)", languages=["fr", "wo"],
+                              status=TeacherStatus.APPROVED, reviewed_by=committee.id,
+                              reviewed_at=datetime.now(timezone.utc)))
+        db.flush()
+    plans = [
+        ("[DÉMO] Juz 'Amma pour débutants (Hafs)", Riwaya.HAFS, "fr", [1, 114, 113, 112, 111, 110, 109, 108]),
+        ("[DÉMO] Premières sourates (Warsh)", Riwaya.WARSH, "wo", [1, 114, 113, 112]),
+    ]
+    for title, riwaya, lang, surahs in plans:
+        c = Course(teacher_user_id=t.id, title=title, riwaya=riwaya, level=CourseLevel.BEGINNER, language=lang,
+                   description="Parcours fictif pour tester l'inscription et le suivi de mémorisation.",
+                   mode="Daara fictive, Thiès", min_age=6, max_age=99, max_learners=30,
+                   status=CourseStatus.PUBLISHED, published_at=datetime.now(timezone.utc))
+        c.steps = [CourseStep(position=i, surah=n, ayah_from=1, ayah_to=academy_meta.ayah_count(n, riwaya))
+                   for i, n in enumerate(surahs)]
+        db.add(c)
+    db.flush()
+    return True
+
+
 def main():
     with SessionLocal() as db:
         if db.scalars(select(Event).where(Event.title.like("[DÉMO]%"))).first():
-            print("Demo data already present.")
+            committee = user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
+            seeded = seed_academy(db, committee)
+            db.commit()
+            print("Demo data already present." + (" Added the Academy demo." if seeded else ""))
             return
         org = user(db, "Organisatrice Démo", "organisatrice@demo.nafar.test", Role.ORGANIZER)
         user(db, "Organisateur Démo 2", "organisateur2@demo.nafar.test", Role.ORGANIZER)
@@ -119,6 +160,7 @@ def main():
         db.flush()
         for n in (1, 2, 3):
             user(db, f"Juré Démo {n}", f"jure{n}@demo.nafar.test", Role.JUROR, ScopeType.COMPETITION, str(comp.id))
+        seed_academy(db, committee)
         db.commit()
         print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
 

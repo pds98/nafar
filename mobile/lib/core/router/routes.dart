@@ -15,6 +15,8 @@ abstract final class Routes {
   static const home = events;
   static const discover = '/discover';
   static const live = '/live';
+
+  /// "Coran" tab: Nafar Academy (courses, my learning).
   static const quran = '/quran';
   static const mySpace = '/me';
 
@@ -38,4 +40,8 @@ abstract final class Routes {
       '$gates/${Uri.encodeComponent(eventVenueId)}';
   static String event(String id) => '$events/${Uri.encodeComponent(id)}';
   static String eventLive(String id) => '${event(id)}/live';
+  static String academyCourse(String id) =>
+      '$quran/courses/${Uri.encodeComponent(id)}';
+  static String academyEnrollment(String id) =>
+      '$quran/learning/${Uri.encodeComponent(id)}';
 }

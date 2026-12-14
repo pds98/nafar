@@ -11,7 +11,10 @@ from app.models import (
     ApplicationStatus,
     CapacityStatus,
     CompetitionStatus,
+    CourseLevel,
+    CourseStatus,
     Decision,
+    EnrollmentStatus,
     EventStatus,
     LiveStatus,
     RelayStatus,
@@ -22,7 +25,9 @@ from app.models import (
     ScopeType,
     SensitiveActionKind,
     SensitiveActionStatus,
+    StepState,
     SubmissionStatus,
+    TeacherStatus,
     TicketStatus,
     VenueKind,
     VenueStatus,
@@ -853,3 +858,159 @@ class DecisionIn(BaseModel):
 
 
 JuryAssignmentOut.model_rebuild()
+
+
+# ---------------------------------------------------------------- Nafar Academy
+Language = Literal["fr", "en", "ar", "wo"]
+
+
+class SurahOut(BaseModel):
+    number: int
+    name_ar: str
+    name_translit: str
+    ayahs: int  # in the requested riwaya's counting
+
+
+class TeacherProfileIn(BaseModel):
+    display_name: str = Field(min_length=2, max_length=120)
+    bio: str = Field(default="", max_length=2000)
+    riwayat: list[Riwaya] = Field(min_length=1, max_length=2)
+    ijaza: str = Field(default="", max_length=2000)
+    languages: list[Language] = Field(min_length=1, max_length=4)
+
+
+class TeacherProfileOut(ORM):
+    user_id: uuid.UUID
+    display_name: str
+    bio: str
+    riwayat: list[Riwaya]
+    ijaza: str
+    languages: list[str]
+    status: TeacherStatus
+    review_note: str
+    reviewed_at: datetime | None
+    created_at: datetime
+
+
+class TeacherReviewIn(BaseModel):
+    status: Literal["approved", "rejected", "suspended"]
+    note: str = Field(default="", max_length=1000)
+
+
+class CourseStepIn(BaseModel):
+    surah: int = Field(ge=1, le=114)
+    ayah_from: int = Field(ge=1)
+    ayah_to: int = Field(ge=1)
+
+
+class CourseStepOut(ORM):
+    id: uuid.UUID
+    position: int
+    surah: int
+    ayah_from: int
+    ayah_to: int
+
+
+class CourseIn(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    riwaya: Riwaya
+    level: CourseLevel
+    language: Language
+    mode: str = Field(default="", max_length=120)
+    min_age: int | None = Field(default=None, ge=4, le=120)
+    max_age: int | None = Field(default=None, ge=4, le=120)
+    max_learners: int = Field(default=30, ge=1, le=500)
+
+    @model_validator(mode="after")
+    def _ages(self):
+        if self.min_age is not None and self.max_age is not None and self.min_age > self.max_age:
+            raise ValueError("min_age must not exceed max_age")
+        return self
+
+
+class CourseOut(ORM):
+    id: uuid.UUID
+    teacher_user_id: uuid.UUID
+    teacher_name: str
+    title: str
+    description: str
+    riwaya: Riwaya
+    level: CourseLevel
+    language: str
+    mode: str
+    min_age: int | None
+    max_age: int | None
+    max_learners: int
+    seats_left: int
+    status: CourseStatus
+    steps: list[CourseStepOut]
+    published_at: datetime | None
+
+
+class LearnerIn(BaseModel):
+    is_self: bool
+    full_name: str = Field(min_length=2, max_length=200)
+    birth_date: date
+
+
+class LearnerOut(BaseModel):
+    id: uuid.UUID
+    is_self: bool
+    full_name: str
+    birth_date: date
+    is_minor: bool
+
+
+class EnrollIn(BaseModel):
+    learner_id: uuid.UUID
+    consent: ConsentIn | None = None  # required for a minor, given by the parent or guardian
+
+
+class StepProgressOut(BaseModel):
+    step_id: uuid.UUID
+    state: StepState | None  # None: not started
+    teacher_note: str = ""
+    validated_at: datetime | None = None
+    next_review_at: datetime | None = None
+    review_due: bool = False
+
+
+class EnrollmentOut(BaseModel):
+    id: uuid.UUID
+    status: EnrollmentStatus
+    course: CourseOut
+    learner: LearnerOut
+    progress: list[StepProgressOut]
+    created_at: datetime
+
+
+class StepStateIn(BaseModel):
+    state: Literal["learning", "ready"]
+
+
+class ReviewIn(BaseModel):
+    result: Literal["good", "hard"]
+
+
+class TeacherValidateIn(BaseModel):
+    note: str = Field(default="", max_length=500)
+
+
+class TeacherRevisitIn(BaseModel):
+    note: str = Field(min_length=1, max_length=500)
+
+
+class TeachingLearnerOut(BaseModel):
+    """What a teacher sees of a learner: a name and whether a parent manages the account. No contact data."""
+
+    enrollment_id: uuid.UUID
+    learner_name: str
+    is_minor: bool
+    progress: list[StepProgressOut]
+    enrolled_at: datetime
+
+
+class TeachingCourseOut(BaseModel):
+    course: CourseOut
+    learners: list[TeachingLearnerOut]

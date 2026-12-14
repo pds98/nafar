@@ -5024,6 +5024,1258 @@
     }
    }
   },
+  "/academy/surahs": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "List Surahs",
+    "description": "Surah names and verse counts in the riwaya's own counting (source: quran-meta, MIT).",
+    "operationId": "list_surahs_academy_surahs_get",
+    "parameters": [
+     {
+      "name": "riwaya",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Riwaya"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SurahOut"
+         },
+         "title": "Response List Surahs Academy Surahs Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/teacher-profile": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "My Teacher Profile",
+    "operationId": "my_teacher_profile_academy_teacher_profile_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeacherProfileOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "put": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Apply As Teacher",
+    "description": "Apply, or update the profile. Changing the riwayat or the ijaza sends it back to the committee.",
+    "operationId": "apply_as_teacher_academy_teacher_profile_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeacherProfileIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeacherProfileOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/academy/teachers": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "List Teachers",
+    "operationId": "list_teachers_academy_teachers_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/TeacherStatus"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TeacherProfileOut"
+         },
+         "title": "Response List Teachers Academy Teachers Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/teachers/{user_id}/review": {
+   "put": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Review Teacher",
+    "description": "Approve after checking the ijaza with people, reject, or suspend (courses hidden at once).",
+    "operationId": "review_teacher_academy_teachers__user_id__review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeacherReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeacherProfileOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "List Courses",
+    "description": "Published courses of approved teachers. `all=true`: every course, for the committee.",
+    "operationId": "list_courses_academy_courses_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "riwaya",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Riwaya"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Riwaya"
+      }
+     },
+     {
+      "name": "level",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/CourseLevel"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Level"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     },
+     {
+      "name": "all",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "All"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CourseOut"
+         },
+         "title": "Response List Courses Academy Courses Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Create Course",
+    "operationId": "create_course_academy_courses_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CourseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses/{course_id}": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Get Course",
+    "operationId": "get_course_academy_courses__course_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Update Course",
+    "operationId": "update_course_academy_courses__course_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CourseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses/{course_id}/steps": {
+   "put": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Set Steps",
+    "description": "The memorisation plan, in order. Frozen once published, so progress always points at the same verses.",
+    "operationId": "set_steps_academy_courses__course_id__steps_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/CourseStepIn"
+        },
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses/{course_id}/publish": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Publish Course",
+    "operationId": "publish_course_academy_courses__course_id__publish_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses/{course_id}/archive": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Archive Course",
+    "description": "No new enrollments. Enrolled learners keep their progress and can still be validated.",
+    "operationId": "archive_course_academy_courses__course_id__archive_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/teaching/courses": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "My Courses",
+    "operationId": "my_courses_academy_teaching_courses_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CourseOut"
+         },
+         "type": "array",
+         "title": "Response My Courses Academy Teaching Courses Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/academy/teaching/courses/{course_id}": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Teaching Course",
+    "description": "The teacher's class: learners in alphabetical order (never sorted by progress).",
+    "operationId": "teaching_course_academy_teaching_courses__course_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TeachingCourseOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/teaching/enrollments/{enrollment_id}/steps/{step_id}/validate": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Validate Step",
+    "description": "The teacher listened to the learner (in class or by call) and validates the step.",
+    "operationId": "validate_step_academy_teaching_enrollments__enrollment_id__steps__step_id__validate_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "enrollment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Enrollment Id"
+      }
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Step Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeacherValidateIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StepProgressOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/teaching/enrollments/{enrollment_id}/steps/{step_id}/revisit": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Revisit Step",
+    "description": "Back to \"learning\", with a kind word on what to work on.",
+    "operationId": "revisit_step_academy_teaching_enrollments__enrollment_id__steps__step_id__revisit_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "enrollment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Enrollment Id"
+      }
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Step Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TeacherRevisitIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StepProgressOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/learners": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "My Learners",
+    "operationId": "my_learners_academy_learners_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LearnerOut"
+         },
+         "type": "array",
+         "title": "Response My Learners Academy Learners Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Create Learner",
+    "description": "An adult learns for themself; a parent or guardian adds each child.",
+    "operationId": "create_learner_academy_learners_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LearnerIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LearnerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/academy/learners/{learner_id}": {
+   "delete": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Delete Learner",
+    "description": "Erase a learner with their enrollments and progress (right to erasure, consent withdrawn).",
+    "operationId": "delete_learner_academy_learners__learner_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "learner_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Learner Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/courses/{course_id}/enroll": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Enroll",
+    "operationId": "enroll_academy_courses__course_id__enroll_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "course_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Course Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EnrollIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnrollmentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/enrollments": {
+   "get": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "My Enrollments",
+    "description": "Active enrollments of the account holder and of the children they manage.",
+    "operationId": "my_enrollments_academy_enrollments_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EnrollmentOut"
+         },
+         "type": "array",
+         "title": "Response My Enrollments Academy Enrollments Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/academy/enrollments/{enrollment_id}/withdraw": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Withdraw",
+    "operationId": "withdraw_academy_enrollments__enrollment_id__withdraw_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "enrollment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Enrollment Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnrollmentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/enrollments/{enrollment_id}/steps/{step_id}": {
+   "put": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Set Step State",
+    "description": "The learner (or their parent) says \"I'm learning it\" or \"I know it\". Only the teacher validates.",
+    "operationId": "set_step_state_academy_enrollments__enrollment_id__steps__step_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "enrollment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Enrollment Id"
+      }
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Step Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StepStateIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StepProgressOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/academy/enrollments/{enrollment_id}/steps/{step_id}/review": {
+   "post": {
+    "tags": [
+     "academy"
+    ],
+    "summary": "Review Step",
+    "description": "Spaced review of a validated step: \"good\" spaces the next review out, \"hard\" brings it back to tomorrow.",
+    "operationId": "review_step_academy_enrollments__enrollment_id__steps__step_id__review_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "enrollment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Enrollment Id"
+      }
+     },
+     {
+      "name": "step_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Step Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StepProgressOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -6421,6 +7673,276 @@
     "title": "ConsentIn",
     "description": "The parent or guardian ticks the consent text of this version (shown in the app)."
    },
+   "CourseIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Description",
+      "default": ""
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "level": {
+      "$ref": "#/components/schemas/CourseLevel"
+     },
+     "language": {
+      "type": "string",
+      "enum": [
+       "fr",
+       "en",
+       "ar",
+       "wo"
+      ],
+      "title": "Language"
+     },
+     "mode": {
+      "type": "string",
+      "maxLength": 120,
+      "title": "Mode",
+      "default": ""
+     },
+     "min_age": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 120.0,
+        "minimum": 4.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Age"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 120.0,
+        "minimum": 4.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "max_learners": {
+      "type": "integer",
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Max Learners",
+      "default": 30
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "riwaya",
+     "level",
+     "language"
+    ],
+    "title": "CourseIn"
+   },
+   "CourseLevel": {
+    "type": "string",
+    "enum": [
+     "beginner",
+     "intermediate",
+     "advanced"
+    ],
+    "title": "CourseLevel"
+   },
+   "CourseOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "teacher_user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Teacher User Id"
+     },
+     "teacher_name": {
+      "type": "string",
+      "title": "Teacher Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "level": {
+      "$ref": "#/components/schemas/CourseLevel"
+     },
+     "language": {
+      "type": "string",
+      "title": "Language"
+     },
+     "mode": {
+      "type": "string",
+      "title": "Mode"
+     },
+     "min_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Age"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "max_learners": {
+      "type": "integer",
+      "title": "Max Learners"
+     },
+     "seats_left": {
+      "type": "integer",
+      "title": "Seats Left"
+     },
+     "status": {
+      "$ref": "#/components/schemas/CourseStatus"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/CourseStepOut"
+      },
+      "type": "array",
+      "title": "Steps"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "teacher_user_id",
+     "teacher_name",
+     "title",
+     "description",
+     "riwaya",
+     "level",
+     "language",
+     "mode",
+     "min_age",
+     "max_age",
+     "max_learners",
+     "seats_left",
+     "status",
+     "steps",
+     "published_at"
+    ],
+    "title": "CourseOut"
+   },
+   "CourseStatus": {
+    "type": "string",
+    "enum": [
+     "draft",
+     "published",
+     "archived"
+    ],
+    "title": "CourseStatus"
+   },
+   "CourseStepIn": {
+    "properties": {
+     "surah": {
+      "type": "integer",
+      "maximum": 114.0,
+      "minimum": 1.0,
+      "title": "Surah"
+     },
+     "ayah_from": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Ayah From"
+     },
+     "ayah_to": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Ayah To"
+     }
+    },
+    "type": "object",
+    "required": [
+     "surah",
+     "ayah_from",
+     "ayah_to"
+    ],
+    "title": "CourseStepIn"
+   },
+   "CourseStepOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "position": {
+      "type": "integer",
+      "title": "Position"
+     },
+     "surah": {
+      "type": "integer",
+      "title": "Surah"
+     },
+     "ayah_from": {
+      "type": "integer",
+      "title": "Ayah From"
+     },
+     "ayah_to": {
+      "type": "integer",
+      "title": "Ayah To"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "position",
+     "surah",
+     "ayah_from",
+     "ayah_to"
+    ],
+    "title": "CourseStepOut"
+   },
    "CriterionIn": {
     "properties": {
      "code": {
@@ -6741,6 +8263,78 @@
      "accept"
     ],
     "title": "DuplicateReviewIn"
+   },
+   "EnrollIn": {
+    "properties": {
+     "learner_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Learner Id"
+     },
+     "consent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsentIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "learner_id"
+    ],
+    "title": "EnrollIn"
+   },
+   "EnrollmentOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "status": {
+      "$ref": "#/components/schemas/EnrollmentStatus"
+     },
+     "course": {
+      "$ref": "#/components/schemas/CourseOut"
+     },
+     "learner": {
+      "$ref": "#/components/schemas/LearnerOut"
+     },
+     "progress": {
+      "items": {
+       "$ref": "#/components/schemas/StepProgressOut"
+      },
+      "type": "array",
+      "title": "Progress"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "status",
+     "course",
+     "learner",
+     "progress",
+     "created_at"
+    ],
+    "title": "EnrollmentOut"
+   },
+   "EnrollmentStatus": {
+    "type": "string",
+    "enum": [
+     "active",
+     "withdrawn"
+    ],
+    "title": "EnrollmentStatus"
    },
    "EstimateIn": {
     "properties": {
@@ -7488,6 +9082,67 @@
     ],
     "title": "JuryAssignmentOut",
     "description": "Everything a juror receives: no name, no region, no age, no account, no file metadata."
+   },
+   "LearnerIn": {
+    "properties": {
+     "is_self": {
+      "type": "boolean",
+      "title": "Is Self"
+     },
+     "full_name": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 2,
+      "title": "Full Name"
+     },
+     "birth_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Birth Date"
+     }
+    },
+    "type": "object",
+    "required": [
+     "is_self",
+     "full_name",
+     "birth_date"
+    ],
+    "title": "LearnerIn"
+   },
+   "LearnerOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "is_self": {
+      "type": "boolean",
+      "title": "Is Self"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "birth_date": {
+      "type": "string",
+      "format": "date",
+      "title": "Birth Date"
+     },
+     "is_minor": {
+      "type": "boolean",
+      "title": "Is Minor"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "is_self",
+     "full_name",
+     "birth_date",
+     "is_minor"
+    ],
+    "title": "LearnerOut"
    },
    "LightOut": {
     "properties": {
@@ -8704,6 +10359,23 @@
     ],
     "title": "ResultRowOut"
    },
+   "ReviewIn": {
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "good",
+       "hard"
+      ],
+      "title": "Result"
+     }
+    },
+    "type": "object",
+    "required": [
+     "result"
+    ],
+    "title": "ReviewIn"
+   },
    "Riwaya": {
     "type": "string",
     "enum": [
@@ -9166,6 +10838,91 @@
     ],
     "title": "SigningKeyOut"
    },
+   "StepProgressOut": {
+    "properties": {
+     "step_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Step Id"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StepState"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "teacher_note": {
+      "type": "string",
+      "title": "Teacher Note",
+      "default": ""
+     },
+     "validated_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Validated At"
+     },
+     "next_review_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Review At"
+     },
+     "review_due": {
+      "type": "boolean",
+      "title": "Review Due",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "step_id",
+     "state"
+    ],
+    "title": "StepProgressOut"
+   },
+   "StepState": {
+    "type": "string",
+    "enum": [
+     "learning",
+     "ready",
+     "validated"
+    ],
+    "title": "StepState"
+   },
+   "StepStateIn": {
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "learning",
+       "ready"
+      ],
+      "title": "State"
+     }
+    },
+    "type": "object",
+    "required": [
+     "state"
+    ],
+    "title": "StepStateIn"
+   },
    "SubmissionIn": {
     "properties": {
      "candidate_id": {
@@ -9195,6 +10952,280 @@
      "withdrawn"
     ],
     "title": "SubmissionStatus"
+   },
+   "SurahOut": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "name_ar": {
+      "type": "string",
+      "title": "Name Ar"
+     },
+     "name_translit": {
+      "type": "string",
+      "title": "Name Translit"
+     },
+     "ayahs": {
+      "type": "integer",
+      "title": "Ayahs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "name_ar",
+     "name_translit",
+     "ayahs"
+    ],
+    "title": "SurahOut"
+   },
+   "TeacherProfileIn": {
+    "properties": {
+     "display_name": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Display Name"
+     },
+     "bio": {
+      "type": "string",
+      "maxLength": 2000,
+      "title": "Bio",
+      "default": ""
+     },
+     "riwayat": {
+      "items": {
+       "$ref": "#/components/schemas/Riwaya"
+      },
+      "type": "array",
+      "maxItems": 2,
+      "minItems": 1,
+      "title": "Riwayat"
+     },
+     "ijaza": {
+      "type": "string",
+      "maxLength": 2000,
+      "title": "Ijaza",
+      "default": ""
+     },
+     "languages": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "fr",
+        "en",
+        "ar",
+        "wo"
+       ]
+      },
+      "type": "array",
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Languages"
+     }
+    },
+    "type": "object",
+    "required": [
+     "display_name",
+     "riwayat",
+     "languages"
+    ],
+    "title": "TeacherProfileIn"
+   },
+   "TeacherProfileOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "bio": {
+      "type": "string",
+      "title": "Bio"
+     },
+     "riwayat": {
+      "items": {
+       "$ref": "#/components/schemas/Riwaya"
+      },
+      "type": "array",
+      "title": "Riwayat"
+     },
+     "ijaza": {
+      "type": "string",
+      "title": "Ijaza"
+     },
+     "languages": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Languages"
+     },
+     "status": {
+      "$ref": "#/components/schemas/TeacherStatus"
+     },
+     "review_note": {
+      "type": "string",
+      "title": "Review Note"
+     },
+     "reviewed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reviewed At"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "bio",
+     "riwayat",
+     "ijaza",
+     "languages",
+     "status",
+     "review_note",
+     "reviewed_at",
+     "created_at"
+    ],
+    "title": "TeacherProfileOut"
+   },
+   "TeacherReviewIn": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "approved",
+       "rejected",
+       "suspended"
+      ],
+      "title": "Status"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "TeacherReviewIn"
+   },
+   "TeacherRevisitIn": {
+    "properties": {
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Note"
+     }
+    },
+    "type": "object",
+    "required": [
+     "note"
+    ],
+    "title": "TeacherRevisitIn"
+   },
+   "TeacherStatus": {
+    "type": "string",
+    "enum": [
+     "pending",
+     "approved",
+     "rejected",
+     "suspended"
+    ],
+    "title": "TeacherStatus"
+   },
+   "TeacherValidateIn": {
+    "properties": {
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "TeacherValidateIn"
+   },
+   "TeachingCourseOut": {
+    "properties": {
+     "course": {
+      "$ref": "#/components/schemas/CourseOut"
+     },
+     "learners": {
+      "items": {
+       "$ref": "#/components/schemas/TeachingLearnerOut"
+      },
+      "type": "array",
+      "title": "Learners"
+     }
+    },
+    "type": "object",
+    "required": [
+     "course",
+     "learners"
+    ],
+    "title": "TeachingCourseOut"
+   },
+   "TeachingLearnerOut": {
+    "properties": {
+     "enrollment_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Enrollment Id"
+     },
+     "learner_name": {
+      "type": "string",
+      "title": "Learner Name"
+     },
+     "is_minor": {
+      "type": "boolean",
+      "title": "Is Minor"
+     },
+     "progress": {
+      "items": {
+       "$ref": "#/components/schemas/StepProgressOut"
+      },
+      "type": "array",
+      "title": "Progress"
+     },
+     "enrolled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Enrolled At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "enrollment_id",
+     "learner_name",
+     "is_minor",
+     "progress",
+     "enrolled_at"
+    ],
+    "title": "TeachingLearnerOut",
+    "description": "What a teacher sees of a learner: a name and whether a parent manages the account. No contact data."
    },
    "TicketOut": {
     "properties": {
