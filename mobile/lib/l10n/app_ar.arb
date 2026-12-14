@@ -294,5 +294,8 @@
   "talentsErrClosed": "أُغلق باب الترشح لهذه المسابقة.",
   "talentsUploadProgress": "الإرسال: {percent}٪",
   "talentsRiwaya": "الرواية: {riwaya}",
-  "talentsClosesOn": "يُغلق في {date}"
+  "talentsClosesOn": "يُغلق في {date}",
+  "captchaTitle": "تحقق سريع",
+  "captchaHint": "نتحقق من أنك لست روبوتًا قبل إرسال الرسالة القصيرة.",
+  "errorCaptcha": "لم ينجح التحقق من أنك لست روبوتًا. حاول مرة أخرى."
 }

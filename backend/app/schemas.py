@@ -64,6 +64,15 @@ class OtpRequestIn(BaseModel):
     phone: Phone
     # Language of the app, used for the SMS when the number has no account yet.
     language: Literal["fr", "en", "ar", "wo"] | None = None
+    # Cloudflare Turnstile token, required when the server has a bot check configured
+    # (see GET /config/public). The apps get one from GET /captcha in a web view.
+    captcha_token: str | None = Field(default=None, max_length=2048)
+
+
+class PublicConfigOut(BaseModel):
+    captcha_required: bool
+    captcha_site_key: str | None
+    simulated: dict[str, bool]
 
 
 class OtpRequestOut(BaseModel):
@@ -522,6 +531,16 @@ class LiveSessionOut(BaseModel):
 
 class RecitationIn(BaseModel):
     active: bool
+
+
+class IngestOut(BaseModel):
+    """Where the venue's encoder sends the live (secret: treat like a password)."""
+
+    rtmps_url: str
+    rtmps_key: str
+    srt_url: str
+    srt_stream_id: str
+    srt_passphrase: str
 
 
 class RenditionOut(BaseModel):

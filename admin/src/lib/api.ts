@@ -68,6 +68,13 @@ export interface TokenOut {
   is_new_user?: boolean | null;
 }
 
+/** PublicConfigOut — what the sign-in page needs (no secret). */
+export interface PublicConfigOut {
+  captcha_required: boolean;
+  captcha_site_key: string | null;
+  simulated: Record<string, boolean>;
+}
+
 /** OtpRequestOut — `simulated_code` is only echoed in dev with simulated SMS. */
 export interface OtpRequestOut {
   expires_at: string;
@@ -335,6 +342,15 @@ export interface LiveSessionOut {
   can_approve_relay: boolean;
 }
 
+/** IngestOut — encoder settings for the venue. Secret: never stored by NAFAR, shown on demand. */
+export interface IngestOut {
+  rtmps_url: string;
+  rtmps_key: string;
+  srt_url: string;
+  srt_stream_id: string;
+  srt_passphrase: string;
+}
+
 /** LiveStateOut — public; audience is null during a recitation, numbers rounded down. */
 export interface LiveStateOut {
   session_id: string;
@@ -556,6 +572,9 @@ const ERROR_MESSAGES_FR: Record<string, string> = {
   conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
   processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
   judging_started: "L'évaluation a commencé : utilisez « Je reconnais cette voix » sur l'audition.",
+  captcha_failed: "La vérification anti-robot n'a pas abouti. Réessayez.",
+  stream_unavailable: "Le fournisseur vidéo ne répond pas. Réessayez dans un instant.",
+  simulated: "Ce direct utilise le fournisseur simulé : aucun encodeur à configurer.",
   rubric_frozen: "La grille est figée depuis le début de l'évaluation.",
   rubric_missing: "Définissez la grille avant d'ouvrir les candidatures.",
   not_enough_jurors: "Pas assez de jurés pour le nombre de jurés par audition.",
@@ -861,8 +880,13 @@ export const api = {
   login: (identifier: string, password: string) =>
     request<TokenOut>("/auth/login", { method: "POST", body: { identifier, password } }),
   /** `POST /auth/otp/request` (202). 429 `otp_rate_limited` / `rate_limited` when abused. */
-  requestOtp: (phone: string, language: Language = "fr") =>
-    request<OtpRequestOut>("/auth/otp/request", { method: "POST", body: { phone, language } }),
+  requestOtp: (phone: string, language: Language = "fr", captchaToken?: string | null) =>
+    request<OtpRequestOut>("/auth/otp/request", {
+      method: "POST",
+      body: { phone, language, ...(captchaToken ? { captcha_token: captchaToken } : {}) },
+    }),
+  /** `GET /config/public`: is the bot check required before a sign-in SMS? */
+  publicConfig: () => request<PublicConfigOut>("/config/public"),
   /**
    * `POST /auth/otp/verify`. 422 `full_name_required` when the phone has no account:
    * resubmit the SAME code with `full_name` (it is not consumed). 422 `otp_invalid`.
@@ -978,6 +1002,7 @@ export const api = {
     request<LiveStateOut>(`/live-sessions/${enc(id)}/state`, { signal }),
   createLiveSession: (eventId: string, title: string, scheduled_at: string) =>
     request<LiveSessionOut>(`/events/${enc(eventId)}/live-sessions`, { method: "POST", body: { title, scheduled_at } }),
+  getIngest: (id: string) => request<IngestOut>(`/live-sessions/${enc(id)}/ingest`),
   startLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/start`, { method: "POST" }),
   endLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/end`, { method: "POST" }),
   setRecitation: (id: string, active: boolean) =>

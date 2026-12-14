@@ -16,6 +16,7 @@ import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
 import '../domain/countries.dart';
 import '../domain/phone.dart';
+import 'captcha_sheet.dart';
 
 enum _Step { phone, code }
 
@@ -102,10 +103,21 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
     }
     setState(() => _busy = true);
     try {
-      final challenge = await ref.read(authRepositoryProvider).requestOtp(
-            phone,
-            language: ref.read(localeControllerProvider).languageCode,
-          );
+      final repo = ref.read(authRepositoryProvider);
+      final language = ref.read(localeControllerProvider).languageCode;
+      // Each SMS costs money: when the server asks for it, a bot check comes
+      // first (a fresh token every time, resends included).
+      String? captchaToken;
+      if ((await repo.publicConfig()).captchaRequired) {
+        if (!mounted) return;
+        captchaToken = await ref.read(captchaSolverProvider)(context, language);
+        if (captchaToken == null || !mounted) return; // closed by the user
+      }
+      final challenge = await repo.requestOtp(
+        phone,
+        language: language,
+        captchaToken: captchaToken,
+      );
       if (!mounted) return;
       setState(() {
         _phone = phone;

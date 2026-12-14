@@ -281,5 +281,8 @@
   "talentsErrClosed": "Bind yi tëj nañu ci concours bii.",
   "talentsUploadProgress": "Yónnee: {percent} %",
   "talentsRiwaya": "Riwaya: {riwaya}",
-  "talentsClosesOn": "Dina tëju {date}"
+  "talentsClosesOn": "Dina tëju {date}",
+  "captchaTitle": "Seetlu bu gaaw",
+  "captchaHint": "Danuy seet ne du robot nga balaa nuy yónne SMS bi.",
+  "errorCaptcha": "Seetlu bi jàllul. Jéemaatal."
 }

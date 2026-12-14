@@ -294,5 +294,8 @@
   "talentsErrClosed": "Applications are closed for this competition.",
   "talentsUploadProgress": "Upload: {percent}%",
   "talentsRiwaya": "Riwaya: {riwaya}",
-  "talentsClosesOn": "Closes on {date}"
+  "talentsClosesOn": "Closes on {date}",
+  "captchaTitle": "Quick check",
+  "captchaHint": "We check that you are not a robot before sending the SMS.",
+  "errorCaptcha": "The robot check did not go through. Please try again."
 }

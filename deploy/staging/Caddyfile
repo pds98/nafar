@@ -1,0 +1,28 @@
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+api.{$NAFAR_DOMAIN} {
+	import common
+	# tus pieces are at most 8 MB; keep a margin for headers
+	request_body {
+		max_size 10MB
+	}
+	reverse_proxy api:8000
+}
+
+admin.{$NAFAR_DOMAIN} {
+	import common
+	header X-Frame-Options DENY
+	reverse_proxy admin:3001
+}

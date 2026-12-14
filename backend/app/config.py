@@ -28,6 +28,39 @@ class Settings(BaseSettings):
     streaming_simulated: bool = True
     payments_simulated: bool = True
 
+    # --- Real providers (pilot). Secrets come from the environment, never from the repository. ---
+    # SMS routing: comma-separated "prefix:provider" rules, the longest matching prefix wins,
+    # "*" is the fallback. Example: "+221:orange,*:twilio". Providers: twilio, orange.
+    sms_routes: str = "*:twilio"
+    sms_timeout_s: float = 8.0
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_messaging_service_sid: str = ""  # preferred (sender pool, alphanumeric sender per country)
+    twilio_from: str = ""  # used when no messaging service is set
+    orange_client_id: str = ""
+    orange_client_secret: str = ""
+    orange_sender_address: str = ""  # "tel:+221XXXXXXXX", the number Orange attached to the contract
+    orange_sender_name: str = ""  # optional approved sender name, e.g. "NAFAR"
+    # Bot check before a sign-in SMS (Cloudflare Turnstile). Empty secret = no check (dev only).
+    turnstile_secret: str = ""
+    turnstile_site_key: str = ""  # public, served to the apps by /config/public
+    # Audition files after anonymisation: "local" (media_dir) or "s3" (any S3-compatible store, e.g. R2).
+    storage_backend: str = "local"
+    s3_endpoint_url: str = ""
+    s3_region: str = "auto"
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    # Live (Cloudflare Stream) when streaming_simulated is false.
+    cloudflare_account_id: str = ""
+    cloudflare_stream_token: str = ""  # API token with Stream:Edit
+    cloudflare_stream_customer_code: str = ""  # the "customer-XXXX" part of playback hostnames
+    cloudflare_stream_key_id: str = ""  # signing key id (POST /stream/keys)
+    cloudflare_stream_key_pem: str = ""  # that signing key: its "pem" field as Cloudflare returns it (base64) or the PEM
+    # Days after a live ends before its provider input and recordings are deleted (replays must be
+    # validated and exported within that time).
+    stream_retention_days: int = 30
+
 
 _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-secret-change-me",
                 "dev-only-otp-secret-change-me"}
@@ -50,4 +83,58 @@ def get_settings() -> Settings:
             raise RuntimeError("NAFAR_TICKET_SIGNING_KEY must be the base64 of a 32-byte Ed25519 seed")
     if s.env == "prod" and s.sms_simulated:
         raise RuntimeError("SMS cannot be simulated in prod: assisted registration relies on real OTP delivery")
+    _check_providers(s)
     return s
+
+
+def sms_routes(s: Settings) -> list[tuple[str, str]]:
+    """[(prefix, provider)], longest prefix first; "*" sorts last."""
+    rules = []
+    for part in s.sms_routes.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        prefix, _, provider = part.rpartition(":")
+        if not prefix or provider not in ("twilio", "orange"):
+            raise RuntimeError(f"Bad NAFAR_SMS_ROUTES rule {part!r} (expected prefix:twilio or prefix:orange)")
+        if prefix != "*" and not (prefix.startswith("+") and prefix[1:].isdigit()):
+            raise RuntimeError(f"Bad NAFAR_SMS_ROUTES prefix {prefix!r} (expected +<digits> or *)")
+        rules.append((prefix, provider))
+    return sorted(rules, key=lambda r: -1 if r[0] == "*" else len(r[0]), reverse=True)
+
+
+def _missing(s: Settings, *names: str) -> list[str]:
+    return [f"NAFAR_{n.upper()}" for n in names if not getattr(s, n)]
+
+
+def _check_providers(s: Settings) -> None:
+    """Fail at start-up, not at the first SMS, when a real provider lacks its credentials."""
+    missing: list[str] = []
+    if s.stream_retention_days < 1:
+        raise RuntimeError("NAFAR_STREAM_RETENTION_DAYS must be at least 1")
+    if not s.sms_simulated:
+        routes = sms_routes(s)
+        if not routes:
+            raise RuntimeError("NAFAR_SMS_ROUTES is empty: real SMS need at least one route (e.g. *:twilio)")
+        used = {p for _, p in routes}
+        if "twilio" in used:
+            missing += _missing(s, "twilio_account_sid", "twilio_auth_token")
+            if not (s.twilio_messaging_service_sid or s.twilio_from):
+                missing.append("NAFAR_TWILIO_MESSAGING_SERVICE_SID or NAFAR_TWILIO_FROM")
+        if "orange" in used:
+            missing += _missing(s, "orange_client_id", "orange_client_secret", "orange_sender_address")
+        if s.env != "dev":  # real SMS cost money: no sign-in SMS without the bot check
+            missing += _missing(s, "turnstile_secret", "turnstile_site_key")
+    if s.storage_backend not in ("local", "s3"):
+        raise RuntimeError("NAFAR_STORAGE_BACKEND must be local or s3")
+    if s.storage_backend == "s3":
+        missing += _missing(s, "s3_bucket", "s3_access_key_id", "s3_secret_access_key")
+    if not s.streaming_simulated:
+        missing += _missing(s, "cloudflare_account_id", "cloudflare_stream_token", "cloudflare_stream_customer_code",
+                            "cloudflare_stream_key_id", "cloudflare_stream_key_pem")
+    if missing:
+        raise RuntimeError("Missing provider settings: " + ", ".join(missing))
+    if not s.streaming_simulated:
+        from app.providers.stream import load_signing_key
+
+        load_signing_key(s.cloudflare_stream_key_pem)  # raises now rather than at the first listener

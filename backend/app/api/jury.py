@@ -108,7 +108,7 @@ def audio(assignment_id: uuid.UUID, p: Principal = Depends(current_principal), d
     if asset is None or not asset.anon_path:
         raise not_found("audio")
     # Plain bytes: no Last-Modified or ETag that could hint at when the candidate sent it.
-    return Response(media.abs_path(asset.anon_path).read_bytes(), media_type="audio/mp4",
+    return Response(media.read_anon(asset.anon_path), media_type="audio/mp4",
                     headers={"Cache-Control": "private, no-store",
                              "Content-Disposition": f'inline; filename="{a.submission.anon_code}.m4a"'})
 

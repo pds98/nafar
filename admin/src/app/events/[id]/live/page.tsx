@@ -9,7 +9,12 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { api, type LiveSessionOut, type LiveStateOut } from "@/lib/api";
+import {
+  api,
+  type IngestOut,
+  type LiveSessionOut,
+  type LiveStateOut,
+} from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { SimBadge } from "@/components/SimBadge";
@@ -192,6 +197,9 @@ function SessionControl({
           )}
         </div>
         <ErrorAlert error={error} />
+        {manage &&
+          session.provider === "cloudflare" &&
+          session.status !== "ended" && <IngestPanel sessionId={session.id} />}
         <div className="stats" style={{ marginTop: "var(--nf-space-4)" }}>
           <Stat
             label="Lumières (public, arrondi)"
@@ -434,6 +442,64 @@ function Stat({ label, value }: { label: string; value: number | null }) {
     <div className="stat">
       <div className="value">{formatNumber(value)}</div>
       <div className="label">{label}</div>
+    </div>
+  );
+}
+
+/** Encoder settings (OBS or hardware encoder in the venue). Fetched on demand and never kept:
+ * the stream key works like a password. */
+function IngestPanel({ sessionId }: { sessionId: string }) {
+  const [ingest, setIngest] = useState<IngestOut | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function show() {
+    setBusy(true);
+    setError(null);
+    try {
+      setIngest(await api.getIngest(sessionId));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ingest" style={{ marginTop: "var(--nf-space-4)" }}>
+      {ingest ? (
+        <>
+          <p className="small muted">
+            À saisir dans l&apos;encodeur de la salle (OBS : Paramètres → Stream
+            → Personnalisé). Son de la récitation et une image fixe NAFAR. Ne
+            partagez pas la clé.
+          </p>
+          <dl className="ingest-grid">
+            <dt>Serveur RTMPS</dt>
+            <dd>
+              <code>{ingest.rtmps_url}</code>
+            </dd>
+            <dt>Clé de stream</dt>
+            <dd>
+              <code>{ingest.rtmps_key}</code>
+            </dd>
+            <dt>SRT (réseau instable)</dt>
+            <dd>
+              <code>{ingest.srt_url}</code> · streamid{" "}
+              <code>{ingest.srt_stream_id}</code> · passphrase{" "}
+              <code>{ingest.srt_passphrase}</code>
+            </dd>
+          </dl>
+          <button className="secondary" onClick={() => setIngest(null)}>
+            Masquer
+          </button>
+        </>
+      ) : (
+        <button className="secondary" disabled={busy} onClick={show}>
+          Paramètres de l&apos;encodeur
+        </button>
+      )}
+      <ErrorAlert error={error} />
     </div>
   );
 }

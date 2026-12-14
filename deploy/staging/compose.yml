@@ -1,0 +1,75 @@
+# NAFAR staging (regional pilot): one server, Docker Compose, HTTPS by Caddy.
+# Usage: see deploy/README.md. Secrets live in deploy/staging/.env (never committed).
+name: nafar-staging
+
+x-backend: &backend
+  build: ../../backend
+  env_file: .env
+  restart: unless-stopped
+  volumes: [media:/media]  # raw uploads until anonymised (the anonymised copies go to the bucket)
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_started}
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nafar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: nafar
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nafar"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1000", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+
+  api:
+    <<: *backend
+    # Migrations first, then the API behind Caddy (the only proxy hop: NAFAR_TRUSTED_PROXY_HOPS=1).
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 3 --proxy-headers --forwarded-allow-ips='*'"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      retries: 5
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker", "--interval", "15"]
+    depends_on:
+      api: {condition: service_healthy}
+
+  admin:
+    build:
+      context: ../../admin
+      args:
+        NEXT_PUBLIC_API_BASE_URL: https://api.${NAFAR_DOMAIN:?set NAFAR_DOMAIN in .env}
+    restart: unless-stopped
+    depends_on: [api]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      NAFAR_DOMAIN: ${NAFAR_DOMAIN:?set NAFAR_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [api, admin]
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
+  caddydata:
+  caddyconfig:

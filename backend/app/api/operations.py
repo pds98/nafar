@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import Principal, current_principal
 from app.api.events import ev_target
 from app.audit import audit
+from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
@@ -232,4 +233,4 @@ def job_release_expired(p: Principal = Depends(current_principal), db: Session =
 def job_dispatch(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     if not (p.can(P.EVENT_WRITE) or p.can(P.USER_MANAGE)):
         raise forbidden()
-    return {"processed": dispatch_outbox(db), "simulated": True}
+    return {"processed": dispatch_outbox(db), "simulated": get_settings().sms_simulated}

@@ -14,6 +14,7 @@ import {
 } from "@/lib/phone";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { SimBadge } from "@/components/SimBadge";
+import { Turnstile } from "@/components/Turnstile";
 
 type Method = "password" | "otp";
 
@@ -136,6 +137,17 @@ function OtpForm() {
   const [error, setError] = useState<unknown>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  // Bot check before each SMS when the server asks for it (one fresh token per request).
+  const [captchaKey, setCaptchaKey] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaRound, setCaptchaRound] = useState(0);
+  useEffect(() => {
+    api
+      .publicConfig()
+      .then((c) => setCaptchaKey(c.captcha_required ? c.captcha_site_key : null))
+      .catch(() => setCaptchaKey(null));
+  }, []);
+
   useEffect(() => {
     if (resendLeft <= 0) return;
     const t = window.setTimeout(() => setResendLeft((s) => Math.max(0, s - 1)), 1000);
@@ -147,7 +159,7 @@ function OtpForm() {
     setError(null);
     setInfo(null);
     try {
-      const out = await api.requestOtp(target, language);
+      const out = await api.requestOtp(target, language, captchaToken);
       setPhone(target);
       setChallenge(out);
       setResendLeft(RESEND_DELAY_S);
@@ -161,8 +173,17 @@ function OtpForm() {
       setError(err);
     } finally {
       setBusy(false);
+      if (captchaKey) {
+        setCaptchaToken(null); // used up: show a new check for the next request
+        setCaptchaRound((n) => n + 1);
+      }
     }
   }
+
+  const captchaPending = Boolean(captchaKey) && !captchaToken;
+  const captcha = captchaKey ? (
+    <Turnstile key={captchaRound} siteKey={captchaKey} onToken={setCaptchaToken} />
+  ) : null;
 
   function onRequest(e: FormEvent) {
     e.preventDefault();
@@ -274,7 +295,8 @@ function OtpForm() {
               />
             </label>
           </div>
-          <button type="submit" disabled={busy || !number.trim()}>
+          {captcha}
+          <button type="submit" disabled={busy || !number.trim() || captchaPending}>
             {busy ? "Envoi…" : "Recevoir un code par SMS"}
           </button>
         </form>
@@ -346,11 +368,12 @@ function OtpForm() {
         <button type="submit" disabled={busy}>
           {busy ? "Vérification…" : needsName ? "Créer le compte" : "Valider"}
         </button>
+        {resendLeft <= 0 && captcha}
         <div className="row between">
           <button
             type="button"
             className="secondary"
-            disabled={busy || resendLeft > 0}
+            disabled={busy || resendLeft > 0 || captchaPending}
             onClick={() => void requestCode(phone, true)}
           >
             {resendLeft > 0 ? `Renvoyer le code (${resendLeft} s)` : "Renvoyer le code"}

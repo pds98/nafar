@@ -5,7 +5,8 @@ audio-only copy with ffmpeg:
   - no video stream, so no face, no cover picture, no school sign in the background;
   - every container and stream metadata field dropped (title, artist, comment, GPS, device...);
   - mono AAC at a fixed rate, with bit-exact flags so not even the encoder version leaks.
-The raw upload is then deleted. Jurors only ever receive the anonymised copy.
+The raw upload is then deleted. Jurors only ever receive the anonymised copy, kept in the
+configured storage (local folder or S3-compatible bucket, app.providers.storage).
 
 The fingerprint is a SHA-256 of the decoded sound (8 kHz mono PCM): re-tagging or re-wrapping
 the same recording gives the same value, so the same audition cannot be entered twice.
@@ -13,6 +14,7 @@ A re-recording is a new performance and is not a duplicate.
 """
 
 import hashlib
+import hmac
 import logging
 import os
 import shutil
@@ -22,12 +24,13 @@ from array import array
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import event, select
+from sqlalchemy.orm import Session, object_session
 
 from app.audit import audit
 from app.config import get_settings
-from app.models import MediaAsset, Submission, SubmissionStatus, utcnow
+from app.models import MediaAsset, StorageDeletion, Submission, SubmissionStatus, utcnow
+from app.providers.storage import storage
 
 log = logging.getLogger("nafar.media")
 
@@ -72,15 +75,70 @@ def append_chunk(asset: MediaAsset, data: bytes) -> None:
         os.fsync(f.fileno())
 
 
+def _delete_raw(rel: str) -> None:
+    abs_path(rel).unlink(missing_ok=True)
+
+
+def _delete_now(kind: str, key: str) -> None:
+    if kind == "raw":
+        _delete_raw(key)
+    else:
+        storage().delete(key)
+
+
+def queue_delete(db: Session, kind: str, key: str) -> None:
+    """Delete `key` once this transaction commits (and retry until it works). Never before:
+    a rolled-back withdrawal must not lose the file it still points to."""
+    db.add(StorageDeletion(kind=kind, key=key))
+    db.info["purge_media"] = True
+
+
 def delete_files(asset: MediaAsset) -> None:
-    for rel in (asset.raw_path, asset.anon_path):
-        if rel:
-            try:
-                abs_path(rel).unlink(missing_ok=True)
-            except (OSError, ValueError):
-                log.warning("could not delete %s", rel)
+    db = object_session(asset)
+    if db is None:  # pragma: no cover - assets are always loaded through a session
+        raise RuntimeError("delete_files needs an attached asset")
+    if asset.raw_path:
+        queue_delete(db, "raw", asset.raw_path)
+    if asset.anon_path:
+        queue_delete(db, "anon", asset.anon_path)
     asset.raw_path = None
     asset.anon_path = None
+
+
+def purge_deletions(db: Session, limit: int = 200) -> int:
+    """Carry out queued deletions; a failure stays queued (attempts, last_error) for the next run."""
+    # Fewest failures first: a few stubborn files must not hold back everything queued after them.
+    rows = db.scalars(select(StorageDeletion).order_by(StorageDeletion.attempts, StorageDeletion.created_at)
+                      .limit(limit)
+                      .with_for_update(skip_locked=True)).all()
+    done = 0
+    for row in rows:
+        try:
+            _delete_now(row.kind, row.key)
+        except Exception as e:  # noqa: BLE001 - logged and retried; never silently forgotten
+            row.attempts, row.last_error = row.attempts + 1, type(e).__name__[:200]
+            log.warning("could not delete %s %s (attempt %d); will retry", row.kind, row.key, row.attempts)
+            continue
+        db.delete(row)
+        done += 1
+    db.commit()
+    return done
+
+
+@event.listens_for(Session, "after_commit")
+def _purge_after_commit(session: Session) -> None:
+    if session.info.pop("purge_media", False):
+        from app.db import SessionLocal
+
+        try:
+            with SessionLocal() as db:
+                purge_deletions(db)
+        except Exception:  # noqa: BLE001 - the worker retries what is left
+            log.exception("deletion after commit failed; the worker will retry")
+
+
+def read_anon(key: str) -> bytes:
+    return storage().get(key)
 
 
 # Only plain local files, only audio/video containers we expect: a crafted playlist or concat file
@@ -157,15 +215,15 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
     if asset is not None:
         db.refresh(asset, with_for_update=True)
     produced = outcome[0] if not isinstance(outcome, MediaError) else None
-    to_delete: list[str] = []
     if asset is None or sub is None or sub.status != SubmissionStatus.PROCESSING or asset.processed_at is not None:
         db.rollback()  # withdrawn, consent revoked or already done: keep nothing
         if produced:
-            to_delete.append(produced)
+            queue_delete(db, "anon", produced)
+            db.commit()
     else:
         raw = asset.raw_path or raw_relpath(asset.id)
         asset.processed_at, asset.raw_path = utcnow(), None
-        to_delete.append(raw)  # the original, with its metadata, is not kept
+        queue_delete(db, "raw", raw)  # the original, with its metadata, is not kept
         if isinstance(outcome, MediaError):
             sub.status, sub.status_reason = SubmissionStatus.REJECTED, str(outcome)
             audit(db, None, "submission.rejected", "submission", sub.id, reason=str(outcome))
@@ -184,11 +242,13 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
                 sub.status = SubmissionStatus.READY
                 audit(db, None, "submission.ready", "submission", sub.id)
         db.commit()
-    for rel in to_delete:
-        try:
-            abs_path(rel).unlink(missing_ok=True)
-        except (OSError, ValueError):
-            log.warning("could not delete %s", rel)
+
+
+def anon_key(asset_id: uuid.UUID) -> str:
+    """Name of the anonymised copy: the same on every retry (an upload whose answer was lost is
+    overwritten, never orphaned), yet keyed with a server secret so it reveals nothing."""
+    digest = hmac.new(get_settings().otp_secret.encode(), f"nafar-anon:{asset_id}".encode(), hashlib.sha256)
+    return f"anon/{digest.hexdigest()[:32]}.m4a"
 
 
 def process_pending(db: Session, limit: int = 10) -> int:
@@ -200,7 +260,7 @@ def process_pending(db: Session, limit: int = 10) -> int:
         if claim is None:
             break
         asset_id, raw_rel = claim
-        anon_rel = f"anon/{uuid.uuid4()}.m4a"  # random name: nothing to link it back to the candidate
+        anon_rel = anon_key(asset_id)
         try:
             duration, peaks, fingerprint = anonymise(abs_path(raw_rel), abs_path(anon_rel))
             outcome: tuple[str, float, list[int], str] | MediaError = (anon_rel, duration, peaks, fingerprint)
@@ -208,6 +268,13 @@ def process_pending(db: Session, limit: int = 10) -> int:
             outcome = e
         except OSError:
             outcome = MediaError("unreadable")
+        if not isinstance(outcome, MediaError):
+            try:
+                storage().put(anon_rel, abs_path(anon_rel))  # only the anonymised copy leaves the server
+            except Exception:  # noqa: BLE001 - storage outage: the claim lease expires and the job is retried
+                log.exception("could not store the anonymised copy of %s; will retry", asset_id)
+                abs_path(anon_rel).unlink(missing_ok=True)
+                continue
         _finish(db, asset_id, outcome)
         done += 1
     return done

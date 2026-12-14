@@ -114,16 +114,34 @@ class AuthRepository {
   ///
   /// [language] is the app language: the SMS uses it when the number has no
   /// account yet (an existing account gets its own language).
-  Future<OtpChallenge> requestOtp(String phone, {String? language}) async {
+  ///
+  /// [captchaToken] is a fresh bot-check token, required when
+  /// [PublicConfig.captchaRequired] (`captcha_failed` otherwise).
+  Future<OtpChallenge> requestOtp(
+    String phone, {
+    String? language,
+    String? captchaToken,
+  }) async {
     try {
       final res = await _dio.post<Object?>(
         '/auth/otp/request',
         data: <String, dynamic>{
           'phone': phone,
           if (language != null) 'language': language,
+          if (captchaToken != null) 'captcha_token': captchaToken,
         },
       );
       return OtpChallenge.fromJson(asJson(res.data));
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// What the app needs before signing in: is a bot check required?
+  Future<PublicConfig> publicConfig() async {
+    try {
+      final res = await _dio.get<Object?>('/config/public');
+      return PublicConfig.fromJson(asJson(res.data));
     } on DioException catch (e) {
       throw ApiException.from(e);
     }
@@ -178,4 +196,38 @@ final authRepositoryProvider = Provider<AuthRepository>(
 
 final meProvider = FutureProvider.autoDispose<Me>(
   (ref) => ref.watch(authRepositoryProvider).me(),
+);
+
+/// Public server settings (`GET /config/public`).
+class PublicConfig {
+  const PublicConfig({
+    required this.captchaRequired,
+    this.streamingSimulated = true,
+  });
+
+  factory PublicConfig.fromJson(Map<String, dynamic> j) {
+    final sim = j['simulated'];
+    return PublicConfig(
+      captchaRequired: j['captcha_required'] == true,
+      streamingSimulated: sim is Map ? sim['streaming'] != false : true,
+    );
+  }
+
+  final bool captchaRequired;
+
+  /// False once a real live provider is connected: the apps then stop
+  /// labelling the live as a simulation.
+  final bool streamingSimulated;
+}
+
+/// Server settings, fetched once per app start.
+final publicConfigProvider = FutureProvider<PublicConfig>(
+  (ref) => ref.watch(authRepositoryProvider).publicConfig(),
+);
+
+/// Show the "simulation" label only when the server says the live is
+/// simulated (hidden while unknown, so a real broadcast is never mislabelled).
+final streamingSimulatedProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(publicConfigProvider).valueOrNull?.streamingSimulated ?? false,
 );

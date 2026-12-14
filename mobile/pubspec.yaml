@@ -26,6 +26,7 @@ dependencies:
   # Live audio (HLS). Streaming is simulated: the API serves a test tone, never a voice.
   just_audio: ^0.10.6
   file_picker: ^11.0.3
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:

@@ -25,7 +25,7 @@ from app.db import SessionLocal
 from app.errors import DomainError
 from app.models import PhoneOtp, Role, RoleAssignment, ScopeType, User, utcnow
 from app.security import sha256_hex
-from app.services.notifications import notify_phone
+from app.services.notifications import cancel_queued, notify_phone
 
 OTP_TTL = timedelta(minutes=10)
 OTP_MAX_PER_PHONE_PER_HOUR = 5
@@ -59,6 +59,7 @@ def issue_code(db: Session, phone: str, lang: str | None = None) -> tuple[PhoneO
     # Only the newest code is ever valid: retire any earlier unused one.
     db.execute(update(PhoneOtp).where(PhoneOtp.phone == phone, PhoneOtp.used_at.is_(None),
                                       PhoneOtp.expires_at > utcnow()).values(expires_at=utcnow()))
+    cancel_queued(db, phone, "sign_in_code")  # an SMS still waiting would carry a dead code
     code = new_code()
     otp = PhoneOtp(phone=phone, code_hash=otp_hash(phone, code), expires_at=utcnow() + OTP_TTL)
     db.add(otp)

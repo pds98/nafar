@@ -6,6 +6,7 @@ streaming is simulated, `/sim-stream/...` plays the provider's part with a test 
 voice), in audio-only renditions of 48, 96 and 160 kb/s, so the full path can be tested on 3G.
 """
 
+import logging
 import time
 import uuid
 from importlib import resources
@@ -23,9 +24,12 @@ from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, not_found
 from app.models import Event, EventStatus, LiveSession, LiveStatus, RelaySegment, RelayStatus, utcnow
+from app.providers.stream import StreamError
+from app.providers.stream import stream as live_stream
 from app.rbac import P, Target
 from app.schemas import (
     HeartbeatIn,
+    IngestOut,
     LightOut,
     LiveSessionIn,
     LiveSessionOut,
@@ -42,6 +46,7 @@ from app.security import parse_playback_renewal, parse_playback_token, playback_
 router = APIRouter(tags=["live"])
 
 # Audio-only renditions (name, kb/s). Video renditions come from the real provider.
+log = logging.getLogger("nafar.live")
 AUDIO_RENDITIONS = (("audio_48", 48), ("audio_96", 96), ("audio_160", 160))
 SEGMENT_SECONDS = 6
 SEGMENT_DURATION = "5.968"  # exact length of the bundled test segments
@@ -146,6 +151,16 @@ def playback(session_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
     else:
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(s.id, uuid.uuid4())
+    if s.provider == "cloudflare":
+        if get_settings().streaming_simulated:  # provider switched off by an operator
+            raise DomainError(503, "stream_unavailable", "The live provider is switched off")
+        try:
+            url = live_stream().signed_manifest(s.provider_ref, int(exp.timestamp()))
+        except StreamError:
+            raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
+        # One adaptive manifest: the provider's renditions are listed inside it.
+        return PlaybackOut(token=token, expires_at=exp, master_url=url,
+                           renditions=[RenditionOut(name="auto", kind="audio", kbps=0, url=url)], simulated=False)
     base = str(request.base_url).rstrip("/")
     renditions = [RenditionOut(name=n, kind="audio", kbps=k, url=f"{base}/sim-stream/{s.id}/{n}/live.m3u8?token={token}")
                   for n, k in AUDIO_RENDITIONS]
@@ -188,14 +203,55 @@ def create_session(event_id: uuid.UUID, data: LiveSessionIn, p: Principal = Depe
     p.require(P.STREAM_MANAGE, Target(event_id=str(event.id)))
     if event.status in CLOSED_EVENT_STATUSES:
         raise conflict("event_closed", f"Cannot add a live session to a {event.status.value} event")
+    if get_settings().streaming_simulated:
+        provider, ref = "simulated", f"sim-{uuid.uuid4().hex[:12]}"
+    else:
+        try:  # one live input per session; its ingest keys stay at Cloudflare (see /ingest)
+            provider, ref = "cloudflare", live_stream().create_live_input(f"NAFAR {event.id} {data.title}")
+        except StreamError:
+            raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
     s = LiveSession(event_id=event.id, title=data.title, scheduled_at=data.scheduled_at, created_by=p.id,
-                    provider="simulated" if get_settings().streaming_simulated else "managed",
-                    provider_ref=f"sim-{uuid.uuid4().hex[:12]}")
-    db.add(s)
-    db.flush()
-    audit(db, p.id, "live.created", "live_session", s.id, event_id=str(event.id))
-    db.commit()
+                    provider=provider, provider_ref=ref)
+    try:
+        # The provider call took time: lock the event and check again that it was not cancelled meanwhile.
+        status_now = db.scalar(select(Event.status).where(Event.id == event.id).with_for_update())
+        if status_now in CLOSED_EVENT_STATUSES:
+            raise conflict("event_closed", f"Cannot add a live session to a {status_now.value} event")
+        db.add(s)
+        db.flush()
+        audit(db, p.id, "live.created", "live_session", s.id, event_id=str(event.id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        if provider == "cloudflare":  # do not leave an orphan input at the provider
+            try:
+                live_stream().delete_live_input(ref)
+            except StreamError:
+                log.warning("orphan Cloudflare live input %s; delete it by hand", ref)
+        raise
     return _session_out(_load(db, s.id), p)
+
+
+@router.get("/live-sessions/{session_id}/ingest", response_model=IngestOut)
+def ingest(session_id: uuid.UUID, response: Response, p: Principal = Depends(current_principal),
+           db: Session = Depends(get_db)):
+    """Encoder settings for the venue (RTMPS or SRT). Secret: stream managers only, every read audited,
+    never stored by NAFAR (fetched from the provider each time)."""
+    s = _load(db, session_id)
+    p.require(P.STREAM_MANAGE, _target(s))
+    if s.provider != "cloudflare":
+        raise conflict("simulated", "This session uses the simulated provider: there is nothing to send")
+    if get_settings().streaming_simulated:
+        raise DomainError(503, "stream_unavailable", "The live provider is switched off")
+    try:
+        i = live_stream().ingest(s.provider_ref)
+    except StreamError:
+        raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
+    audit(db, p.id, "live.ingest_viewed", "live_session", s.id)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return IngestOut(rtmps_url=i.rtmps_url, rtmps_key=i.rtmps_key, srt_url=i.srt_url,
+                     srt_stream_id=i.srt_stream_id, srt_passphrase=i.srt_passphrase)
 
 
 def _manage(db: Session, session_id: uuid.UUID, p: Principal) -> LiveSession:

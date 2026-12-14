@@ -12,8 +12,8 @@ import logging
 import time
 
 from app.db import SessionLocal
-from app.services.live import snapshot_lights
-from app.services.media import process_pending
+from app.services.live import purge_live_inputs, snapshot_lights
+from app.services.media import process_pending, purge_deletions
 from app.services.notifications import dispatch_outbox
 from app.services.reservations import release_expired
 
@@ -22,7 +22,7 @@ log = logging.getLogger("nafar.worker")
 
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
-    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0}
+    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "deleted": 0, "live_purged": 0}
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)
@@ -49,6 +49,18 @@ def run_once() -> dict[str, int]:
         except Exception:
             db.rollback()
             log.exception("process_pending failed")
+    with SessionLocal() as db:
+        try:
+            out["deleted"] = purge_deletions(db)  # files orphaned by withdrawals, retried until gone
+        except Exception:
+            db.rollback()
+            log.exception("purge_deletions failed")
+    with SessionLocal() as db:
+        try:
+            out["live_purged"] = purge_live_inputs(db)  # provider recordings past their retention
+        except Exception:
+            db.rollback()
+            log.exception("purge_live_inputs failed")
     return out
 
 

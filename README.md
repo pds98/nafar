@@ -62,6 +62,10 @@ createdb nafar_test && NAFAR_DATABASE_URL=postgresql+psycopg://…/nafar_test .v
   révocable), envoi de l'enregistrement par morceaux qui reprend après une coupure (tus), copie
   anonymisée (audio seul, sans métadonnées), anti-doublon, grille du comité, jury anonyme avec
   conflits d'intérêts et récusation, décision humaine tracée, retours écrits après publication.
+- **Prêt pour le pilote** : vrais fournisseurs branchables par configuration (SMS Twilio pour tous
+  les pays et Orange Sénégal en option, anti-robot Turnstile avant chaque SMS, fichiers audio dans un
+  bucket R2, direct Cloudflare Stream à URL signées) et déploiement de test en un serveur : voir
+  [deploy/README.md](deploy/README.md).
 - Annulation / report avec **validation par une seconde personne** ; alertes d'urgence ;
   journal d'audit **append-only** (triggers UPDATE/DELETE/TRUNCATE).
 - Inscription assistée par le personnel avec **code OTP** envoyé au téléphone de la personne.

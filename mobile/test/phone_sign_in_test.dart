@@ -7,6 +7,7 @@ import 'package:nafar/core/auth/token_storage.dart';
 import 'package:nafar/features/auth/application/auth_controller.dart';
 import 'package:nafar/core/widgets/simulated_badge.dart';
 import 'package:nafar/features/auth/data/auth_repository.dart';
+import 'package:nafar/features/auth/presentation/captcha_sheet.dart';
 import 'package:nafar/features/auth/presentation/phone_sign_in_screen.dart';
 
 import 'helpers.dart';
@@ -17,7 +18,11 @@ class FakeAuthRepository extends Fake implements AuthRepository {
     this.simulatedCode = '424242',
     this.hasAccount = true,
     this.requestError,
+    this.captchaRequired = false,
   });
+
+  final bool captchaRequired;
+  final List<String?> captchaTokens = <String?>[];
 
   final String? simulatedCode;
   final bool hasAccount;
@@ -27,8 +32,17 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   final List<OtpVerifyRequest> verifyCalls = <OtpVerifyRequest>[];
 
   @override
-  Future<OtpChallenge> requestOtp(String phone, {String? language}) async {
+  Future<PublicConfig> publicConfig() async =>
+      PublicConfig(captchaRequired: captchaRequired);
+
+  @override
+  Future<OtpChallenge> requestOtp(
+    String phone, {
+    String? language,
+    String? captchaToken,
+  }) async {
     requestedPhones.add(phone);
+    captchaTokens.add(captchaToken);
     if (requestError != null) throw requestError!;
     return OtpChallenge(
       expiresAt: DateTime.now().add(const Duration(minutes: 10)),
@@ -59,12 +73,16 @@ Future<void> _pumpScreen(
   WidgetTester tester,
   FakeAuthRepository repo, {
   InMemorySecureStore? store,
+  CaptchaSolver? captcha,
 }) async {
   await tester.pumpWidget(
     testApp(
       const PhoneSignInScreen(),
       store: store,
-      overrides: [authRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        if (captcha != null) captchaSolverProvider.overrideWithValue(captcha),
+      ],
     ),
   );
   await tester.pumpAndSettle();
@@ -115,6 +133,44 @@ void main() {
     expect(find.text('Simulé'), findsOneWidget);
     expect(find.text('Code de test : 424242'), findsOneWidget);
     expect(find.textContaining('+221 77 123 45 67'), findsOneWidget);
+  });
+
+  testWidgets('bot check runs before each SMS when the server asks for it', (
+    tester,
+  ) async {
+    final repo = FakeAuthRepository(captchaRequired: true);
+    final asked = <String>[];
+    await _pumpScreen(tester, repo, captcha: (context, language) async {
+      asked.add(language);
+      return 'tok-1';
+    });
+
+    await _requestCodeFor(tester, '77 123 45 67');
+    expect(asked, <String>['fr']);
+    expect(repo.captchaTokens, <String?>['tok-1']);
+    expect(find.byKey(const Key('otp-code')), findsOneWidget);
+  });
+
+  testWidgets('closing the bot check sends nothing', (tester) async {
+    final repo = FakeAuthRepository(captchaRequired: true);
+    await _pumpScreen(tester, repo, captcha: (context, language) async => null);
+
+    await _requestCodeFor(tester, '77 123 45 67');
+    expect(repo.requestedPhones, isEmpty);
+    expect(find.byKey(const Key('otp-code')), findsNothing);
+  });
+
+  testWidgets('no bot check when the server does not ask for it',
+      (tester) async {
+    final repo = FakeAuthRepository();
+    var asked = 0;
+    await _pumpScreen(tester, repo, captcha: (context, language) async {
+      asked++;
+      return 'x';
+    });
+    await _requestCodeFor(tester, '77 123 45 67');
+    expect(asked, 0);
+    expect(repo.captchaTokens, <String?>[null]);
   });
 
   testWidgets('invalid phone is rejected before any request', (tester) async {
