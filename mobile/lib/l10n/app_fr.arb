@@ -498,5 +498,110 @@
   },
   "captchaTitle": "Vérification rapide",
   "captchaHint": "Nous vérifions que vous n'êtes pas un robot avant d'envoyer le SMS.",
-  "errorCaptcha": "La vérification anti-robot n'a pas abouti. Réessayez."
+  "errorCaptcha": "La vérification anti-robot n'a pas abouti. Réessayez.",
+  "academyTitle": "Nafar Academy",
+  "academyIntro": "Apprenez le Coran avec un enseignant vérifié par le comité. Votre progression reste privée : aucun classement.",
+  "academyMyLearning": "Mon apprentissage",
+  "academyNoEnrollment": "Vous ne suivez aucun parcours pour le moment.",
+  "academyCourses": "Parcours",
+  "academyNoCourse": "Aucun parcours ouvert pour le moment.",
+  "academyReviewsDue": "Révisions à faire : {count}",
+  "@academyReviewsDue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "academyStepsValidated": "{validated} / {total} étapes validées",
+  "@academyStepsValidated": {
+    "placeholders": {
+      "validated": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "academyWith": "Avec {name}",
+  "@academyWith": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "academyLevelBeginner": "Débutant",
+  "academyLevelIntermediate": "Intermédiaire",
+  "academyLevelAdvanced": "Avancé",
+  "academySeatsLeft": "Places libres : {count}",
+  "@academySeatsLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "academyFull": "Complet",
+  "academyAges": "Âges : {range}",
+  "@academyAges": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "academyEnroll": "S'inscrire",
+  "academyWhoLearns": "Qui apprend ?",
+  "academyMe": "Moi (18 ans ou plus)",
+  "academyMyChild": "Mon enfant (moins de 18 ans)",
+  "academyConsentText": "Je suis le parent ou le tuteur légal et j'inscris mon enfant à ce parcours. Son enseignant verra son nom et sa progression, jamais mon numéro ni sa date de naissance. Je peux retirer l'inscription et effacer ses données à tout moment.",
+  "academyEnrolled": "Inscription confirmée",
+  "academySteps": "Étapes de mémorisation",
+  "academyStepNotStarted": "Pas commencé",
+  "academyStepLearning": "En cours",
+  "academyStepReady": "Prêt à réciter à l'enseignant",
+  "academyStepValidated": "Validé par l'enseignant",
+  "academyStart": "Je commence",
+  "academyMarkReady": "Je la connais",
+  "academyBackToLearning": "Je continue à l'apprendre",
+  "academyReviewGood": "Bien révisé",
+  "academyReviewHard": "Difficile",
+  "academyReviewDue": "Révision à faire",
+  "academyNextReview": "Prochaine révision le {date}",
+  "@academyNextReview": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "academyTeacherNote": "Mot de l'enseignant : {note}",
+  "@academyTeacherNote": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "academyOnlyTeacher": "Seul votre enseignant valide une étape, après vous avoir écouté.",
+  "academyVerses": "versets {from} à {to}",
+  "@academyVerses": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "academyWholeSurah": "sourate entière",
+  "academyWithdraw": "Quitter ce parcours",
+  "academyWithdrawConfirm": "Quitter ce parcours ? L'enseignant ne verra plus cette progression.",
+  "academyErrFull": "Plus de place dans ce parcours.",
+  "academyErrAlreadyEnrolled": "Déjà inscrit à ce parcours.",
+  "academyErrAge": "Ce parcours est prévu pour une autre tranche d'âge.",
+  "academyErrAdult": "À partir de 18 ans, la personne s'inscrit avec son propre compte."
 }

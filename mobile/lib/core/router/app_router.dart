@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/academy/presentation/academy_screen.dart';
+import '../../features/academy/presentation/course_screen.dart';
+import '../../features/academy/presentation/enrollment_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/phone_sign_in_screen.dart';
@@ -13,7 +16,6 @@ import '../../features/home/presentation/home_shell.dart';
 import '../../features/live/presentation/live_screen.dart';
 import '../../features/my_applications/presentation/my_applications_screen.dart';
 import '../../features/my_space/presentation/my_space_screen.dart';
-import '../../features/quran/presentation/quran_screen.dart';
 import '../../features/scan/presentation/gate_screen.dart';
 import '../../features/scan/presentation/gates_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -132,7 +134,19 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: Routes.quran,
-                builder: (_, __) => const QuranScreen(),
+                builder: (_, __) => const AcademyScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'courses/:courseId',
+                    builder: (_, state) => CourseScreen(
+                        courseId: state.pathParameters['courseId']!),
+                  ),
+                  GoRoute(
+                    path: 'learning/:enrollmentId',
+                    builder: (_, state) => EnrollmentScreen(
+                        enrollmentId: state.pathParameters['enrollmentId']!),
+                  ),
+                ],
               ),
             ],
           ),

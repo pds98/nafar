@@ -47,6 +47,7 @@ class P(str, Enum):
     QURAN_TEXT_APPROVE = "quran_text:approve"
     CONTENT_PUBLISH = "content:publish"
     COURSE_MANAGE = "course:manage"
+    TEACHER_APPROVE = "teacher:approve"  # validate a teacher's profile and ijaza before they teach
     CERTIFICATE_ISSUE = "certificate:issue"
     SCHOOL_MANAGE = "school:manage"
     IMPACT_CREATE = "impact_project:create"
@@ -98,6 +99,7 @@ _grant(P.PROFILE_PUBLIC_APPROVE, R.COMMITTEE)
 _grant(P.QURAN_TEXT_APPROVE, R.COMMITTEE)
 _grant(P.CONTENT_PUBLISH, R.MEDIA_TEAM, R.COMMITTEE)
 _grant(P.COURSE_MANAGE, R.TEACHER)
+_grant(P.TEACHER_APPROVE, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.CERTIFICATE_ISSUE, R.TEACHER, R.COMMITTEE)
 _grant(P.SCHOOL_MANAGE, R.SCHOOL_REP)
 _grant(P.IMPACT_CREATE, R.SCHOOL_REP)

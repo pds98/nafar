@@ -906,3 +906,161 @@ class ConflictDeclaration(Base):
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     matched_candidate_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("candidates.id"))
+
+
+# ---------------------------------------------------------------------------------------------
+# Nafar Academy (learning the Quran)
+#
+#   teacher_profiles (validated by the committee)  -> courses (one riwaya each) -> course_steps
+#   learners (an adult themself, or a child managed by a parent) -> enrollments -> step_progress
+#
+# Steps only hold references (surah, first and last verse) checked against verified metadata
+# (app/data/quran_surahs.json). No Quranic text is stored or generated here.
+# Progress is private to the learner, their parent or guardian and their teacher: no ranking.
+# ---------------------------------------------------------------------------------------------
+class TeacherStatus(str, enum.Enum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SUSPENDED = "suspended"
+
+
+class CourseLevel(str, enum.Enum):
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class CourseStatus(str, enum.Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    ARCHIVED = "archived"
+
+
+class EnrollmentStatus(str, enum.Enum):
+    ACTIVE = "active"
+    WITHDRAWN = "withdrawn"
+
+
+class StepState(str, enum.Enum):
+    LEARNING = "learning"  # the learner is working on it
+    READY = "ready"  # the learner says they know it, waiting for the teacher to listen
+    VALIDATED = "validated"  # the teacher listened and validated it
+
+
+class TeacherProfile(Base):
+    __tablename__ = "teacher_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    bio: Mapped[str] = mapped_column(Text, default="")
+    riwayat: Mapped[list] = mapped_column(JSON)  # riwaya values the teacher may teach
+    ijaza: Mapped[str] = mapped_column(Text, default="")  # declared chain / certificate, checked by people
+    languages: Mapped[list] = mapped_column(JSON)  # teaching languages (fr, en, ar, wo ...)
+    status: Mapped[TeacherStatus] = mapped_column(_enum(TeacherStatus, "teacher_status"),
+                                                  default=TeacherStatus.PENDING)
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Course(Base):
+    __tablename__ = "courses"
+    __table_args__ = (
+        CheckConstraint("max_learners BETWEEN 1 AND 500", name="course_max_learners_range"),
+        CheckConstraint("min_age IS NULL OR max_age IS NULL OR min_age <= max_age", name="course_age_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    teacher_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("teacher_profiles.user_id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    riwaya: Mapped[Riwaya] = mapped_column(_enum(Riwaya, "riwaya"))  # never mixed within a course
+    level: Mapped[CourseLevel] = mapped_column(_enum(CourseLevel, "course_level"))
+    language: Mapped[str] = mapped_column(String(8))  # language the teacher teaches in
+    mode: Mapped[str] = mapped_column(String(120), default="")  # where / how: "Daara X, Thiès", "Online"
+    min_age: Mapped[int | None] = mapped_column(Integer)
+    max_age: Mapped[int | None] = mapped_column(Integer)
+    max_learners: Mapped[int] = mapped_column(Integer, default=30)
+    status: Mapped[CourseStatus] = mapped_column(_enum(CourseStatus, "course_status"), default=CourseStatus.DRAFT)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    steps: Mapped[list["CourseStep"]] = relationship(cascade="all, delete-orphan", order_by="CourseStep.position")
+
+
+class CourseStep(Base):
+    """A surah, or part of one, to memorise. Verse numbers follow the course's riwaya counting."""
+
+    __tablename__ = "course_steps"
+    __table_args__ = (
+        UniqueConstraint("course_id", "position", name="uq_course_step_position"),
+        CheckConstraint("surah BETWEEN 1 AND 114", name="course_step_surah_range"),
+        CheckConstraint("ayah_from >= 1 AND ayah_from <= ayah_to", name="course_step_ayah_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    surah: Mapped[int] = mapped_column(Integer)
+    ayah_from: Mapped[int] = mapped_column(Integer)
+    ayah_to: Mapped[int] = mapped_column(Integer)
+
+
+class Learner(Base):
+    """Who learns. Managed by the person themself (adult) or by their parent or guardian (minor)."""
+
+    __tablename__ = "learners"
+    __table_args__ = (
+        Index("uq_learner_self", "manager_user_id", unique=True, postgresql_where=text("is_self")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    manager_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    is_self: Mapped[bool] = mapped_column(Boolean)
+    full_name: Mapped[str] = mapped_column(String(200))
+    birth_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Enrollment(Base):
+    __tablename__ = "enrollments"
+    __table_args__ = (
+        Index("uq_enrollment_active", "course_id", "learner_id", unique=True,
+              postgresql_where=text("status = 'active'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id"), index=True)
+    learner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("learners.id", ondelete="CASCADE"), index=True)
+    status: Mapped[EnrollmentStatus] = mapped_column(_enum(EnrollmentStatus, "enrollment_status"),
+                                                     default=EnrollmentStatus.ACTIVE)
+    # For a minor: the parent or guardian accepted this version of the consent text.
+    consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    consent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    progress: Mapped[list["StepProgress"]] = relationship(cascade="all, delete-orphan")
+
+
+class StepProgress(Base):
+    __tablename__ = "step_progress"
+    __table_args__ = (
+        UniqueConstraint("enrollment_id", "step_id", name="uq_step_progress"),
+        CheckConstraint("review_level BETWEEN 0 AND 10", name="step_progress_review_level"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("enrollments.id", ondelete="CASCADE"), index=True)
+    step_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("course_steps.id", ondelete="CASCADE"))
+    state: Mapped[StepState] = mapped_column(_enum(StepState, "step_state"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    validated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    teacher_note: Mapped[str] = mapped_column(Text, default="")  # for the learner and their parent
+    # Spaced review of validated steps: the interval grows with each good review.
+    review_level: Mapped[int] = mapped_column(Integer, default=0)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

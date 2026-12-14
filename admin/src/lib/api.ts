@@ -872,6 +872,96 @@ export interface JuryAssignmentOut {
 }
 
 // ---------------------------------------------------------------------------
+// Nafar Academy
+// ---------------------------------------------------------------------------
+
+export type TeacherStatus = "pending" | "approved" | "rejected" | "suspended";
+export type CourseLevel = "beginner" | "intermediate" | "advanced";
+export type CourseStatus = "draft" | "published" | "archived";
+export type StepState = "learning" | "ready" | "validated";
+
+/** SurahOut — verified metadata (quran-meta, MIT); verse count in the requested riwaya's counting. */
+export interface SurahOut {
+  number: number;
+  name_ar: string;
+  name_translit: string;
+  ayahs: number;
+}
+
+export interface TeacherProfileIn {
+  display_name: string;
+  bio: string;
+  riwayat: Riwaya[];
+  ijaza: string;
+  languages: Language[];
+}
+
+export interface TeacherProfileOut extends TeacherProfileIn {
+  user_id: string;
+  status: TeacherStatus;
+  review_note: string;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface CourseStepIn {
+  surah: number;
+  ayah_from: number;
+  ayah_to: number;
+}
+
+export interface CourseStepOut extends CourseStepIn {
+  id: string;
+  position: number;
+}
+
+export interface CourseIn {
+  title: string;
+  description: string;
+  riwaya: Riwaya;
+  level: CourseLevel;
+  language: Language;
+  mode: string;
+  min_age: number | null;
+  max_age: number | null;
+  max_learners: number;
+}
+
+export interface CourseOut extends CourseIn {
+  id: string;
+  teacher_user_id: string;
+  teacher_name: string;
+  seats_left: number;
+  status: CourseStatus;
+  steps: CourseStepOut[];
+  published_at: string | null;
+}
+
+export interface StepProgressOut {
+  step_id: string;
+  /** null: not started. */
+  state: StepState | null;
+  teacher_note: string;
+  validated_at: string | null;
+  next_review_at: string | null;
+  review_due: boolean;
+}
+
+/** What a teacher sees of a learner: a name and the minor flag, never contact data. */
+export interface TeachingLearnerOut {
+  enrollment_id: string;
+  learner_name: string;
+  is_minor: boolean;
+  progress: StepProgressOut[];
+  enrolled_at: string;
+}
+
+export interface TeachingCourseOut {
+  course: CourseOut;
+  learners: TeachingLearnerOut[];
+}
+
+// ---------------------------------------------------------------------------
 // Endpoints (backend/openapi.json → paths)
 // ---------------------------------------------------------------------------
 
@@ -1073,4 +1163,41 @@ export const api = {
       body: { person_name, relation },
     }),
   myConflicts: (competitionId: string) => request<ConflictOut[]>(`/competitions/${enc(competitionId)}/my-conflicts`),
+  // academy: surah metadata
+  surahs: (riwaya: Riwaya) => request<SurahOut[]>(`/academy/surahs?riwaya=${enc(riwaya)}`),
+  // academy: teacher profile (any signed-in user may apply)
+  /** 404 `teacher_profile_not_found` when the user never applied. */
+  myTeacherProfile: () => request<TeacherProfileOut>("/academy/teacher-profile"),
+  /** Changing the riwayat or the ijaza sends an approved profile back to the committee. */
+  saveTeacherProfile: (body: TeacherProfileIn) =>
+    request<TeacherProfileOut>("/academy/teacher-profile", { method: "PUT", body }),
+  // academy: committee (teacher:approve)
+  listTeachers: (status?: TeacherStatus) =>
+    request<TeacherProfileOut[]>(`/academy/teachers${status ? `?status=${enc(status)}` : ""}`),
+  /** A note is required to reject or suspend. Suspension hides the teacher's courses at once. */
+  reviewTeacher: (userId: string, status: "approved" | "rejected" | "suspended", note: string) =>
+    request<TeacherProfileOut>(`/academy/teachers/${enc(userId)}/review`, { method: "PUT", body: { status, note } }),
+  allCourses: () => request<CourseOut[]>("/academy/courses?all=true"),
+  // academy: teacher
+  myCourses: () => request<CourseOut[]>("/academy/teaching/courses"),
+  getCourse: (id: string) => request<CourseOut>(`/academy/courses/${enc(id)}`),
+  createCourse: (body: CourseIn) => request<CourseOut>("/academy/courses", { method: "POST", body }),
+  updateCourse: (id: string, body: CourseIn) =>
+    request<CourseOut>(`/academy/courses/${enc(id)}`, { method: "PUT", body }),
+  /** Draft only (409 `steps_frozen`); 422 `invalid_step` when a verse does not exist in the riwaya. */
+  setCourseSteps: (id: string, steps: CourseStepIn[]) =>
+    request<CourseOut>(`/academy/courses/${enc(id)}/steps`, { method: "PUT", body: steps }),
+  publishCourse: (id: string) => request<CourseOut>(`/academy/courses/${enc(id)}/publish`, { method: "POST" }),
+  archiveCourse: (id: string) => request<CourseOut>(`/academy/courses/${enc(id)}/archive`, { method: "POST" }),
+  teachingCourse: (id: string) => request<TeachingCourseOut>(`/academy/teaching/courses/${enc(id)}`),
+  validateStep: (enrollmentId: string, stepId: string, note: string) =>
+    request<StepProgressOut>(`/academy/teaching/enrollments/${enc(enrollmentId)}/steps/${enc(stepId)}/validate`, {
+      method: "POST",
+      body: { note },
+    }),
+  revisitStep: (enrollmentId: string, stepId: string, note: string) =>
+    request<StepProgressOut>(`/academy/teaching/enrollments/${enc(enrollmentId)}/steps/${enc(stepId)}/revisit`, {
+      method: "POST",
+      body: { note },
+    }),
 };
