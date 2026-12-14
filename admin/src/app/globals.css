@@ -454,3 +454,14 @@ button.danger {
     grid-template-columns: 1fr;
   }
 }
+
+.ingest-grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--nf-space-2) var(--nf-space-4);
+  margin: var(--nf-space-3) 0;
+}
+.ingest-grid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

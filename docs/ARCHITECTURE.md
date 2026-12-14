@@ -286,3 +286,30 @@ ce que le juré reçoit, audio compris).
   dans l'appli viendra ensuite) ; l'envoi s'arrête si l'on quitte l'écran (il reprend au retour) ;
   l'empreinte ne reconnaît pas une même récitation réenregistrée ; profils publics et appréciation du
   public : Phase 3.
+
+## 11. Pilote régional — fournisseurs réels et déploiement de test
+
+Chaque service extérieur est derrière une petite interface (`backend/app/providers/`) et se branche
+par variables d'environnement. L'API refuse de démarrer si un fournisseur activé n'a pas ses clés.
+
+- **SMS** (`providers/sms.py`) : routage par préfixe (`NAFAR_SMS_ROUTES`, le préfixe le plus long gagne,
+  `*` en dernier). Twilio pour tous les pays, Orange Sénégal en option pour `+221` (Orange ne livre
+  qu'au Sénégal). La boîte d'envoi passe par trois temps courts : réservation des messages
+  (`sending`, bail de 2 min), appel au fournisseur **hors transaction**, enregistrement du résultat.
+  Panne ou limitation → remis en file, 3 essais au plus ; numéro refusé → échec immédiat. Les codes
+  sont effacés dès que la ligne est définitive ; `provider_ref` et `last_error` restent pour le suivi.
+- **Anti-robot** (`providers/captcha.py`) : Cloudflare Turnstile vérifié avant tout SMS de connexion
+  (échec fermé si Turnstile ne répond pas). Obligatoire hors `dev` dès que les SMS sont réels.
+  `GET /config/public` dit aux applis s'il faut le passer ; `GET /captcha` sert la page du widget
+  (CSP stricte) que l'appli mobile affiche dans une web view et dont le jeton revient par le canal
+  JavaScript `NafarCaptcha`.
+- **Stockage** (`providers/storage.py`) : dossier local ou bucket compatible S3 (R2). Seule la copie
+  anonymisée part dans le bucket ; l'envoi brut reste sur le volume du serveur jusqu'à
+  l'anonymisation puis est effacé. En cas de panne du bucket, le travail est retenté (bail de 15 min).
+- **Direct** (`providers/stream.py`) : une entrée Cloudflare Stream par direct, enregistrée, lecture
+  uniquement par URL signée (RS256, clé de signature Stream) qui expire avec le jeton de lecture NAFAR
+  et ne porte aucun identifiant d'utilisateur. Les paramètres de l'encodeur (RTMPS, SRT) ne sont
+  jamais stockés par NAFAR : `GET /live-sessions/{id}/ingest` les lit chez Cloudflare, réservé à
+  l'équipe média, chaque lecture est auditée. Les directs créés en mode simulé restent simulés.
+- **Déploiement** (`deploy/`) : Docker Compose sur un serveur, Caddy pour HTTPS, sauvegarde nocturne,
+  `tools/grant_role.py` pour le premier administrateur. Guide pas à pas : `deploy/README.md`.

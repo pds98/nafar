@@ -182,7 +182,8 @@ def test_worker_releases_expired_offers_and_promotes(client):
     with SessionLocal() as db:
         rows = db.scalars(select(NotificationOutbox).where(
             NotificationOutbox.user_id == expired_user.id, NotificationOutbox.template == "offer_expired")).all()
-        assert [r.status for r in rows] == ["simulated_sent"]
+        # One message only. Test accounts have an e-mail and no phone: nothing to send it to.
+        assert [(r.status, r.last_error) for r in rows] == [("failed", "no_phone")]
     assert run_once()["expired"] == 0
 
 

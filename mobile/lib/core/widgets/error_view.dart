@@ -31,6 +31,7 @@ String errorMessage(BuildContext context, Object error) {
     'age_out_of_range' => l10n.talentsErrAge,
     'applications_closed' => l10n.talentsErrClosed,
     ApiException.otpInvalidCode => l10n.errorOtpInvalid,
+    'captcha_failed' => l10n.errorCaptcha,
     ApiException.invalidTokenCode => l10n.errorSessionExpired,
     'account_disabled' => l10n.errorAccountDisabled,
     'account_needs_staff_review' => l10n.errorStaffReview,

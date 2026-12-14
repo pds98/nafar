@@ -114,16 +114,34 @@ class AuthRepository {
   ///
   /// [language] is the app language: the SMS uses it when the number has no
   /// account yet (an existing account gets its own language).
-  Future<OtpChallenge> requestOtp(String phone, {String? language}) async {
+  ///
+  /// [captchaToken] is a fresh bot-check token, required when
+  /// [PublicConfig.captchaRequired] (`captcha_failed` otherwise).
+  Future<OtpChallenge> requestOtp(
+    String phone, {
+    String? language,
+    String? captchaToken,
+  }) async {
     try {
       final res = await _dio.post<Object?>(
         '/auth/otp/request',
         data: <String, dynamic>{
           'phone': phone,
           if (language != null) 'language': language,
+          if (captchaToken != null) 'captcha_token': captchaToken,
         },
       );
       return OtpChallenge.fromJson(asJson(res.data));
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// What the app needs before signing in: is a bot check required?
+  Future<PublicConfig> publicConfig() async {
+    try {
+      final res = await _dio.get<Object?>('/config/public');
+      return PublicConfig.fromJson(asJson(res.data));
     } on DioException catch (e) {
       throw ApiException.from(e);
     }
@@ -179,3 +197,13 @@ final authRepositoryProvider = Provider<AuthRepository>(
 final meProvider = FutureProvider.autoDispose<Me>(
   (ref) => ref.watch(authRepositoryProvider).me(),
 );
+
+/// Public server settings (`GET /config/public`).
+class PublicConfig {
+  const PublicConfig({required this.captchaRequired});
+
+  factory PublicConfig.fromJson(Map<String, dynamic> j) =>
+      PublicConfig(captchaRequired: j['captcha_required'] == true);
+
+  final bool captchaRequired;
+}

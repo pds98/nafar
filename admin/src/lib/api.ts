@@ -335,6 +335,15 @@ export interface LiveSessionOut {
   can_approve_relay: boolean;
 }
 
+/** IngestOut — encoder settings for the venue. Secret: never stored by NAFAR, shown on demand. */
+export interface IngestOut {
+  rtmps_url: string;
+  rtmps_key: string;
+  srt_url: string;
+  srt_stream_id: string;
+  srt_passphrase: string;
+}
+
 /** LiveStateOut — public; audience is null during a recitation, numbers rounded down. */
 export interface LiveStateOut {
   session_id: string;
@@ -556,6 +565,8 @@ const ERROR_MESSAGES_FR: Record<string, string> = {
   conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
   processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
   judging_started: "L'évaluation a commencé : utilisez « Je reconnais cette voix » sur l'audition.",
+  stream_unavailable: "Le fournisseur vidéo ne répond pas. Réessayez dans un instant.",
+  simulated: "Ce direct utilise le fournisseur simulé : aucun encodeur à configurer.",
   rubric_frozen: "La grille est figée depuis le début de l'évaluation.",
   rubric_missing: "Définissez la grille avant d'ouvrir les candidatures.",
   not_enough_jurors: "Pas assez de jurés pour le nombre de jurés par audition.",
@@ -978,6 +989,7 @@ export const api = {
     request<LiveStateOut>(`/live-sessions/${enc(id)}/state`, { signal }),
   createLiveSession: (eventId: string, title: string, scheduled_at: string) =>
     request<LiveSessionOut>(`/events/${enc(eventId)}/live-sessions`, { method: "POST", body: { title, scheduled_at } }),
+  getIngest: (id: string) => request<IngestOut>(`/live-sessions/${enc(id)}/ingest`),
   startLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/start`, { method: "POST" }),
   endLive: (id: string) => request<LiveSessionOut>(`/live-sessions/${enc(id)}/end`, { method: "POST" }),
   setRecitation: (id: string, active: boolean) =>

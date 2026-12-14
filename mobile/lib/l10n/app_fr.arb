@@ -495,5 +495,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "captchaTitle": "Vérification rapide",
+  "captchaHint": "Nous vérifions que vous n'êtes pas un robot avant d'envoyer le SMS.",
+  "errorCaptcha": "La vérification anti-robot n'a pas abouti. Réessayez."
 }

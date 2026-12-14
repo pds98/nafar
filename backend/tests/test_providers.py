@@ -316,3 +316,21 @@ def test_simulated_sessions_have_no_ingest_and_provider_errors_are_clean(client,
     r = client.post(f"/events/{w.event_id}/live-sessions", headers=media_team.h,
                     json={"title": "Soirée", "scheduled_at": "2027-03-01T20:00:00Z"})
     assert r.status_code == 503 and r.json()["detail"]["code"] == "stream_unavailable"
+
+
+def test_first_administrator_is_granted_from_the_server(capsys):
+    from app.models import Role, RoleAssignment, User
+    from tools.grant_role import main
+
+    assert main(["+221771112233", "platform_admin"]) == 1  # no account yet
+    with SessionLocal() as db:
+        db.add(User(full_name="Admin Pilote", phone="+221771112233"))
+        db.commit()
+    assert main(["77 111 22 33", "platform_admin"]) == 0
+    assert main(["+221771112233", "platform_admin"]) == 0
+    assert "already granted" in capsys.readouterr().out
+    with SessionLocal() as db:
+        roles = db.scalars(select(RoleAssignment).join(User, RoleAssignment.user_id == User.id)
+                           .where(User.phone == "+221771112233")).all()
+        assert [r.role for r in roles] == [Role.PLATFORM_ADMIN]
+        assert db.scalars(select(AuditLog).where(AuditLog.action == "role.granted_cli")).first() is not None
