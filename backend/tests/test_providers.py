@@ -1,0 +1,318 @@
+"""Pilot providers: SMS routing and retries, bot check, object storage, Cloudflare Stream.
+
+No test reaches a real provider: HTTP calls go to httpx mock transports or fakes.
+"""
+
+import base64
+import json
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy import select
+
+from app.config import Settings, _check_providers, get_settings, sms_routes
+from app.db import SessionLocal
+from app.models import AuditLog, NotificationOutbox
+from app.providers import captcha
+from app.providers import sms as sms_mod
+from app.providers import storage as storage_mod
+from app.providers import stream as stream_mod
+from app.providers.sms import OrangeSms, PermanentSmsError, SmsRouter, TransientSmsError, TwilioSms
+from app.services.notifications import MAX_ATTEMPTS, dispatch_outbox, notify_phone
+from tests.conftest import make_user
+from tests.helpers import build_world
+from tests.test_live import _session
+
+
+@pytest.fixture
+def settings(monkeypatch):
+    s = get_settings()
+
+    def set_(**kw):
+        for k, v in kw.items():
+            monkeypatch.setattr(s, k, v)
+    return set_
+
+
+@pytest.fixture(autouse=True)
+def reset_providers():
+    yield
+    sms_mod.set_router(None)
+    storage_mod.set_storage(None)
+    stream_mod.set_stream(None)
+
+
+# ------------------------------------------------------------------ SMS
+class FakeSms:
+    def __init__(self, name, fail=None):
+        self.name, self.fail, self.sent = name, fail, []
+
+    def send(self, to, text):
+        if self.fail:
+            raise self.fail
+        self.sent.append((to, text))
+        return f"{self.name}-{len(self.sent)}"
+
+
+def _real_router(**providers):
+    r = SmsRouter(providers)
+    r.simulated = False
+    r.routes = sms_routes(Settings(sms_routes="+221:orange,*:twilio"))
+    sms_mod.set_router(r)
+    return r
+
+
+def test_each_number_goes_to_its_provider_and_codes_are_redacted(client):
+    orange, twilio = FakeSms("orange"), FakeSms("twilio")
+    _real_router(orange=orange, twilio=twilio)
+    with SessionLocal() as db:
+        notify_phone(db, "+221771234567", "sign_in_code", code="111111")
+        notify_phone(db, "+15145550123", "sign_in_code", lang="en", code="222222")
+        db.commit()
+        assert dispatch_outbox(db) == 2
+        rows = {r.phone: r for r in db.scalars(select(NotificationOutbox)).all()}
+    assert [to for to, _ in orange.sent] == ["+221771234567"] and "111111" in orange.sent[0][1]
+    assert [to for to, _ in twilio.sent] == ["+15145550123"] and "222222" in twilio.sent[0][1]
+    for r in rows.values():
+        assert r.status == "sent" and r.payload["code"] == "[redacted]" and r.attempts == 1 and r.sent_at
+    assert rows["+221771234567"].provider_ref == "orange-1"
+
+
+def test_outages_are_retried_then_given_up_and_refused_numbers_fail_at_once(client):
+    flaky = FakeSms("twilio", fail=TransientSmsError("503"))
+    _real_router(twilio=flaky, orange=FakeSms("orange", fail=PermanentSmsError("invalid number")))
+    with SessionLocal() as db:
+        notify_phone(db, "+15145550123", "sign_in_code", code="222222")
+        notify_phone(db, "+221770000000", "sign_in_code", code="333333")
+        db.commit()
+        dispatch_outbox(db)
+        rows = {r.phone: r for r in db.scalars(select(NotificationOutbox)).all()}
+        assert rows["+15145550123"].status == "queued" and rows["+15145550123"].payload["code"] == "222222"
+        assert rows["+221770000000"].status == "failed" and rows["+221770000000"].payload["code"] == "[redacted]"
+        for _ in range(MAX_ATTEMPTS):
+            dispatch_outbox(db)
+        db.expire_all()
+        row = db.scalars(select(NotificationOutbox).where(NotificationOutbox.phone == "+15145550123")).one()
+    assert row.status == "failed" and row.attempts == MAX_ATTEMPTS and row.payload["code"] == "[redacted]"
+    assert "503" in row.last_error
+
+
+def test_routes_are_checked_and_ordered():
+    assert sms_routes(Settings(sms_routes="*:twilio, +221:orange, +2217:twilio")) == [
+        ("+2217", "twilio"), ("+221", "orange"), ("*", "twilio")]
+    for bad in ("+221:sinch", "221:orange", "orange"):
+        with pytest.raises(RuntimeError):
+            sms_routes(Settings(sms_routes=bad))
+
+
+def test_twilio_request_and_errors():
+    seen = []
+
+    def handler(req: httpx.Request):
+        seen.append(req)
+        to = parse_qs(req.content.decode())["To"][0]
+        if to == "+10000000000":
+            return httpx.Response(400, json={"code": 21211, "message": "invalid To"})
+        if to == "+10000000001":
+            return httpx.Response(503)
+        return httpx.Response(201, json={"sid": "SM123"})
+
+    t = TwilioSms(httpx.Client(transport=httpx.MockTransport(handler)))
+    t.sid, t.token, t.service = "AC1", "secret", "MG1"
+    assert t.send("+15145550123", "Bonjour") == "SM123"
+    form = parse_qs(seen[0].content.decode())
+    assert seen[0].url.path == "/2010-04-01/Accounts/AC1/Messages.json"
+    assert form == {"To": ["+15145550123"], "Body": ["Bonjour"], "MessagingServiceSid": ["MG1"]}
+    assert seen[0].headers["authorization"] == "Basic " + base64.b64encode(b"AC1:secret").decode()
+    with pytest.raises(PermanentSmsError):
+        t.send("+10000000000", "x")
+    with pytest.raises(TransientSmsError):
+        t.send("+10000000001", "x")
+
+
+def test_orange_fetches_one_token_and_only_sends_to_senegal():
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(req)
+        if req.url.path == "/oauth/v3/token":
+            return httpx.Response(200, json={"access_token": "tok", "expires_in": 3600})
+        body = json.loads(req.content)["outboundSMSMessageRequest"]
+        assert body["address"] == "tel:+221771234567" and body["senderName"] == "NAFAR"
+        return httpx.Response(201, json={"outboundSMSMessageRequest": {
+            "resourceURL": "https://api.orange.com/smsmessaging/v1/outbound/x/requests/abc123"}})
+
+    o = OrangeSms(httpx.Client(transport=httpx.MockTransport(handler)))
+    o.cid, o.secret, o.sender, o.sender_name = "id", "pw", "tel:+2210000", "NAFAR"
+    assert o.send("+221771234567", "Salaam") == "abc123"
+    assert o.send("+221771234567", "Salaam") == "abc123"
+    assert [c.url.path for c in calls].count("/oauth/v3/token") == 1
+    assert calls[1].url.raw_path.startswith(b"/smsmessaging/v1/outbound/tel%3A%2B2210000/requests")
+    assert calls[1].headers["authorization"] == "Bearer tok"
+    with pytest.raises(PermanentSmsError):
+        o.send("+15145550123", "x")
+
+
+def test_real_providers_need_their_settings():
+    with pytest.raises(RuntimeError, match="NAFAR_TWILIO_ACCOUNT_SID"):
+        _check_providers(Settings(sms_simulated=False))
+    with pytest.raises(RuntimeError, match="NAFAR_TURNSTILE_SECRET"):
+        _check_providers(Settings(env="staging", sms_simulated=False, twilio_account_sid="a", twilio_auth_token="b",
+                                  twilio_from="+1"))
+    with pytest.raises(RuntimeError, match="NAFAR_CLOUDFLARE_ACCOUNT_ID"):
+        _check_providers(Settings(streaming_simulated=False))
+    with pytest.raises(RuntimeError, match="NAFAR_S3_BUCKET"):
+        _check_providers(Settings(storage_backend="s3"))
+    _check_providers(Settings())  # everything simulated: nothing required
+
+
+# ------------------------------------------------------------------ bot check
+def test_sign_in_sms_needs_the_bot_check_once_configured(client, settings, monkeypatch):
+    assert client.get("/config/public").json()["captcha_required"] is False
+    assert client.get("/captcha").status_code == 404
+    settings(turnstile_secret="sec", turnstile_site_key="0x4AAA")
+    cfg = client.get("/config/public").json()
+    assert cfg["captcha_required"] and cfg["captcha_site_key"] == "0x4AAA"
+    page = client.get("/captcha", params={"lang": "wo"})
+    assert page.status_code == 200 and 'data-sitekey="0x4AAA"' in page.text and 'data-language="fr"' in page.text
+    assert "challenges.cloudflare.com" in page.headers["content-security-policy"]
+
+    tokens = []
+
+    def fake_verify(token, ip, client=None):
+        tokens.append(token)
+        return token == "good"
+    monkeypatch.setattr(captcha, "verify", fake_verify)
+    r = client.post("/auth/otp/request", json={"phone": "+15145550123"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "captcha_failed"
+    r = client.post("/auth/otp/request", json={"phone": "+15145550123", "captcha_token": "good"})
+    assert r.status_code == 202, r.text
+    assert tokens == [None, "good"]
+
+
+def test_turnstile_verification_fails_closed(settings):
+    settings(turnstile_secret="sec")
+    sent = []
+
+    def ok(req):
+        sent.append(parse_qs(req.content.decode()))
+        return httpx.Response(200, json={"success": True})
+    assert captcha.verify("tok", "1.2.3.4", httpx.Client(transport=httpx.MockTransport(ok)))
+    assert sent[0] == {"secret": ["sec"], "response": ["tok"], "remoteip": ["1.2.3.4"]}
+    no = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"success": False})))
+    down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(502)))
+    assert not captcha.verify("tok", None, no)
+    assert not captcha.verify("tok", None, down)
+    assert not captcha.verify(None, None, no)
+
+
+# ------------------------------------------------------------------ storage
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, Bucket, Key, Body, ContentType):  # noqa: N803 - boto3 names
+        self.objects[(Bucket, Key)] = Body.read()
+
+    def get_object(self, Bucket, Key):  # noqa: N803
+        import io
+        return {"Body": io.BytesIO(self.objects[(Bucket, Key)])}
+
+    def delete_object(self, Bucket, Key):  # noqa: N803
+        self.objects.pop((Bucket, Key), None)
+
+
+def test_anonymised_auditions_go_to_the_bucket_and_raw_files_never_do(client, settings):
+    from tests.test_talents import apply as apply_audition
+    from tests.test_talents import audition_file, candidate, committee_competition, process
+
+    settings(s3_bucket="nafar-media")
+    fake = FakeS3()
+    storage_mod.set_storage(storage_mod.S3Storage(client=fake))
+    cid, committee, jurors = committee_competition(client, jurors=1, per=1)
+    manager = make_user()
+    cand = candidate(client, manager, "Candidat Démo", "Dakar")
+    sid = apply_audition(client, manager, cid, cand, audition_file(440, title="Nom du candidat"))
+    assert process() == 1
+    keys = [k for _, k in fake.objects]
+    assert len(keys) == 1 and keys[0].startswith("anon/") and keys[0].endswith(".m4a")
+    media_root = Path(get_settings().media_dir)
+    assert not (media_root / keys[0]).exists()  # local copy removed once stored
+    assert not list((media_root / "raw").glob("*"))  # raw upload gone too
+
+    assert client.post(f"/competitions/{cid}/start-judging", headers=committee.h).status_code == 200
+    a = client.get("/jury/assignments", headers=jurors[0].h).json()[0]
+    audio = client.get(f"/jury/assignments/{a['id']}/audio", headers=jurors[0].h)
+    assert audio.status_code == 200 and audio.content == next(iter(fake.objects.values()))
+
+    assert sid
+    assert client.post(f"/talent/candidates/{cand}/consent/revoke", headers=manager.h).status_code == 200
+    assert fake.objects == {}
+
+
+# ------------------------------------------------------------------ live (Cloudflare Stream)
+class FakeStream:
+    def __init__(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.public = key.public_key()
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption())
+        self.real = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(self.handler)))
+        self.real.customer, self.real.key_id, self.real._pem = "customer-demo", "kid1", base64.b64encode(pem).decode()
+        self.real.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
+        self.calls = []
+
+    def handler(self, req: httpx.Request):
+        self.calls.append((req.method, req.url.path))
+        if req.method == "POST":
+            body = json.loads(req.content)
+            assert body["recording"]["requireSignedURLs"] is True
+            return httpx.Response(200, json={"success": True, "result": {"uid": "live123"}})
+        return httpx.Response(200, json={"success": True, "result": {
+            "uid": "live123", "rtmps": {"url": "rtmps://live.cloudflare.com:443/live/", "streamKey": "KEY"},
+            "srt": {"url": "srt://live.cloudflare.com:778", "streamId": "SID", "passphrase": "PASS"}}})
+
+
+def test_cloudflare_live_inputs_signed_playback_and_secret_ingest(client, settings):
+    fake = FakeStream()
+    stream_mod.set_stream(fake.real)
+    settings(streaming_simulated=False)
+    w = build_world(client)
+    sid, media_team = _session(client, w)
+    assert ("POST", "/client/v4/accounts/acc/stream/live_inputs") in fake.calls
+
+    pb = client.post(f"/live-sessions/{sid}/playback").json()
+    assert pb["simulated"] is False and pb["renditions"][0]["url"] == pb["master_url"]
+    host, token, rest = pb["master_url"].removeprefix("https://").split("/", 2)
+    assert host == "customer-demo.cloudflarestream.com" and rest == "manifest/video.m3u8"
+    claims = jwt.decode(token, fake.public, algorithms=["RS256"])
+    assert claims["sub"] == "live123" and claims["kid"] == "kid1"
+    assert abs(claims["exp"] - __import__("datetime").datetime.fromisoformat(pb["expires_at"]).timestamp()) < 2
+    assert "user" not in json.dumps(claims)
+
+    assert client.get(f"/live-sessions/{sid}/ingest").status_code == 401
+    listener = make_user()
+    assert client.get(f"/live-sessions/{sid}/ingest", headers=listener.h).status_code == 403
+    r = client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h)
+    assert r.status_code == 200 and r.json()["rtmps_key"] == "KEY" and r.headers["cache-control"] == "no-store"
+    with SessionLocal() as db:
+        assert db.scalars(select(AuditLog).where(AuditLog.action == "live.ingest_viewed")).first() is not None
+
+
+def test_simulated_sessions_have_no_ingest_and_provider_errors_are_clean(client, settings):
+    w = build_world(client)
+    sid, media_team = _session(client, w)
+    assert client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h).json()["detail"]["code"] == "simulated"
+
+    broken = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(500, json={"success": False, "errors": [{"message": "boom"}]}))))
+    stream_mod.set_stream(broken)
+    settings(streaming_simulated=False)
+    r = client.post(f"/events/{w.event_id}/live-sessions", headers=media_team.h,
+                    json={"title": "Soirée", "scheduled_at": "2027-03-01T20:00:00Z"})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "stream_unavailable"

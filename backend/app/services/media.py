@@ -5,7 +5,8 @@ audio-only copy with ffmpeg:
   - no video stream, so no face, no cover picture, no school sign in the background;
   - every container and stream metadata field dropped (title, artist, comment, GPS, device...);
   - mono AAC at a fixed rate, with bit-exact flags so not even the encoder version leaks.
-The raw upload is then deleted. Jurors only ever receive the anonymised copy.
+The raw upload is then deleted. Jurors only ever receive the anonymised copy, kept in the
+configured storage (local folder or S3-compatible bucket, app.providers.storage).
 
 The fingerprint is a SHA-256 of the decoded sound (8 kHz mono PCM): re-tagging or re-wrapping
 the same recording gives the same value, so the same audition cannot be entered twice.
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.audit import audit
 from app.config import get_settings
 from app.models import MediaAsset, Submission, SubmissionStatus, utcnow
+from app.providers.storage import storage
 
 log = logging.getLogger("nafar.media")
 
@@ -72,15 +74,31 @@ def append_chunk(asset: MediaAsset, data: bytes) -> None:
         os.fsync(f.fileno())
 
 
+def _delete_raw(rel: str) -> None:
+    try:
+        abs_path(rel).unlink(missing_ok=True)
+    except (OSError, ValueError):
+        log.warning("could not delete %s", rel)
+
+
+def _delete_anon(key: str) -> None:
+    try:
+        storage().delete(key)
+    except Exception:  # noqa: BLE001 - a storage outage must not undo a withdrawal; logged for cleanup
+        log.exception("could not delete stored audio %s; delete it by hand", key)
+
+
 def delete_files(asset: MediaAsset) -> None:
-    for rel in (asset.raw_path, asset.anon_path):
-        if rel:
-            try:
-                abs_path(rel).unlink(missing_ok=True)
-            except (OSError, ValueError):
-                log.warning("could not delete %s", rel)
+    if asset.raw_path:
+        _delete_raw(asset.raw_path)
+    if asset.anon_path:
+        _delete_anon(asset.anon_path)
     asset.raw_path = None
     asset.anon_path = None
+
+
+def read_anon(key: str) -> bytes:
+    return storage().get(key)
 
 
 # Only plain local files, only audio/video containers we expect: a crafted playlist or concat file
@@ -157,15 +175,16 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
     if asset is not None:
         db.refresh(asset, with_for_update=True)
     produced = outcome[0] if not isinstance(outcome, MediaError) else None
-    to_delete: list[str] = []
+    raw_to_delete: list[str] = []
+    anon_to_delete: list[str] = []
     if asset is None or sub is None or sub.status != SubmissionStatus.PROCESSING or asset.processed_at is not None:
         db.rollback()  # withdrawn, consent revoked or already done: keep nothing
         if produced:
-            to_delete.append(produced)
+            anon_to_delete.append(produced)
     else:
         raw = asset.raw_path or raw_relpath(asset.id)
         asset.processed_at, asset.raw_path = utcnow(), None
-        to_delete.append(raw)  # the original, with its metadata, is not kept
+        raw_to_delete.append(raw)  # the original, with its metadata, is not kept
         if isinstance(outcome, MediaError):
             sub.status, sub.status_reason = SubmissionStatus.REJECTED, str(outcome)
             audit(db, None, "submission.rejected", "submission", sub.id, reason=str(outcome))
@@ -184,11 +203,10 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
                 sub.status = SubmissionStatus.READY
                 audit(db, None, "submission.ready", "submission", sub.id)
         db.commit()
-    for rel in to_delete:
-        try:
-            abs_path(rel).unlink(missing_ok=True)
-        except (OSError, ValueError):
-            log.warning("could not delete %s", rel)
+    for rel in raw_to_delete:
+        _delete_raw(rel)
+    for key in anon_to_delete:
+        _delete_anon(key)
 
 
 def process_pending(db: Session, limit: int = 10) -> int:
@@ -208,6 +226,13 @@ def process_pending(db: Session, limit: int = 10) -> int:
             outcome = e
         except OSError:
             outcome = MediaError("unreadable")
+        if not isinstance(outcome, MediaError):
+            try:
+                storage().put(anon_rel, abs_path(anon_rel))  # only the anonymised copy leaves the server
+            except Exception:  # noqa: BLE001 - storage outage: the claim lease expires and the job is retried
+                log.exception("could not store the anonymised copy of %s; will retry", asset_id)
+                _delete_raw(anon_rel)
+                continue
         _finish(db, asset_id, outcome)
         done += 1
     return done

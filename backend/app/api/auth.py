@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Request
+from html import escape
+
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,7 +13,17 @@ from app.db import get_db
 from app.errors import DomainError, conflict
 from app.models import Role, RoleAssignment, ScopeType, User, utcnow
 from app.phone import looks_like_phone, normalize_phone
-from app.schemas import LoginIn, OtpRequestIn, OtpRequestOut, OtpVerifyIn, RegisterIn, TokenOut, UserOut
+from app.providers import captcha
+from app.schemas import (
+    LoginIn,
+    OtpRequestIn,
+    OtpRequestOut,
+    OtpVerifyIn,
+    PublicConfigOut,
+    RegisterIn,
+    TokenOut,
+    UserOut,
+)
 from app.security import create_access_token, hash_password, verify_password
 from app.services import phone_identity
 from app.services.phone_identity import keyed_hash
@@ -75,7 +87,9 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/auth/otp/request", response_model=OtpRequestOut, status_code=202)
 def otp_request(data: OtpRequestIn, request: Request, db: Session = Depends(get_db)):
-    """Send a 6-digit sign-in code by SMS (SIMULATED). Same answer whether or not an account exists.
+    """Send a 6-digit sign-in code by SMS. Same answer whether or not an account exists.
+
+    When a bot check is configured, `captcha_token` must be a fresh Turnstile token.
 
     Limits: per phone (3 / 10 min, 5 / hour), per client IP (20 / hour) and platform-wide
     (20000 / hour, a cost circuit-breaker for SMS pumping once a real provider is connected).
@@ -85,6 +99,8 @@ def otp_request(data: OtpRequestIn, request: Request, db: Session = Depends(get_
     # narrowest limits first, so requests already refused don't eat the shared budget
     ratelimit.hit("otp_request", keyed_hash(f"{data.phone}|{client_ip(request)}"), limit=3, window_s=600)
     ratelimit.hit("otp_request_ip", keyed_hash(client_ip(request)), limit=20, window_s=3600)
+    if not captcha.verify(data.captcha_token, client_ip(request)):
+        raise DomainError(422, "captcha_failed", "Bot check failed, please try again")
     ratelimit.hit("otp_request_global", "all", limit=20000, window_s=3600)
     otp, code = phone_identity.issue_code(db, data.phone, data.language)
     db.commit()
@@ -119,3 +135,51 @@ def otp_verify(data: OtpVerifyIn, request: Request, db: Session = Depends(get_db
 @router.get("/me", response_model=UserOut)
 def me(p: Principal = Depends(current_principal)):
     return p.user
+
+
+@router.get("/config/public", response_model=PublicConfigOut, tags=["config"])
+def public_config():
+    """What the apps need before signing in (no secret here)."""
+    s = get_settings()
+    return PublicConfigOut(captcha_required=captcha.enabled(), captcha_site_key=s.turnstile_site_key or None,
+                           simulated={"sms": s.sms_simulated, "streaming": s.streaming_simulated,
+                                      "payments": s.payments_simulated})
+
+
+_CAPTCHA_LANGS = {"fr", "en", "ar", "wo"}
+_CAPTCHA_PAGE = """<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NAFAR</title>
+<style>html,body{{margin:0;height:100%;background:#FAF8F1;display:flex;align-items:center;justify-content:center}}</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head><body>
+<div class="cf-turnstile" data-sitekey="{site_key}" data-language="{tlang}" data-callback="nafarDone"
+ data-error-callback="nafarError" data-expired-callback="nafarError"></div>
+<script>
+function send(msg) {{
+  if (window.NafarCaptcha) {{ window.NafarCaptcha.postMessage(msg); }}
+  else if (window.parent !== window) {{ window.parent.postMessage({{nafarCaptcha: msg}}, "*"); }}
+}}
+function nafarDone(token) {{ send("ok:" + token); }}
+function nafarError() {{ send("error"); }}
+</script>
+</body></html>
+"""
+
+
+@router.get("/captcha", include_in_schema=False, tags=["config"])
+def captcha_page(lang: str = Query("fr", max_length=5)):
+    """Turnstile widget for the mobile app's web view; the token comes back through the
+    `NafarCaptcha` JavaScript channel. 404 when no bot check is configured."""
+    s = get_settings()
+    if not s.turnstile_site_key:
+        raise DomainError(404, "not_found", "No bot check configured")
+    lang = lang if lang in _CAPTCHA_LANGS else "fr"
+    tlang = "fr" if lang == "wo" else lang  # Turnstile has no Wolof: French is the closest for Senegal
+    html = _CAPTCHA_PAGE.format(lang=lang, tlang=tlang, site_key=escape(s.turnstile_site_key))
+    return Response(html, media_type="text/html", headers={
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline' https://challenges.cloudflare.com; "
+                                   "frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; "
+                                   "connect-src https://challenges.cloudflare.com"})
