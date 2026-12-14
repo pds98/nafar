@@ -154,12 +154,11 @@ _CAPTCHA_PAGE = """<!doctype html>
 <style>html,body{{margin:0;height:100%;background:#FAF8F1;display:flex;align-items:center;justify-content:center}}</style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head><body>
-<div class="cf-turnstile" data-sitekey="{site_key}" data-language="{tlang}" data-callback="nafarDone"
+<div class="cf-turnstile" data-sitekey="{site_key}" data-language="{tlang}" data-action="{action}" data-callback="nafarDone"
  data-error-callback="nafarError" data-expired-callback="nafarError"></div>
 <script>
 function send(msg) {{
-  if (window.NafarCaptcha) {{ window.NafarCaptcha.postMessage(msg); }}
-  else if (window.parent !== window) {{ window.parent.postMessage({{nafarCaptcha: msg}}, "*"); }}
+  if (window.NafarCaptcha) {{ window.NafarCaptcha.postMessage(msg); }}  // the app's web view only
 }}
 function nafarDone(token) {{ send("ok:" + token); }}
 function nafarError() {{ send("error"); }}
@@ -177,9 +176,11 @@ def captcha_page(lang: str = Query("fr", max_length=5)):
         raise DomainError(404, "not_found", "No bot check configured")
     lang = lang if lang in _CAPTCHA_LANGS else "fr"
     tlang = "fr" if lang == "wo" else lang  # Turnstile has no Wolof: French is the closest for Senegal
-    html = _CAPTCHA_PAGE.format(lang=lang, tlang=tlang, site_key=escape(s.turnstile_site_key))
+    html = _CAPTCHA_PAGE.format(lang=lang, tlang=tlang, site_key=escape(s.turnstile_site_key),
+                                action=captcha.ACTION)
     return Response(html, media_type="text/html", headers={
         "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",  # no other site may embed it to harvest tokens
         "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline' https://challenges.cloudflare.com; "
                                    "frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; "
-                                   "connect-src https://challenges.cloudflare.com"})
+                                   "connect-src https://challenges.cloudflare.com; frame-ancestors 'none'"})

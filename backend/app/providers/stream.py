@@ -54,7 +54,9 @@ class CloudflareStream:
             body = resp.json()
         except ValueError:
             body = {}
-        if resp.status_code >= 300 or not body.get("success", False):
+        if not isinstance(body, dict):
+            body = {}
+        if resp.status_code >= 300 or not isinstance(body, dict) or not body.get("success", False):
             errors = body.get("errors") or resp.text[:200]
             raise StreamError(f"cloudflare {resp.status_code}: {errors}")
         return body.get("result") or {}
@@ -76,10 +78,21 @@ class CloudflareStream:
         return Ingest(rtmps.get("url", ""), rtmps.get("streamKey", ""), srt.get("url", ""),
                       srt.get("streamId", ""), srt.get("passphrase", ""))
 
+    def purge(self, uid: str) -> None:
+        """Delete the recordings of a live input, then the input itself (retention)."""
+        videos = self._call("GET", f"/live_inputs/{uid}/videos")
+        for v in videos if isinstance(videos, list) else []:
+            if v.get("uid"):
+                self._call("DELETE", f"/{v['uid']}")
+        self.delete_live_input(uid)
+
     def signed_manifest(self, uid: str, expires_at: int) -> str:
-        pem = base64.b64decode(self._pem)
-        token = jwt.encode({"sub": uid, "kid": self.key_id, "exp": int(expires_at), "nbf": int(time.time()) - 60},
-                           pem, algorithm="RS256", headers={"kid": self.key_id})
+        try:
+            pem = base64.b64decode(self._pem, validate=True)
+            token = jwt.encode({"sub": uid, "kid": self.key_id, "exp": int(expires_at),
+                                "nbf": int(time.time()) - 60}, pem, algorithm="RS256", headers={"kid": self.key_id})
+        except (ValueError, TypeError, jwt.PyJWTError) as e:
+            raise StreamError(f"cannot sign playback URL: {type(e).__name__}") from None
         return f"https://{self.customer}.cloudflarestream.com/{token}/manifest/video.m3u8"
 
 

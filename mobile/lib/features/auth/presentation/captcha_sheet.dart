@@ -15,6 +15,19 @@ typedef CaptchaSolver = Future<String?> Function(
 final captchaSolverProvider =
     Provider<CaptchaSolver>((ref) => showCaptchaSheet);
 
+/// Only our captcha page and the bot-check provider (over https) may load in
+/// the web view.
+bool captchaNavigationAllowed(Uri page, String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return false;
+  if (uri.host == page.host &&
+      uri.scheme == page.scheme &&
+      uri.port == page.port) {
+    return true;
+  }
+  return uri.scheme == 'https' && uri.host == 'challenges.cloudflare.com';
+}
+
 Future<String?> showCaptchaSheet(BuildContext context, String language) {
   return showModalBottomSheet<String>(
     context: context,
@@ -53,14 +66,9 @@ class _CaptchaSheetState extends State<_CaptchaSheet> {
         }
       })
       ..setNavigationDelegate(NavigationDelegate(
-        // Only our page and the bot-check provider may load in this view.
-        onNavigationRequest: (req) {
-          final host = Uri.tryParse(req.url)?.host ?? '';
-          final ours = host == page.host || host == 'challenges.cloudflare.com';
-          return ours
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent;
-        },
+        onNavigationRequest: (req) => captchaNavigationAllowed(page, req.url)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
       ))
       ..loadRequest(page);
   }

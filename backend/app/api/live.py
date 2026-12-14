@@ -6,6 +6,7 @@ streaming is simulated, `/sim-stream/...` plays the provider's part with a test 
 voice), in audio-only renditions of 48, 96 and 160 kb/s, so the full path can be tested on 3G.
 """
 
+import logging
 import time
 import uuid
 from importlib import resources
@@ -45,6 +46,7 @@ from app.security import parse_playback_renewal, parse_playback_token, playback_
 router = APIRouter(tags=["live"])
 
 # Audio-only renditions (name, kb/s). Video renditions come from the real provider.
+log = logging.getLogger("nafar.live")
 AUDIO_RENDITIONS = (("audio_48", 48), ("audio_96", 96), ("audio_160", 160))
 SEGMENT_SECONDS = 6
 SEGMENT_DURATION = "5.968"  # exact length of the bundled test segments
@@ -150,6 +152,8 @@ def playback(session_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(s.id, uuid.uuid4())
     if s.provider == "cloudflare":
+        if get_settings().streaming_simulated:  # provider switched off by an operator
+            raise DomainError(503, "stream_unavailable", "The live provider is switched off")
         try:
             url = live_stream().signed_manifest(s.provider_ref, int(exp.timestamp()))
         except StreamError:
@@ -208,10 +212,19 @@ def create_session(event_id: uuid.UUID, data: LiveSessionIn, p: Principal = Depe
             raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
     s = LiveSession(event_id=event.id, title=data.title, scheduled_at=data.scheduled_at, created_by=p.id,
                     provider=provider, provider_ref=ref)
-    db.add(s)
-    db.flush()
-    audit(db, p.id, "live.created", "live_session", s.id, event_id=str(event.id))
-    db.commit()
+    try:
+        db.add(s)
+        db.flush()
+        audit(db, p.id, "live.created", "live_session", s.id, event_id=str(event.id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        if provider == "cloudflare":  # do not leave an orphan input at the provider
+            try:
+                live_stream().delete_live_input(ref)
+            except StreamError:
+                log.warning("orphan Cloudflare live input %s; delete it by hand", ref)
+        raise
     return _session_out(_load(db, s.id), p)
 
 
@@ -224,6 +237,8 @@ def ingest(session_id: uuid.UUID, response: Response, p: Principal = Depends(cur
     p.require(P.STREAM_MANAGE, _target(s))
     if s.provider != "cloudflare":
         raise conflict("simulated", "This session uses the simulated provider: there is nothing to send")
+    if get_settings().streaming_simulated:
+        raise DomainError(503, "stream_unavailable", "The live provider is switched off")
     try:
         i = live_stream().ingest(s.provider_ref)
     except StreamError:

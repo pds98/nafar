@@ -51,13 +51,32 @@ class SimulatedSms:
         return "simulated"
 
 
+def _error_code(resp: httpx.Response) -> str:
+    """The provider's own error code only: error texts may quote the phone number."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return "-"
+    if isinstance(body, dict):
+        if "code" in body:  # Twilio
+            return str(body["code"])[:20]
+        req_err = body.get("requestError")  # Orange
+        if isinstance(req_err, dict):
+            for v in req_err.values():
+                if isinstance(v, dict) and "messageId" in v:
+                    return str(v["messageId"])[:20]
+    return "-"
+
+
 def _classify(resp: httpx.Response, provider: str) -> None:
     if resp.status_code < 300:
         return
-    detail = resp.text[:200]
-    if resp.status_code == 429 or resp.status_code >= 500:
-        raise TransientSmsError(f"{provider} {resp.status_code}: {detail}")
-    raise PermanentSmsError(f"{provider} {resp.status_code}: {detail}")
+    detail = f"{provider} {resp.status_code} code={_error_code(resp)}"
+    # Throttling, outages and account/credential problems (fixed by an operator) are retried;
+    # anything else is about this number or message and will not get better.
+    if resp.status_code in (401, 403, 429) or resp.status_code >= 500:
+        raise TransientSmsError(detail)
+    raise PermanentSmsError(detail)
 
 
 class TwilioSms:
@@ -84,7 +103,10 @@ class TwilioSms:
         except httpx.HTTPError as e:
             raise TransientSmsError(f"twilio network error: {type(e).__name__}") from e
         _classify(resp, "twilio")
-        return str(resp.json().get("sid", ""))
+        try:
+            return str(resp.json().get("sid", ""))
+        except (ValueError, AttributeError):
+            return ""  # accepted (2xx) without a readable id: it was sent, do not send again
 
 
 class OrangeSms:
@@ -116,8 +138,11 @@ class OrangeSms:
             if resp.status_code in (400, 401, 403):  # bad credentials: messages stay queued (few retries)
                 raise TransientSmsError(f"orange token refused ({resp.status_code}); check credentials")
             _classify(resp, "orange-token")
-            body = resp.json()
-            self._token = (body["access_token"], time.monotonic() + int(body.get("expires_in", 3600)))
+            try:
+                body = resp.json()
+                self._token = (str(body["access_token"]), time.monotonic() + int(body.get("expires_in", 3600)))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise TransientSmsError("orange token reply unreadable") from None
             return self._token[0]
 
     def send(self, to: str, text: str) -> str:
@@ -136,8 +161,11 @@ class OrangeSms:
             self._token = None  # expired early: next attempt fetches a new one
             raise TransientSmsError("orange token expired")
         _classify(resp, "orange")
-        ref = resp.json().get("outboundSMSMessageRequest", {}).get("resourceURL", "")
-        return ref.rsplit("/", 1)[-1][:80]
+        try:
+            ref = resp.json().get("outboundSMSMessageRequest", {}).get("resourceURL", "")
+        except (ValueError, AttributeError):
+            return ""  # accepted without a readable id
+        return str(ref).rsplit("/", 1)[-1][:80]
 
 
 class SmsRouter:

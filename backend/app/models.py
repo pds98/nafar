@@ -548,6 +548,20 @@ class NotificationOutbox(Base):
     last_error: Mapped[str | None] = mapped_column(String(200))
 
 
+class StorageDeletion(Base):
+    """A file to delete once the change that orphaned it is committed (withdrawal, consent revoked...).
+    Kept until the deletion succeeds, so a storage outage never leaves a voice behind unnoticed."""
+
+    __tablename__ = "storage_deletions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(8))  # raw (local volume) | anon (configured storage)
+    key: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(200))
+
+
 class AuditLog(Base):
     """Append-only (UPDATE/DELETE blocked by a trigger in the migration)."""
 
@@ -608,6 +622,8 @@ class LiveSession(Base):
     recitation_active: Mapped[bool] = mapped_column(Boolean, default=False)
     provider: Mapped[str] = mapped_column(String(40), default="simulated")
     provider_ref: Mapped[str] = mapped_column(String(120))
+    # When the provider's live input and recordings were deleted (retention, see app.services.live).
+    provider_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

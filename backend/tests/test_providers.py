@@ -14,6 +14,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
+from sqlalchemy import update as sa_update
 
 from app.config import Settings, _check_providers, get_settings, sms_routes
 from app.db import SessionLocal
@@ -102,6 +103,62 @@ def test_outages_are_retried_then_given_up_and_refused_numbers_fail_at_once(clie
     assert "503" in row.last_error
 
 
+class Boom:
+    name = "twilio"
+
+    def send(self, to, text):
+        raise RuntimeError("provider returned something odd")
+
+
+def test_an_unexpected_provider_error_does_not_resend_what_was_already_sent(client):
+    ok = FakeSms("orange")
+    _real_router(orange=ok, twilio=Boom())
+    with SessionLocal() as db:
+        notify_phone(db, "+221771234567", "sign_in_code", code="111111")
+        notify_phone(db, "+15145550123", "sign_in_code", code="222222")
+        db.commit()
+        assert dispatch_outbox(db) == 2
+        rows = {r.phone: r for r in db.scalars(select(NotificationOutbox)).all()}
+    assert rows["+221771234567"].status == "sent"
+    assert rows["+15145550123"].status == "queued" and rows["+15145550123"].last_error == "unexpected RuntimeError"
+    with SessionLocal() as db:
+        dispatch_outbox(db)
+    assert len(ok.sent) == 1  # the Senegalese SMS went out once
+
+
+def test_a_reclaimed_row_belongs_to_its_new_sender_and_crash_loops_stop(client):
+    from datetime import timedelta
+
+    from app.services import notifications as n
+
+    twilio = FakeSms("twilio")
+    _real_router(twilio=twilio)
+    with SessionLocal() as db:
+        notify_phone(db, "+15145550123", "sign_in_code", code="222222")
+        db.commit()
+        claimed, _, first_claim = n._claim(db, 10)  # worker A claims, then stalls
+        assert len(claimed) == 1
+        db.execute(sa_update(NotificationOutbox).values(claimed_at=first_claim - n.SEND_LEASE - timedelta(seconds=1)))
+        db.commit()
+        dispatch_outbox(db)  # worker B takes over after the lease and sends
+        row = db.scalars(select(NotificationOutbox)).one()
+        assert row.status == "sent" and row.attempts == 2
+        n._record(db, row.id, first_claim, "failed", None, "late")  # A wakes up: ignored
+        db.expire_all()
+        assert db.scalars(select(NotificationOutbox)).one().status == "sent"
+
+        notify_phone(db, "+15145550124", "sign_in_code", code="333333")
+        db.commit()
+        stuck = db.scalars(select(NotificationOutbox).where(NotificationOutbox.phone == "+15145550124")).one()
+        stuck.attempts = n.MAX_ATTEMPTS  # three crashes mid-send
+        db.commit()
+        dispatch_outbox(db)
+        db.expire_all()
+        stuck = db.scalars(select(NotificationOutbox).where(NotificationOutbox.phone == "+15145550124")).one()
+    assert stuck.status == "failed" and stuck.last_error == "max_attempts" and stuck.payload["code"] == "[redacted]"
+    assert [to for to, _ in twilio.sent] == ["+15145550123"]
+
+
 def test_routes_are_checked_and_ordered():
     assert sms_routes(Settings(sms_routes="*:twilio, +221:orange, +2217:twilio")) == [
         ("+2217", "twilio"), ("+221", "orange"), ("*", "twilio")]
@@ -120,6 +177,8 @@ def test_twilio_request_and_errors():
             return httpx.Response(400, json={"code": 21211, "message": "invalid To"})
         if to == "+10000000001":
             return httpx.Response(503)
+        if to == "+10000000002":
+            return httpx.Response(401, json={"code": 20003, "message": "Authenticate"})
         return httpx.Response(201, json={"sid": "SM123"})
 
     t = TwilioSms(httpx.Client(transport=httpx.MockTransport(handler)))
@@ -129,10 +188,13 @@ def test_twilio_request_and_errors():
     assert seen[0].url.path == "/2010-04-01/Accounts/AC1/Messages.json"
     assert form == {"To": ["+15145550123"], "Body": ["Bonjour"], "MessagingServiceSid": ["MG1"]}
     assert seen[0].headers["authorization"] == "Basic " + base64.b64encode(b"AC1:secret").decode()
-    with pytest.raises(PermanentSmsError):
+    with pytest.raises(PermanentSmsError) as refused:
         t.send("+10000000000", "x")
+    assert str(refused.value) == "twilio 400 code=21211"  # never the provider's text (it quotes the number)
     with pytest.raises(TransientSmsError):
         t.send("+10000000001", "x")
+    with pytest.raises(TransientSmsError):  # bad or rotated credentials: kept for retry, not failed
+        t.send("+10000000002", "x")
 
 
 def test_orange_fetches_one_token_and_only_sends_to_senegal():
@@ -180,7 +242,9 @@ def test_sign_in_sms_needs_the_bot_check_once_configured(client, settings, monke
     assert cfg["captcha_required"] and cfg["captcha_site_key"] == "0x4AAA"
     page = client.get("/captcha", params={"lang": "wo"})
     assert page.status_code == 200 and 'data-sitekey="0x4AAA"' in page.text and 'data-language="fr"' in page.text
-    assert "challenges.cloudflare.com" in page.headers["content-security-policy"]
+    csp = page.headers["content-security-policy"]
+    assert "challenges.cloudflare.com" in csp and "frame-ancestors 'none'" in csp
+    assert page.headers["x-frame-options"] == "DENY" and "parent.postMessage" not in page.text
 
     tokens = []
 
@@ -201,8 +265,11 @@ def test_turnstile_verification_fails_closed(settings):
 
     def ok(req):
         sent.append(parse_qs(req.content.decode()))
-        return httpx.Response(200, json={"success": True})
+        return httpx.Response(200, json={"success": True, "action": captcha.ACTION})
     assert captcha.verify("tok", "1.2.3.4", httpx.Client(transport=httpx.MockTransport(ok)))
+    other = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"success": True, "action": "someone-else"})))
+    assert not captcha.verify("tok", None, other)  # a token minted for another page
     assert sent[0] == {"secret": ["sec"], "response": ["tok"], "remoteip": ["1.2.3.4"]}
     no = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"success": False})))
     down = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(502)))
@@ -269,6 +336,10 @@ class FakeStream:
 
     def handler(self, req: httpx.Request):
         self.calls.append((req.method, req.url.path))
+        if req.method == "DELETE":
+            return httpx.Response(200, json={"success": True, "result": None})
+        if req.url.path.endswith("/videos"):
+            return httpx.Response(200, json={"success": True, "result": [{"uid": "rec1"}, {"uid": "rec2"}]})
         if req.method == "POST":
             body = json.loads(req.content)
             assert body["recording"]["requireSignedURLs"] is True
@@ -334,3 +405,85 @@ def test_first_administrator_is_granted_from_the_server(capsys):
                            .where(User.phone == "+221771112233")).all()
         assert [r.role for r in roles] == [Role.PLATFORM_ADMIN]
         assert db.scalars(select(AuditLog).where(AuditLog.action == "role.granted_cli")).first() is not None
+
+
+class FlakyS3(FakeS3):
+    def __init__(self):
+        super().__init__()
+        self.down = False
+
+    def delete_object(self, Bucket, Key):  # noqa: N803
+        if self.down:
+            raise ConnectionError("bucket unreachable")
+        super().delete_object(Bucket, Key)
+
+
+def test_a_bucket_outage_never_leaves_a_withdrawn_voice_behind(client, settings):
+    from app.models import StorageDeletion
+    from app.services.media import purge_deletions
+    from tests.test_talents import apply as apply_audition
+    from tests.test_talents import audition_file, candidate, committee_competition, process
+
+    settings(s3_bucket="nafar-media")
+    fake = FlakyS3()
+    storage_mod.set_storage(storage_mod.S3Storage(client=fake))
+    cid, _, _ = committee_competition(client, jurors=1, per=1)
+    manager = make_user()
+    cand = candidate(client, manager, "Candidat Démo", "Thiès")
+    sid = apply_audition(client, manager, cid, cand, audition_file(523))
+    process()
+    assert len(fake.objects) == 1
+    fake.down = True
+    assert client.post(f"/talent/submissions/{sid}/withdraw", headers=manager.h).status_code == 200
+    assert len(fake.objects) == 1  # still there: the bucket refused
+    with SessionLocal() as db:
+        row = db.scalars(select(StorageDeletion)).one()
+        assert row.kind == "anon" and row.attempts == 1 and row.last_error == "ConnectionError"
+    fake.down = False
+    with SessionLocal() as db:
+        assert purge_deletions(db) == 1  # the worker's next run
+        assert db.scalars(select(StorageDeletion)).first() is None
+    assert fake.objects == {}
+
+
+def test_the_kill_switch_stops_every_call_to_the_live_provider(client, settings):
+    fake = FakeStream()
+    stream_mod.set_stream(fake.real)
+    settings(streaming_simulated=False)
+    w = build_world(client)
+    sid, media_team = _session(client, w)
+    settings(streaming_simulated=True)  # operator switches the provider off
+    before = len(fake.calls)
+    assert client.post(f"/live-sessions/{sid}/playback").json()["detail"]["code"] == "stream_unavailable"
+    r = client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h)
+    assert r.status_code == 503 and len(fake.calls) == before
+
+    settings(streaming_simulated=False)
+    fake.real._pem = "not base64!"
+    assert client.post(f"/live-sessions/{sid}/playback").status_code == 503  # bad key: clean error, no 500
+
+
+def test_recordings_are_deleted_after_the_retention_period(client, settings):
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from app.models import LiveSession, utcnow
+    from app.services.live import purge_live_inputs
+
+    fake = FakeStream()
+    stream_mod.set_stream(fake.real)
+    settings(streaming_simulated=False, stream_retention_days=30)
+    w = build_world(client)
+    sid, media_team = _session(client, w)
+    assert client.post(f"/live-sessions/{sid}/end", headers=media_team.h).status_code == 200
+    with SessionLocal() as db:
+        assert purge_live_inputs(db) == 0  # ended just now: kept for replays
+        db.execute(update(LiveSession).values(ended_at=utcnow() - timedelta(days=31)))
+        db.commit()
+        assert purge_live_inputs(db) == 1
+        assert purge_live_inputs(db) == 0
+        assert db.scalars(select(LiveSession)).one().provider_purged_at is not None
+    base = "/client/v4/accounts/acc/stream"
+    assert [c for c in fake.calls if c[0] == "DELETE"] == [
+        ("DELETE", f"{base}/rec1"), ("DELETE", f"{base}/rec2"), ("DELETE", f"{base}/live_inputs/live123")]

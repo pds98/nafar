@@ -1,4 +1,5 @@
-"""Pilot providers: SMS outbox delivery state (attempts, lease, provider reference, last error).
+"""Pilot providers: SMS outbox delivery state (attempts, lease, provider reference, last error),
+storage deletion queue, live input purge time.
 
 Revision ID: 0011
 Revises: 0010
@@ -21,9 +22,20 @@ def upgrade() -> None:
     op.add_column("notification_outbox", sa.Column("last_error", sa.String(length=200), nullable=True))
     op.create_index("ix_outbox_due", "notification_outbox", ["created_at"], unique=False,
                     postgresql_where=sa.text("status IN ('queued', 'sending')"))
+    op.create_table("storage_deletions",
+                    sa.Column("id", sa.Uuid(), nullable=False),
+                    sa.Column("kind", sa.String(length=8), nullable=False),
+                    sa.Column("key", sa.String(length=200), nullable=False),
+                    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+                    sa.Column("attempts", sa.Integer(), server_default="0", nullable=False),
+                    sa.Column("last_error", sa.String(length=200), nullable=True),
+                    sa.PrimaryKeyConstraint("id"))
+    op.add_column("live_sessions", sa.Column("provider_purged_at", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:
+    op.drop_column("live_sessions", "provider_purged_at")
+    op.drop_table("storage_deletions")
     op.drop_index("ix_outbox_due", table_name="notification_outbox",
                   postgresql_where=sa.text("status IN ('queued', 'sending')"))
     op.drop_column("notification_outbox", "last_error")

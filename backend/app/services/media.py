@@ -23,12 +23,12 @@ from array import array
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import event, select
+from sqlalchemy.orm import Session, object_session
 
 from app.audit import audit
 from app.config import get_settings
-from app.models import MediaAsset, Submission, SubmissionStatus, utcnow
+from app.models import MediaAsset, StorageDeletion, Submission, SubmissionStatus, utcnow
 from app.providers.storage import storage
 
 log = logging.getLogger("nafar.media")
@@ -75,26 +75,63 @@ def append_chunk(asset: MediaAsset, data: bytes) -> None:
 
 
 def _delete_raw(rel: str) -> None:
-    try:
-        abs_path(rel).unlink(missing_ok=True)
-    except (OSError, ValueError):
-        log.warning("could not delete %s", rel)
+    abs_path(rel).unlink(missing_ok=True)
 
 
-def _delete_anon(key: str) -> None:
-    try:
+def _delete_now(kind: str, key: str) -> None:
+    if kind == "raw":
+        _delete_raw(key)
+    else:
         storage().delete(key)
-    except Exception:  # noqa: BLE001 - a storage outage must not undo a withdrawal; logged for cleanup
-        log.exception("could not delete stored audio %s; delete it by hand", key)
+
+
+def queue_delete(db: Session, kind: str, key: str) -> None:
+    """Delete `key` once this transaction commits (and retry until it works). Never before:
+    a rolled-back withdrawal must not lose the file it still points to."""
+    db.add(StorageDeletion(kind=kind, key=key))
+    db.info["purge_media"] = True
 
 
 def delete_files(asset: MediaAsset) -> None:
+    db = object_session(asset)
+    if db is None:  # pragma: no cover - assets are always loaded through a session
+        raise RuntimeError("delete_files needs an attached asset")
     if asset.raw_path:
-        _delete_raw(asset.raw_path)
+        queue_delete(db, "raw", asset.raw_path)
     if asset.anon_path:
-        _delete_anon(asset.anon_path)
+        queue_delete(db, "anon", asset.anon_path)
     asset.raw_path = None
     asset.anon_path = None
+
+
+def purge_deletions(db: Session, limit: int = 200) -> int:
+    """Carry out queued deletions; a failure stays queued (attempts, last_error) for the next run."""
+    rows = db.scalars(select(StorageDeletion).order_by(StorageDeletion.created_at).limit(limit)
+                      .with_for_update(skip_locked=True)).all()
+    done = 0
+    for row in rows:
+        try:
+            _delete_now(row.kind, row.key)
+        except Exception as e:  # noqa: BLE001 - logged and retried; never silently forgotten
+            row.attempts, row.last_error = row.attempts + 1, type(e).__name__[:200]
+            log.warning("could not delete %s %s (attempt %d); will retry", row.kind, row.key, row.attempts)
+            continue
+        db.delete(row)
+        done += 1
+    db.commit()
+    return done
+
+
+@event.listens_for(Session, "after_commit")
+def _purge_after_commit(session: Session) -> None:
+    if session.info.pop("purge_media", False):
+        from app.db import SessionLocal
+
+        try:
+            with SessionLocal() as db:
+                purge_deletions(db)
+        except Exception:  # noqa: BLE001 - the worker retries what is left
+            log.exception("deletion after commit failed; the worker will retry")
 
 
 def read_anon(key: str) -> bytes:
@@ -175,16 +212,15 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
     if asset is not None:
         db.refresh(asset, with_for_update=True)
     produced = outcome[0] if not isinstance(outcome, MediaError) else None
-    raw_to_delete: list[str] = []
-    anon_to_delete: list[str] = []
     if asset is None or sub is None or sub.status != SubmissionStatus.PROCESSING or asset.processed_at is not None:
         db.rollback()  # withdrawn, consent revoked or already done: keep nothing
         if produced:
-            anon_to_delete.append(produced)
+            queue_delete(db, "anon", produced)
+            db.commit()
     else:
         raw = asset.raw_path or raw_relpath(asset.id)
         asset.processed_at, asset.raw_path = utcnow(), None
-        raw_to_delete.append(raw)  # the original, with its metadata, is not kept
+        queue_delete(db, "raw", raw)  # the original, with its metadata, is not kept
         if isinstance(outcome, MediaError):
             sub.status, sub.status_reason = SubmissionStatus.REJECTED, str(outcome)
             audit(db, None, "submission.rejected", "submission", sub.id, reason=str(outcome))
@@ -203,10 +239,6 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
                 sub.status = SubmissionStatus.READY
                 audit(db, None, "submission.ready", "submission", sub.id)
         db.commit()
-    for rel in raw_to_delete:
-        _delete_raw(rel)
-    for key in anon_to_delete:
-        _delete_anon(key)
 
 
 def process_pending(db: Session, limit: int = 10) -> int:
@@ -231,7 +263,7 @@ def process_pending(db: Session, limit: int = 10) -> int:
                 storage().put(anon_rel, abs_path(anon_rel))  # only the anonymised copy leaves the server
             except Exception:  # noqa: BLE001 - storage outage: the claim lease expires and the job is retried
                 log.exception("could not store the anonymised copy of %s; will retry", asset_id)
-                _delete_raw(anon_rel)
+                abs_path(anon_rel).unlink(missing_ok=True)
                 continue
         _finish(db, asset_id, outcome)
         done += 1

@@ -32,7 +32,9 @@ elles vont uniquement dans `deploy/staging/.env` sur le serveur.
 3. **Orange Sénégal** (facultatif, plus tard) : contrat « SMS Sénégal » sur developer.orange.com,
    puis `NAFAR_SMS_ROUTES=+221:orange,*:twilio`. Orange n'envoie qu'aux numéros sénégalais.
 4. **Serveur** : un VPS Ubuntu 24.04 avec Docker, et un nom de domaine dont `api.` et `admin.`
-   pointent vers son adresse IP.
+   pointent vers son adresse IP. Si le domaine est chez Cloudflare, laisser ces deux entrées en
+   **DNS seulement** (nuage gris) : sinon l'API ne voit que les adresses de Cloudflare et les limites
+   par adresse IP (SMS, connexion) s'appliqueraient à tout le monde à la fois.
 
 ## 2. Première mise en route
 
@@ -74,6 +76,11 @@ la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux
   ne sont jamais écrits.
 - **SMS en échec** : la table `notification_outbox` garde `attempts` et `last_error` (3 essais au plus,
   sauf numéro refusé : échec immédiat).
+- **Fichiers à supprimer** : une audition retirée ou un accord révoqué met ses fichiers dans
+  `storage_deletions` ; ils sont effacés juste après, et le worker réessaie tant que le bucket refuse.
+- **Directs** : l'entrée Cloudflare et ses enregistrements sont supprimés
+  `NAFAR_STREAM_RETENTION_DAYS` jours (30 par défaut) après la fin du direct ; exporter avant les
+  replays validés.
 - **Couper un fournisseur en urgence** : remettre `NAFAR_SMS_SIMULATED=true` (ou `STREAMING`) puis
   `docker compose up -d`. Hors `dev`, les codes ne sont alors plus affichés : la connexion par SMS
   s'arrête, la connexion par mot de passe continue.

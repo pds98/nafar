@@ -7,7 +7,7 @@ is never lost or sent for a change that was rolled back.
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -51,13 +51,16 @@ def _redact_code(row: NotificationOutbox) -> None:
 
 
 MAX_ATTEMPTS = 3
-SEND_LEASE = timedelta(minutes=2)  # a worker that died mid-send releases its rows after this
+BATCH = 25
+# A claimed row is released after this. A batch sends BATCH messages one after the other, each
+# bounded by the provider timeout (8 s by default), so a live worker always finishes well within it.
+SEND_LEASE = timedelta(minutes=5)
 
 
-def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], int]:
+def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], int, datetime]:
     """Mark due rows `sending` and render their text, in one short transaction.
-    Returns ([(row id, phone, text)], rows processed). Rows that cannot be rendered or addressed
-    fail here."""
+    Returns ([(row id, phone, text)], rows processed, claim time). Rows that cannot be rendered or
+    addressed, or were already tried MAX_ATTEMPTS times (worker crashes included), fail here."""
     now = utcnow()
     rows = db.scalars(
         select(NotificationOutbox)
@@ -69,6 +72,10 @@ def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], i
     ).all()
     out = []
     for row in rows:
+        if row.attempts >= MAX_ATTEMPTS:
+            row.status, row.last_error = "failed", row.last_error or "max_attempts"
+            _redact_code(row)
+            continue
         user = db.get(User, row.user_id) if row.user_id else None
         to = row.phone or (user.phone if user else None)
         lang = row.payload.get("lang") or (user.preferred_language if user else None)
@@ -87,44 +94,62 @@ def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], i
         row.status, row.claimed_at, row.attempts = "sending", now, row.attempts + 1
         out.append((row.id, to, text))
     db.commit()
-    return out, len(rows)
+    return out, len(rows), now
+
+
+def _record(db: Session, row_id: uuid.UUID, claimed_at: datetime, status: str, ref: str | None,
+            error: str | None) -> None:
+    """Write one result at once (a crash later in the batch cannot make this SMS go out again).
+    Only the claim that sent it may write: a row reclaimed by another worker is left alone."""
+    row = db.get(NotificationOutbox, row_id, with_for_update=True, populate_existing=True)
+    if row is None or row.status != "sending" or row.claimed_at != claimed_at:
+        db.rollback()
+        return
+    if status == "retry":
+        status = "queued" if row.attempts < MAX_ATTEMPTS else "failed"
+    row.status, row.last_error = status, error
+    if ref:
+        row.provider_ref = ref[:80]
+    if status != "queued":
+        _redact_code(row)
+    if status in ("sent", "simulated_sent"):
+        row.sent_at = utcnow()
+    db.commit()
+
+
+def _send_one(r, to: str, text: str) -> tuple[str, str | None, str | None]:
+    masked = f"{to[:4]}…{to[-2:]}"
+    try:
+        provider = r.provider_for(to)
+        ref = provider.send(to, text)
+    except PermanentSmsError as e:
+        log.warning("SMS refused to=%s: %s", masked, e)
+        return "failed", None, str(e)[:200]
+    except TransientSmsError as e:
+        log.warning("SMS deferred to=%s: %s", masked, e)
+        return "retry", None, str(e)[:200]
+    except Exception as e:  # noqa: BLE001 - an unexpected provider reply must not stop the batch
+        log.exception("SMS provider error to=%s", masked)
+        return "retry", None, f"unexpected {type(e).__name__}"
+    log.info("SMS sent via %s to=%s", provider.name, masked)
+    return ("simulated_sent" if provider.name == "simulated" else "sent"), ref, None
 
 
 def dispatch_outbox(db: Session, limit: int = 500) -> int:
-    """Send queued messages, emergency first. Returns the number processed.
+    """Send queued messages, emergency first, in batches of BATCH. Returns the number processed.
 
     Provider calls happen outside any transaction (claim, send, record), so a slow provider never
-    holds database locks. A network error or provider outage puts the row back in the queue, up to
-    MAX_ATTEMPTS; a refused number fails at once. Codes are redacted once the row is final.
+    holds database locks. Each result is written as soon as it is known. A network error or provider
+    outage puts the row back in the queue, up to MAX_ATTEMPTS; a refused number fails at once.
+    Codes are redacted once the row is final.
     """
-    claimed, processed = _claim(db, limit)
     r = sms_router()
-    results: dict[uuid.UUID, tuple[str, str | None, str | None]] = {}
-    for row_id, to, text in claimed:
-        masked = f"{to[:4]}…{to[-2:]}"
-        try:
-            provider = r.provider_for(to)
-            ref = provider.send(to, text)
-            results[row_id] = ("simulated_sent" if provider.name == "simulated" else "sent", ref, None)
-            log.info("SMS sent via %s to=%s", provider.name, masked)
-        except PermanentSmsError as e:
-            log.warning("SMS refused to=%s: %s", masked, e)
-            results[row_id] = ("failed", None, str(e)[:200])
-        except TransientSmsError as e:
-            log.warning("SMS deferred to=%s: %s", masked, e)
-            results[row_id] = ("retry", None, str(e)[:200])
-    for row_id, (status, ref, error) in results.items():
-        row = db.get(NotificationOutbox, row_id, with_for_update=True)
-        if row is None or row.status != "sending":
-            continue
-        if status == "retry":
-            status = "queued" if row.attempts < MAX_ATTEMPTS else "failed"
-        row.status, row.last_error = status, error
-        if ref:
-            row.provider_ref = ref[:80]
-        if status != "queued":
-            _redact_code(row)
-        if status in ("sent", "simulated_sent"):
-            row.sent_at = utcnow()
-    db.commit()
+    processed = 0
+    while processed < limit:
+        claimed, n, claimed_at = _claim(db, min(BATCH, limit - processed))
+        processed += n
+        for row_id, to, text in claimed:
+            _record(db, row_id, claimed_at, *_send_one(r, to, text))
+        if n < BATCH:
+            break
     return processed

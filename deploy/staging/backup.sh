@@ -2,6 +2,7 @@
 # Nightly database backup (cron: 0 3 * * * /opt/nafar/deploy/staging/backup.sh).
 # Keeps 14 days on the server; copy the folder off-site (e.g. the R2 bucket) as well.
 set -eu
+umask 077  # dumps hold phone numbers
 cd "$(dirname "$0")"
 dest=${BACKUP_DIR:-/var/backups/nafar}
 mkdir -p "$dest"

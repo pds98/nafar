@@ -59,7 +59,7 @@ services:
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
-      NAFAR_DOMAIN: ${NAFAR_DOMAIN}
+      NAFAR_DOMAIN: ${NAFAR_DOMAIN:?set NAFAR_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

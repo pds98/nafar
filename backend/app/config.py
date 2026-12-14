@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     cloudflare_stream_customer_code: str = ""  # the "customer-XXXX" part of playback hostnames
     cloudflare_stream_key_id: str = ""  # signing key id (POST /stream/keys)
     cloudflare_stream_key_pem: str = ""  # base64 PEM of that signing key, as returned by Cloudflare
+    # Days after a live ends before its provider input and recordings are deleted (replays must be
+    # validated and exported within that time).
+    stream_retention_days: int = 30
 
 
 _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-secret-change-me",
