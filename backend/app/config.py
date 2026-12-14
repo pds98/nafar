@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     cloudflare_stream_token: str = ""  # API token with Stream:Edit
     cloudflare_stream_customer_code: str = ""  # the "customer-XXXX" part of playback hostnames
     cloudflare_stream_key_id: str = ""  # signing key id (POST /stream/keys)
-    cloudflare_stream_key_pem: str = ""  # base64 PEM of that signing key, as returned by Cloudflare
+    cloudflare_stream_key_pem: str = ""  # that signing key: its "pem" field as Cloudflare returns it (base64) or the PEM
     # Days after a live ends before its provider input and recordings are deleted (replays must be
     # validated and exported within that time).
     stream_retention_days: int = 30
@@ -110,8 +110,13 @@ def _missing(s: Settings, *names: str) -> list[str]:
 def _check_providers(s: Settings) -> None:
     """Fail at start-up, not at the first SMS, when a real provider lacks its credentials."""
     missing: list[str] = []
+    if s.stream_retention_days < 1:
+        raise RuntimeError("NAFAR_STREAM_RETENTION_DAYS must be at least 1")
     if not s.sms_simulated:
-        used = {p for _, p in sms_routes(s)}
+        routes = sms_routes(s)
+        if not routes:
+            raise RuntimeError("NAFAR_SMS_ROUTES is empty: real SMS need at least one route (e.g. *:twilio)")
+        used = {p for _, p in routes}
         if "twilio" in used:
             missing += _missing(s, "twilio_account_sid", "twilio_auth_token")
             if not (s.twilio_messaging_service_sid or s.twilio_from):
@@ -129,3 +134,7 @@ def _check_providers(s: Settings) -> None:
                             "cloudflare_stream_key_id", "cloudflare_stream_key_pem")
     if missing:
         raise RuntimeError("Missing provider settings: " + ", ".join(missing))
+    if not s.streaming_simulated:
+        from app.providers.stream import load_signing_key
+
+        load_signing_key(s.cloudflare_stream_key_pem)  # raises now rather than at the first listener

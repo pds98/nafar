@@ -23,7 +23,8 @@ elles vont uniquement dans `deploy/staging/.env` sur le serveur.
    autoriser les pays visés (Sénégal, Canada, France, …) et activer *SMS Pumping Protection*.
    Récupérer `Account SID`, `Auth Token`, `Messaging Service SID`.
 2. **Cloudflare** (un seul compte pour Turnstile, R2 et Stream) :
-   - *Turnstile* : un widget pour le nom d'hôte `api.<domaine>` → `site key` et `secret key` ;
+   - *Turnstile* : un widget pour les noms d'hôte `api.<domaine>` et `admin.<domaine>` → `site key`
+     et `secret key` ;
    - *R2* : un bucket privé `nafar-pilot-media` et un jeton API R2 (lecture/écriture sur ce bucket seul) ;
    - *Stream* : activer l'abonnement, un jeton API avec `Stream:Edit`, le code client (`customer-…`
      visible dans les URL de lecture) et une clé de signature :
@@ -72,12 +73,19 @@ la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux
 
 - **Mise à jour** : `git pull && docker compose up -d --build` (les migrations passent au démarrage de l'API).
 - **Sauvegardes** : `backup.sh` chaque nuit (cron), 14 jours conservés ; copier aussi hors du serveur.
+  Les copies anonymisées des auditions sont dans le bucket. Le volume `media` ne garde que les envois
+  en cours (quelques minutes avant anonymisation) : après une restauration, les auditions dont
+  l'envoi n'était pas encore traité passent en « refusée (illisible) » et le candidat les renvoie.
 - **Journaux** : `docker compose logs --since 1h api worker`. Les numéros y sont masqués et les codes SMS
   ne sont jamais écrits.
 - **SMS en échec** : la table `notification_outbox` garde `attempts` et `last_error` (3 essais au plus,
   sauf numéro refusé : échec immédiat).
 - **Fichiers à supprimer** : une audition retirée ou un accord révoqué met ses fichiers dans
   `storage_deletions` ; ils sont effacés juste après, et le worker réessaie tant que le bucket refuse.
+- **Entrées Cloudflare orphelines** : si la création d'un direct échoue après que Cloudflare a créé
+  l'entrée, l'API tente de la supprimer ; en cas d'échec, l'identifiant est dans les journaux
+  (« orphan Cloudflare live input »). Toutes les entrées NAFAR sont nommées `NAFAR <événement> …`
+  dans le tableau de bord Stream : un contrôle mensuel suffit pendant le pilote.
 - **Directs** : l'entrée Cloudflare et ses enregistrements sont supprimés
   `NAFAR_STREAM_RETENTION_DAYS` jours (30 par défaut) après la fin du direct ; exporter avant les
   replays validés.

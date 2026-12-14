@@ -1725,7 +1725,7 @@
      "applications"
     ],
     "summary": "Assisted Otp",
-    "description": "Send a one-time code (SIMULATED SMS) to the person being registered, proving their consent.\n\nThe code is only echoed back to staff in the dev environment; elsewhere it goes to the phone only.",
+    "description": "Send a one-time code by SMS to the person being registered, proving their consent.\n\nThe code is only echoed back to staff in the dev environment; elsewhere it goes to the phone only.",
     "operationId": "assisted_otp_assisted_otp_post",
     "requestBody": {
      "content": {

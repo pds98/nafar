@@ -22,6 +22,18 @@ class StreamError(Exception):
     pass
 
 
+def load_signing_key(value: str):
+    """Cloudflare returns the key's PEM base64-encoded ("pem" field); a plain PEM is accepted too."""
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+    text = value.strip()
+    try:
+        pem = text.encode() if text.startswith("-----BEGIN") else base64.b64decode(text, validate=True)
+        return load_pem_private_key(pem, password=None)
+    except (ValueError, TypeError) as e:
+        raise RuntimeError("NAFAR_CLOUDFLARE_STREAM_KEY_PEM is not a usable signing key") from e
+
+
 @dataclass
 class Ingest:
     rtmps_url: str
@@ -48,8 +60,8 @@ class CloudflareStream:
             resp = self.client.request(method, f"{self.base}{path}", **kw)
         except httpx.HTTPError as e:
             raise StreamError(f"cloudflare network error: {type(e).__name__}") from e
-        if resp.status_code == 404 and method == "DELETE":
-            return {}
+        if resp.status_code == 404 and (method == "DELETE" or path.endswith("/videos")):
+            return {}  # already gone: purging twice is fine
         try:
             body = resp.json()
         except ValueError:
@@ -80,18 +92,23 @@ class CloudflareStream:
 
     def purge(self, uid: str) -> None:
         """Delete the recordings of a live input, then the input itself (retention)."""
-        videos = self._call("GET", f"/live_inputs/{uid}/videos")
-        for v in videos if isinstance(videos, list) else []:
-            if v.get("uid"):
-                self._call("DELETE", f"/{v['uid']}")
+        for _ in range(50):  # list again until empty, whatever page size the provider uses
+            videos = self._call("GET", f"/live_inputs/{uid}/videos")
+            uids = [v["uid"] for v in videos if isinstance(v, dict) and v.get("uid")] if isinstance(videos, list) else []
+            if not uids:
+                break
+            for vid in uids:
+                self._call("DELETE", f"/{vid}")
+        else:
+            raise StreamError("recordings still listed after 50 rounds")
         self.delete_live_input(uid)
 
     def signed_manifest(self, uid: str, expires_at: int) -> str:
         try:
-            pem = base64.b64decode(self._pem, validate=True)
+            key = load_signing_key(self._pem)
             token = jwt.encode({"sub": uid, "kid": self.key_id, "exp": int(expires_at),
-                                "nbf": int(time.time()) - 60}, pem, algorithm="RS256", headers={"kid": self.key_id})
-        except (ValueError, TypeError, jwt.PyJWTError) as e:
+                                "nbf": int(time.time()) - 60}, key, algorithm="RS256", headers={"kid": self.key_id})
+        except (RuntimeError, ValueError, TypeError, jwt.PyJWTError) as e:
             raise StreamError(f"cannot sign playback URL: {type(e).__name__}") from None
         return f"https://{self.customer}.cloudflarestream.com/{token}/manifest/video.m3u8"
 

@@ -213,6 +213,10 @@ def create_session(event_id: uuid.UUID, data: LiveSessionIn, p: Principal = Depe
     s = LiveSession(event_id=event.id, title=data.title, scheduled_at=data.scheduled_at, created_by=p.id,
                     provider=provider, provider_ref=ref)
     try:
+        # The provider call took time: lock the event and check again that it was not cancelled meanwhile.
+        status_now = db.scalar(select(Event.status).where(Event.id == event.id).with_for_update())
+        if status_now in CLOSED_EVENT_STATUSES:
+            raise conflict("event_closed", f"Cannot add a live session to a {status_now.value} event")
         db.add(s)
         db.flush()
         audit(db, p.id, "live.created", "live_session", s.id, event_id=str(event.id))

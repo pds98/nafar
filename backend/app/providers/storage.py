@@ -58,10 +58,19 @@ class S3Storage:
         local.unlink(missing_ok=True)
 
     def get(self, key: str) -> bytes:
-        return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        except Exception as e:  # noqa: BLE001 - botocore's NoSuchKey; files kept locally before the switch
+            if getattr(e, "response", {}).get("Error", {}).get("Code") in ("NoSuchKey", "404") \
+                    or isinstance(e, KeyError):
+                local = LocalStorage()
+                if local._path(key).exists():
+                    return local.get(key)
+            raise
 
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
+        LocalStorage().delete(key)  # a copy kept from before the switch to the bucket
 
 
 _storage: Storage | None = None

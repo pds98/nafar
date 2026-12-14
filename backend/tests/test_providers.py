@@ -95,7 +95,12 @@ def test_outages_are_retried_then_given_up_and_refused_numbers_fail_at_once(clie
         rows = {r.phone: r for r in db.scalars(select(NotificationOutbox)).all()}
         assert rows["+15145550123"].status == "queued" and rows["+15145550123"].payload["code"] == "222222"
         assert rows["+221770000000"].status == "failed" and rows["+221770000000"].payload["code"] == "[redacted]"
+        row = rows["+15145550123"]
+        assert row.next_attempt_at is not None
+        assert dispatch_outbox(db) == 0  # waits before retrying: outages rarely last seconds
         for _ in range(MAX_ATTEMPTS):
+            db.execute(sa_update(NotificationOutbox).values(next_attempt_at=None))
+            db.commit()
             dispatch_outbox(db)
         db.expire_all()
         row = db.scalars(select(NotificationOutbox).where(NotificationOutbox.phone == "+15145550123")).one()
@@ -230,7 +235,47 @@ def test_real_providers_need_their_settings():
         _check_providers(Settings(streaming_simulated=False))
     with pytest.raises(RuntimeError, match="NAFAR_S3_BUCKET"):
         _check_providers(Settings(storage_backend="s3"))
+    with pytest.raises(RuntimeError, match="NAFAR_SMS_ROUTES is empty"):
+        _check_providers(Settings(sms_simulated=False, sms_routes=" , "))
+    with pytest.raises(RuntimeError, match="RETENTION"):
+        _check_providers(Settings(stream_retention_days=-1))
     _check_providers(Settings())  # everything simulated: nothing required
+
+
+def test_the_signing_key_is_accepted_as_cloudflare_returns_it_or_as_plain_pem():
+    from app.providers.stream import load_signing_key
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption())
+    assert load_signing_key(base64.b64encode(pem).decode()).key_size == 2048
+    assert load_signing_key(pem.decode()).key_size == 2048
+    with pytest.raises(RuntimeError):
+        load_signing_key("not a key")
+
+
+def test_a_replaced_sign_in_code_is_never_sent(client):
+    twilio = FakeSms("twilio")
+    _real_router(twilio=twilio)
+    client.post("/auth/otp/request", json={"phone": "+15145550123"})
+    client.post("/auth/otp/request", json={"phone": "+15145550123"})
+    with SessionLocal() as db:
+        statuses = [r.status for r in db.scalars(select(NotificationOutbox).order_by(NotificationOutbox.created_at))]
+        assert statuses == ["cancelled", "queued"]
+        assert all(r.payload["code"] == "[redacted]" for r in db.scalars(select(NotificationOutbox).where(
+            NotificationOutbox.status == "cancelled")))
+        dispatch_outbox(db)
+    assert len(twilio.sent) == 1
+
+
+def test_dispatch_endpoints_say_whether_sms_are_real(client, settings):
+    from app.models import Role
+
+    admin = make_user(Role.PLATFORM_ADMIN)
+    assert client.post("/admin/jobs/dispatch-notifications", headers=admin.h).json()["simulated"] is True
+    settings(sms_simulated=False)
+    _real_router(twilio=FakeSms("twilio"))
+    assert client.post("/admin/jobs/dispatch-notifications", headers=admin.h).json()["simulated"] is False
 
 
 # ------------------------------------------------------------------ bot check
@@ -257,6 +302,10 @@ def test_sign_in_sms_needs_the_bot_check_once_configured(client, settings, monke
     r = client.post("/auth/otp/request", json={"phone": "+15145550123", "captcha_token": "good"})
     assert r.status_code == 202, r.text
     assert tokens == [None, "good"]
+    # Failed bot checks from one shared address do not use up its SMS allowance.
+    for _ in range(25):
+        client.post("/auth/otp/request", json={"phone": "+15145550199"})
+    assert client.post("/auth/otp/request", json={"phone": "+15145550188", "captcha_token": "good"}).status_code == 202
 
 
 def test_turnstile_verification_fails_closed(settings):
@@ -308,6 +357,11 @@ def test_anonymised_auditions_go_to_the_bucket_and_raw_files_never_do(client, se
     assert process() == 1
     keys = [k for _, k in fake.objects]
     assert len(keys) == 1 and keys[0].startswith("anon/") and keys[0].endswith(".m4a")
+    from app.services.media import anon_key
+    with SessionLocal() as db:
+        asset_id = db.scalars(select(__import__("app.models", fromlist=["MediaAsset"]).MediaAsset.id)).one()
+    assert keys[0] == anon_key(asset_id) == anon_key(asset_id)  # same name on a retry
+    assert str(asset_id) not in keys[0]
     media_root = Path(get_settings().media_dir)
     assert not (media_root / keys[0]).exists()  # local copy removed once stored
     assert not list((media_root / "raw").glob("*"))  # raw upload gone too
@@ -333,13 +387,16 @@ class FakeStream:
         self.real.customer, self.real.key_id, self.real._pem = "customer-demo", "kid1", base64.b64encode(pem).decode()
         self.real.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
         self.calls = []
+        self.recordings = {"rec1", "rec2"}
 
     def handler(self, req: httpx.Request):
         self.calls.append((req.method, req.url.path))
         if req.method == "DELETE":
+            self.recordings.discard(req.url.path.rsplit("/", 1)[-1])
             return httpx.Response(200, json={"success": True, "result": None})
-        if req.url.path.endswith("/videos"):
-            return httpx.Response(200, json={"success": True, "result": [{"uid": "rec1"}, {"uid": "rec2"}]})
+        if req.url.path.endswith("/videos"):  # one recording per page, as if paginated
+            page = sorted(self.recordings)[:1]
+            return httpx.Response(200, json={"success": True, "result": [{"uid": u} for u in page]})
         if req.method == "POST":
             body = json.loads(req.content)
             assert body["recording"]["requireSignedURLs"] is True
@@ -487,3 +544,51 @@ def test_recordings_are_deleted_after_the_retention_period(client, settings):
     base = "/client/v4/accounts/acc/stream"
     assert [c for c in fake.calls if c[0] == "DELETE"] == [
         ("DELETE", f"{base}/rec1"), ("DELETE", f"{base}/rec2"), ("DELETE", f"{base}/live_inputs/live123")]
+
+
+def test_purging_twice_is_harmless_and_failed_deletions_do_not_block_the_queue(client):
+    from app.models import StorageDeletion
+    from app.services.media import purge_deletions
+
+    gone = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(404, json={"success": False, "errors": [{"code": 10003}]}))))
+    gone.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
+    gone.purge("live123")  # input already deleted by an earlier run that stopped before recording it
+
+    class Picky:
+        def delete(self, key):
+            if key.startswith("anon/stuck"):
+                raise ConnectionError("no")
+
+    storage_mod.set_storage(Picky())
+    with SessionLocal() as db:
+        for i in range(3):
+            db.add(StorageDeletion(kind="anon", key=f"anon/stuck{i}.m4a", attempts=5))
+        db.add(StorageDeletion(kind="anon", key="anon/fresh.m4a"))
+        db.commit()
+        assert purge_deletions(db, limit=2) == 1  # the fresh one goes first
+        assert {r.key for r in db.scalars(select(StorageDeletion))} == {f"anon/stuck{i}.m4a" for i in range(3)}
+
+
+def test_files_kept_locally_stay_readable_after_switching_to_the_bucket(settings):
+    from botocore.exceptions import ClientError
+
+    from app.services.media import abs_path
+
+    class Empty:
+        def get_object(self, Bucket, Key):  # noqa: N803
+            raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+
+        def delete_object(self, Bucket, Key):  # noqa: N803
+            pass
+
+    settings(s3_bucket="b")
+    local = abs_path("anon/old.m4a")
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_bytes(b"old audio")
+    s3 = storage_mod.S3Storage(client=Empty())
+    assert s3.get("anon/old.m4a") == b"old audio"
+    s3.delete("anon/old.m4a")
+    assert not local.exists()
+    with pytest.raises(ClientError):
+        s3.get("anon/missing.m4a")

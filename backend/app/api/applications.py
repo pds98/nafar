@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import ratelimit
 from app.api.deps import Principal, current_principal, idempotency_key
 from app.api.events import ev_target
 from app.audit import audit
@@ -160,7 +161,7 @@ def _otp_hash(phone: str, code: str) -> str:
 
 @router.post("/assisted/otp", response_model=AssistedOtpOut, status_code=201)
 def assisted_otp(data: AssistedOtpIn, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Send a one-time code (SIMULATED SMS) to the person being registered, proving their consent.
+    """Send a one-time code by SMS to the person being registered, proving their consent.
 
     The code is only echoed back to staff in the dev environment; elsewhere it goes to the phone only.
     """
@@ -168,6 +169,9 @@ def assisted_otp(data: AssistedOtpIn, p: Principal = Depends(current_principal),
     if ev is None:
         raise not_found("event_venue")
     p.require(P.APPLICATION_ASSISTED, ev_target(ev))
+    # Staff are signed in and scoped to their venue; this caps what one account can spend on SMS
+    # (a busy desk registers far fewer people per hour).
+    ratelimit.hit("assisted_otp_staff", str(p.id), limit=60, window_s=3600)
     recent = db.scalar(select(func.count()).select_from(AssistedOtp).where(
         AssistedOtp.phone == data.phone,
         AssistedOtp.expires_at > utcnow() - timedelta(hours=1) + OTP_TTL))  # i.e. created within the last hour

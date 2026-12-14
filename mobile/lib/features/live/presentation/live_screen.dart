@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/simulated_badge.dart';
+import '../../auth/data/auth_repository.dart';
 import '../application/live_controller.dart';
 import '../data/live_repository.dart';
 
@@ -57,11 +58,12 @@ class _LiveBodyState extends ConsumerState<_LiveBody> {
         backgroundColor: p.bg,
         foregroundColor: p.ink,
         title: Text(l10n.liveTitle),
-        actions: const <Widget>[
-          Padding(
-            padding: EdgeInsetsDirectional.only(end: NafarSpacing.lg),
-            child: Center(child: SimulatedBadge()),
-          ),
+        actions: <Widget>[
+          if (ref.watch(streamingSimulatedProvider))
+            const Padding(
+              padding: EdgeInsetsDirectional.only(end: NafarSpacing.lg),
+              child: Center(child: SimulatedBadge()),
+            ),
         ],
       ),
       body: SafeArea(
@@ -109,11 +111,12 @@ class _LiveBodyState extends ConsumerState<_LiveBody> {
   }
 }
 
-class _SimulationBanner extends StatelessWidget {
+class _SimulationBanner extends ConsumerWidget {
   const _SimulationBanner();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(streamingSimulatedProvider)) return const SizedBox.shrink();
     const p = NafarPalette.live;
     final l10n = context.l10n;
     return Semantics(

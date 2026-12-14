@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import Principal, current_principal, idempotency_key
 from app.audit import audit
+from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.idempotency import run_idempotent
@@ -437,4 +438,4 @@ def emergency_alert(event_id: uuid.UUID, data: AlertIn, p: Principal = Depends(c
     audit(db, p.id, "event.emergency_alert", "event", event_id, recipients=len(users), message=data.message,
           event_venue_id=data.event_venue_id)
     db.commit()
-    return {"recipients": len(users), "simulated": True}
+    return {"recipients": len(users), "simulated": get_settings().sms_simulated}

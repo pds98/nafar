@@ -200,10 +200,34 @@ final meProvider = FutureProvider.autoDispose<Me>(
 
 /// Public server settings (`GET /config/public`).
 class PublicConfig {
-  const PublicConfig({required this.captchaRequired});
+  const PublicConfig({
+    required this.captchaRequired,
+    this.streamingSimulated = true,
+  });
 
-  factory PublicConfig.fromJson(Map<String, dynamic> j) =>
-      PublicConfig(captchaRequired: j['captcha_required'] == true);
+  factory PublicConfig.fromJson(Map<String, dynamic> j) {
+    final sim = j['simulated'];
+    return PublicConfig(
+      captchaRequired: j['captcha_required'] == true,
+      streamingSimulated: sim is Map ? sim['streaming'] != false : true,
+    );
+  }
 
   final bool captchaRequired;
+
+  /// False once a real live provider is connected: the apps then stop
+  /// labelling the live as a simulation.
+  final bool streamingSimulated;
 }
+
+/// Server settings, fetched once per app start.
+final publicConfigProvider = FutureProvider<PublicConfig>(
+  (ref) => ref.watch(authRepositoryProvider).publicConfig(),
+);
+
+/// Show the "simulation" label only when the server says the live is
+/// simulated (hidden while unknown, so a real broadcast is never mislabelled).
+final streamingSimulatedProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(publicConfigProvider).valueOrNull?.streamingSimulated ?? false,
+);

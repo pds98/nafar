@@ -465,3 +465,8 @@ button.danger {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.turnstile {
+  min-height: 65px;
+  margin: var(--nf-space-2) 0;
+}

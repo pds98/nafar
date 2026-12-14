@@ -51,6 +51,7 @@ def _redact_code(row: NotificationOutbox) -> None:
 
 
 MAX_ATTEMPTS = 3
+RETRY_DELAYS = (timedelta(minutes=1), timedelta(minutes=5))  # after the 1st and 2nd failed attempts
 BATCH = 25
 # A claimed row is released after this. A batch sends BATCH messages one after the other, each
 # bounded by the provider timeout (8 s by default), so a live worker always finishes well within it.
@@ -64,7 +65,8 @@ def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], i
     now = utcnow()
     rows = db.scalars(
         select(NotificationOutbox)
-        .where(or_(NotificationOutbox.status == "queued",
+        .where(or_((NotificationOutbox.status == "queued")
+                   & or_(NotificationOutbox.next_attempt_at.is_(None), NotificationOutbox.next_attempt_at <= now),
                    (NotificationOutbox.status == "sending") & (NotificationOutbox.claimed_at < now - SEND_LEASE)))
         .order_by((NotificationOutbox.priority == "emergency").desc(), NotificationOutbox.created_at)
         .limit(limit)
@@ -106,7 +108,11 @@ def _record(db: Session, row_id: uuid.UUID, claimed_at: datetime, status: str, r
         db.rollback()
         return
     if status == "retry":
-        status = "queued" if row.attempts < MAX_ATTEMPTS else "failed"
+        if row.attempts < MAX_ATTEMPTS:  # wait before trying again: outages rarely last seconds
+            status = "queued"
+            row.next_attempt_at = utcnow() + RETRY_DELAYS[min(row.attempts, len(RETRY_DELAYS)) - 1]
+        else:
+            status = "failed"
     row.status, row.last_error = status, error
     if ref:
         row.provider_ref = ref[:80]
@@ -115,6 +121,15 @@ def _record(db: Session, row_id: uuid.UUID, claimed_at: datetime, status: str, r
     if status in ("sent", "simulated_sent"):
         row.sent_at = utcnow()
     db.commit()
+
+
+def cancel_queued(db: Session, phone: str, template: str) -> None:
+    """Drop messages not sent yet (e.g. a sign-in code replaced by a newer one)."""
+    for row in db.scalars(select(NotificationOutbox).where(
+            NotificationOutbox.phone == phone, NotificationOutbox.template == template,
+            NotificationOutbox.status == "queued").with_for_update(skip_locked=True)).all():
+        row.status, row.last_error = "cancelled", "superseded"
+        _redact_code(row)
 
 
 def _send_one(r, to: str, text: str) -> tuple[str, str | None, str | None]:

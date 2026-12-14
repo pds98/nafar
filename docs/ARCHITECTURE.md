@@ -297,11 +297,12 @@ par variables d'environnement. L'API refuse de démarrer si un fournisseur activ
   qu'au Sénégal). La boîte d'envoi travaille par lots de 25 : réservation (`sending`, bail de 5 min),
   appel au fournisseur **hors transaction**, résultat écrit aussitôt pour chaque message et seulement
   par la réservation qui l'a envoyé (une ligne reprise par un autre worker n'est pas écrasée).
-  Panne, limitation ou identifiants refusés → remis en file, 3 essais au plus (plantages compris) ;
+  Panne, limitation ou identifiants refusés → remis en file après 1 puis 5 min, 3 essais au plus
+  (plantages compris) ; un code remplacé par un nouveau n'est jamais envoyé (`cancelled`) ;
   numéro refusé → échec immédiat. Les codes sont effacés dès que la ligne est définitive ;
   `last_error` ne garde que le code d'erreur du fournisseur (jamais son texte, qui cite le numéro).
 - **Anti-robot** (`providers/captcha.py`) : Cloudflare Turnstile vérifié avant tout SMS de connexion
-  (échec fermé si Turnstile ne répond pas ; jeton refusé s'il n'a pas été créé par notre page,
+  (vérifiée avant les limites par adresse, avec sa propre limite ; échec fermé si Turnstile ne répond pas ; jeton refusé s'il n'a pas été créé par notre page,
   `action=nafar-otp`). Obligatoire hors `dev` dès que les SMS sont réels.
   `GET /config/public` dit aux applis s'il faut le passer ; `GET /captcha` sert la page du widget
   (CSP stricte, interdite d'intégration par un autre site) que l'appli mobile affiche dans une web view et dont le jeton revient par le canal

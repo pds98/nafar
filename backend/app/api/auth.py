@@ -96,11 +96,15 @@ def otp_request(data: OtpRequestIn, request: Request, db: Session = Depends(get_
     Per-phone limits are keyed with the client IP so a stranger can't lock a victim out;
     the database still caps codes at 5 per phone per hour.
     """
+    # The bot check comes first, with its own bucket: failed checks from a shared address (a mosque's
+    # Wi-Fi, a carrier NAT) must not use up the SMS allowance of the people behind it.
+    if captcha.enabled():
+        ratelimit.hit("otp_captcha_ip", keyed_hash(client_ip(request)), limit=60, window_s=600)
+        if not captcha.verify(data.captcha_token, client_ip(request)):
+            raise DomainError(422, "captcha_failed", "Bot check failed, please try again")
     # narrowest limits first, so requests already refused don't eat the shared budget
     ratelimit.hit("otp_request", keyed_hash(f"{data.phone}|{client_ip(request)}"), limit=3, window_s=600)
     ratelimit.hit("otp_request_ip", keyed_hash(client_ip(request)), limit=20, window_s=3600)
-    if not captcha.verify(data.captcha_token, client_ip(request)):
-        raise DomainError(422, "captcha_failed", "Bot check failed, please try again")
     ratelimit.hit("otp_request_global", "all", limit=20000, window_s=3600)
     otp, code = phone_identity.issue_code(db, data.phone, data.language)
     db.commit()

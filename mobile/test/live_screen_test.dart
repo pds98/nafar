@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nafar/core/api/api_exception.dart';
 import 'package:nafar/core/models/live.dart';
 import 'package:nafar/core/widgets/simulated_badge.dart';
+import 'package:nafar/features/auth/data/auth_repository.dart';
 import 'package:nafar/features/live/data/live_player.dart';
 import 'package:nafar/features/live/data/live_repository.dart';
 import 'package:nafar/features/live/presentation/live_screen.dart';
@@ -135,8 +136,9 @@ class FakeLivePlayer implements LivePlayer {
 Future<void> _pump(
   WidgetTester tester,
   FakeLiveRepository repo,
-  FakeLivePlayer player,
-) async {
+  FakeLivePlayer player, {
+  bool simulated = true,
+}) async {
   tester.view.physicalSize = const Size(900, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -145,6 +147,7 @@ Future<void> _pump(
     overrides: <Override>[
       liveRepositoryProvider.overrideWithValue(repo),
       livePlayerProvider.overrideWithValue(player),
+      streamingSimulatedProvider.overrideWithValue(simulated),
     ],
   ));
   await tester.pump();
@@ -167,6 +170,20 @@ void main() {
     );
     expect(find.text('SIMULATION — streaming non connecté'), findsOneWidget);
     expect(find.byType(SimulatedBadge), findsOneWidget);
+    expect(find.byKey(const Key('live-none')), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('a real broadcast is never labelled as a simulation',
+      (tester) async {
+    await _pump(
+      tester,
+      FakeLiveRepository(sessionsList: const <LiveSession>[]),
+      FakeLivePlayer(),
+      simulated: false,
+    );
+    expect(find.text('SIMULATION — streaming non connecté'), findsNothing);
+    expect(find.byType(SimulatedBadge), findsNothing);
     expect(find.byKey(const Key('live-none')), findsOneWidget);
     await _unmount(tester);
   });

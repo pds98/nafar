@@ -539,11 +539,12 @@ class NotificationOutbox(Base):
     template: Mapped[str] = mapped_column(String(80))
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     priority: Mapped[str] = mapped_column(String(16), default="normal")  # normal | emergency
-    status: Mapped[str] = mapped_column(String(24), default="queued")  # queued|sending|simulated_sent|sent|failed
+    status: Mapped[str] = mapped_column(String(24), default="queued")  # queued|sending|(simulated_)sent|failed|cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # retry back-off
     provider_ref: Mapped[str | None] = mapped_column(String(80))
     last_error: Mapped[str | None] = mapped_column(String(200))
 

@@ -68,6 +68,13 @@ export interface TokenOut {
   is_new_user?: boolean | null;
 }
 
+/** PublicConfigOut — what the sign-in page needs (no secret). */
+export interface PublicConfigOut {
+  captcha_required: boolean;
+  captcha_site_key: string | null;
+  simulated: Record<string, boolean>;
+}
+
 /** OtpRequestOut — `simulated_code` is only echoed in dev with simulated SMS. */
 export interface OtpRequestOut {
   expires_at: string;
@@ -565,6 +572,7 @@ const ERROR_MESSAGES_FR: Record<string, string> = {
   conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
   processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
   judging_started: "L'évaluation a commencé : utilisez « Je reconnais cette voix » sur l'audition.",
+  captcha_failed: "La vérification anti-robot n'a pas abouti. Réessayez.",
   stream_unavailable: "Le fournisseur vidéo ne répond pas. Réessayez dans un instant.",
   simulated: "Ce direct utilise le fournisseur simulé : aucun encodeur à configurer.",
   rubric_frozen: "La grille est figée depuis le début de l'évaluation.",
@@ -872,8 +880,13 @@ export const api = {
   login: (identifier: string, password: string) =>
     request<TokenOut>("/auth/login", { method: "POST", body: { identifier, password } }),
   /** `POST /auth/otp/request` (202). 429 `otp_rate_limited` / `rate_limited` when abused. */
-  requestOtp: (phone: string, language: Language = "fr") =>
-    request<OtpRequestOut>("/auth/otp/request", { method: "POST", body: { phone, language } }),
+  requestOtp: (phone: string, language: Language = "fr", captchaToken?: string | null) =>
+    request<OtpRequestOut>("/auth/otp/request", {
+      method: "POST",
+      body: { phone, language, ...(captchaToken ? { captcha_token: captchaToken } : {}) },
+    }),
+  /** `GET /config/public`: is the bot check required before a sign-in SMS? */
+  publicConfig: () => request<PublicConfigOut>("/config/public"),
   /**
    * `POST /auth/otp/verify`. 422 `full_name_required` when the phone has no account:
    * resubmit the SAME code with `full_name` (it is not consumed). 422 `otp_invalid`.

@@ -14,6 +14,7 @@ A re-recording is a new performance and is not a duplicate.
 """
 
 import hashlib
+import hmac
 import logging
 import os
 import shutil
@@ -106,7 +107,9 @@ def delete_files(asset: MediaAsset) -> None:
 
 def purge_deletions(db: Session, limit: int = 200) -> int:
     """Carry out queued deletions; a failure stays queued (attempts, last_error) for the next run."""
-    rows = db.scalars(select(StorageDeletion).order_by(StorageDeletion.created_at).limit(limit)
+    # Fewest failures first: a few stubborn files must not hold back everything queued after them.
+    rows = db.scalars(select(StorageDeletion).order_by(StorageDeletion.attempts, StorageDeletion.created_at)
+                      .limit(limit)
                       .with_for_update(skip_locked=True)).all()
     done = 0
     for row in rows:
@@ -241,6 +244,13 @@ def _finish(db: Session, asset_id: uuid.UUID, outcome: tuple[str, float, list[in
         db.commit()
 
 
+def anon_key(asset_id: uuid.UUID) -> str:
+    """Name of the anonymised copy: the same on every retry (an upload whose answer was lost is
+    overwritten, never orphaned), yet keyed with a server secret so it reveals nothing."""
+    digest = hmac.new(get_settings().otp_secret.encode(), f"nafar-anon:{asset_id}".encode(), hashlib.sha256)
+    return f"anon/{digest.hexdigest()[:32]}.m4a"
+
+
 def process_pending(db: Session, limit: int = 10) -> int:
     """Anonymise complete uploads one at a time, each in its own short transactions. Several
     workers can run: a claim is a lease, and the final write re-checks the audition's state."""
@@ -250,7 +260,7 @@ def process_pending(db: Session, limit: int = 10) -> int:
         if claim is None:
             break
         asset_id, raw_rel = claim
-        anon_rel = f"anon/{uuid.uuid4()}.m4a"  # random name: nothing to link it back to the candidate
+        anon_rel = anon_key(asset_id)
         try:
             duration, peaks, fingerprint = anonymise(abs_path(raw_rel), abs_path(anon_rel))
             outcome: tuple[str, float, list[int], str] | MediaError = (anon_rel, duration, peaks, fingerprint)
