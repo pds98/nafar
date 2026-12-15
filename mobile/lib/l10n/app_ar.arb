@@ -680,5 +680,20 @@
   "creatorRecitals": "الأمسيات",
   "creatorVideos": "التلاوات",
   "creatorNoVideos": "لا توجد تلاوات منشورة بعد.",
-  "regieRecitation": "وضع التلاوة"
+  "regieRecitation": "وضع التلاوة",
+  "versesWarshSoon": "نص ورش قريباً",
+  "versesAll": "اقرأ الآيات ({count})",
+  "versesSource": "المصدر: {source}",
+  "feedFilters": "عوامل التصفية",
+  "filterAll": "الكل",
+  "filterAllSurahs": "كل السور",
+  "filterYoung": "المواهب الشابة",
+  "filterYoungHint": "أطفال يتلون، بالصوت فقط.",
+  "filterReset": "مسح الكل",
+  "filterApply": "عرض",
+  "exploreTitle": "استكشاف",
+  "exploreTalents": "مواهب موثقة",
+  "exploreNoSelections": "اختيارات الفريق قريباً.",
+  "feedLiveBanner": "{name} في بث مباشر",
+  "feedLiveBannerMore": "{name} و{count} آخرون مباشرة"
 }

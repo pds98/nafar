@@ -667,5 +667,20 @@
   "creatorRecitals": "Récital yi",
   "creatorVideos": "Njàng yi",
   "creatorNoVideos": "Amagul benn njàng bu ñu siiwal.",
-  "regieRecitation": "Jamono njàng"
+  "regieRecitation": "Jamono njàng",
+  "versesWarshSoon": "Mbind Warsh dina ñëw",
+  "versesAll": "Jàng {count} aaya yi",
+  "versesSource": "Fi mu jóge: {source}",
+  "feedFilters": "Seet",
+  "filterAll": "Lépp",
+  "filterAllSurahs": "Saar yépp",
+  "filterYoung": "Talent yu ndaw yi",
+  "filterYoungHint": "Xale yiy jàng, ci baat rekk.",
+  "filterReset": "Far lépp",
+  "filterApply": "Wone",
+  "exploreTitle": "Wut",
+  "exploreTalents": "Talent yu ñu seetlu",
+  "exploreNoSelections": "Tànn yu kurél gi dinañu ñëw ci kanam.",
+  "feedLiveBanner": "{name} ngi ci direct",
+  "feedLiveBannerMore": "{name} ak {count} yeneen ci direct"
 }

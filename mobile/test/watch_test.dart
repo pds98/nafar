@@ -13,6 +13,7 @@ import 'package:nafar/features/talents/data/tus_uploader.dart';
 import 'package:nafar/features/watch/application/watch_controllers.dart';
 import 'package:nafar/features/watch/data/watch_repository.dart';
 import 'package:nafar/features/watch/presentation/create_recital_screen.dart';
+import 'package:nafar/features/watch/presentation/explore_screen.dart';
 import 'package:nafar/features/watch/presentation/feed_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
 import 'package:nafar/features/watch/presentation/recital_screen.dart';
@@ -83,9 +84,30 @@ class FakeWatchRepository extends WatchRepository {
   List<Speaker> speakersValue = const <Speaker>[];
   ChatPage chatValue = const ChatPage(paused: false, slowModeS: 0, messages: <ChatMessage>[]);
 
+  FeedFilter? lastFilter;
+
   @override
-  Future<List<WatchClip>> feed({bool following = false, String? riwaya, DateTime? before}) async =>
-      before == null ? clips : <WatchClip>[];
+  Future<List<WatchClip>> feed(
+      {bool following = false, String? riwaya, DateTime? before, FeedFilter filter = const FeedFilter()}) async {
+    lastFilter = filter;
+    return before == null ? clips : <WatchClip>[];
+  }
+
+  @override
+  Future<VersePassage> verses(
+          {required int surah, required int first, required int last, required String riwaya, required String lang}) async =>
+      VersePassage.fromJson(<String, dynamic>{
+        'surah': surah,
+        'name_ar': 'الملك',
+        'name_translit': 'Al-Mulk',
+        'available': riwaya == 'hafs',
+        'source': 'test',
+        'verses': <dynamic>[
+          if (riwaya == 'hafs')
+            for (var n = first; n <= last; n++)
+              <String, dynamic>{'number': n, 'text': 'تَبَٰرَكَ ٱلَّذِي', 'translation': 'Béni soit (verset $n)'},
+        ],
+      });
 
   @override
   Future<int> like(String id, {required bool on}) async {
@@ -95,6 +117,19 @@ class FakeWatchRepository extends WatchRepository {
 
   @override
   Future<int> view(String id) async => 13;
+
+  @override
+  Future<List<ClipCollection>> collections() async => <ClipCollection>[
+        ClipCollection(id: 'col1', title: 'Talents découverts (démo)', description: '', clips: 2, preview: clips),
+      ];
+
+  @override
+  Future<List<WatchClip>> collectionClips(String id) async => clips;
+
+  @override
+  Future<List<Creator>> verifiedCreators() async => <Creator>[
+        Creator.fromJson(const <String, dynamic>{'user_id': 'u-a', 'display_name': 'Moussa Démo', 'verified': true}),
+      ];
 
   @override
   Future<List<WatchClip>> myClips() async => <WatchClip>[];
@@ -293,5 +328,46 @@ void main() {
       expect(find.text(locale.languageCode == 'wo' ? 'Ngir yaw' : 'لك'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('verified verse text under a Hafs recitation, full passage in a sheet', (tester) async {
+    final repo = FakeWatchRepository()..clips = <WatchClip>[_clip('a')];
+    await _pump(tester, const FeedScreen(), repo);
+    expect(find.textContaining('تَبَٰرَكَ'), findsOneWidget);
+    expect(find.text('Béni soit (verset 1)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('clip-verses')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('verses-sheet')), findsOneWidget);
+    expect(find.text('5. Béni soit (verset 5)'), findsOneWidget);
+  });
+
+  testWidgets('no Hafs text under a Warsh recitation', (tester) async {
+    final warsh = WatchClip.fromJson(<String, dynamic>{
+      'id': 'w', 'author_id': 'u', 'author_name': 'Démo', 'title': 'Warsh (démo)', 'riwaya': 'warsh',
+      'surah': 1, 'ayah_from': 1, 'ayah_to': 7, 'status': 'published',
+    });
+    final repo = FakeWatchRepository()..clips = <WatchClip>[warsh];
+    await _pump(tester, const FeedScreen(), repo);
+    expect(find.textContaining('تَبَٰرَكَ'), findsNothing);
+    expect(find.text('Texte Warsh bientôt'), findsOneWidget);
+  });
+
+  testWidgets('filters: young talents only', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const FeedScreen(), repo);
+    await tester.tap(find.byKey(const Key('feed-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('filter-young')));
+    await tester.tap(find.byKey(const Key('filter-apply')));
+    await tester.pumpAndSettle();
+    expect(repo.lastFilter?.young, isTrue);
+  });
+
+  testWidgets('explore shows verified talents and team selections', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const ExploreScreen(), repo);
+    expect(find.text('Talents vérifiés'), findsOneWidget);
+    expect(find.text('Talents découverts (démo)'), findsOneWidget);
+    expect(find.byKey(const Key('thumb-a')), findsOneWidget);
   });
 }

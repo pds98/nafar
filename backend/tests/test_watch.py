@@ -208,3 +208,51 @@ def test_author_takes_a_video_down(client):
     assert client.delete(f"/watch/clips/{cid}", headers=author.h).status_code == 204
     assert client.get("/watch/feed", headers=fan.h).json() == []
     assert client.get(url).status_code == 404
+
+
+def test_verified_quran_text_under_recitations(client):
+    r = client.get("/quran/verses", params={"surah": 1, "first": 1, "last": 7, "lang": "fr"}).json()
+    assert r["available"] and r["translation_lang"] == "fr" and len(r["verses"]) == 7
+    assert r["verses"][0]["text"].startswith("بِسۡمِ") and "Allah" in r["verses"][0]["translation"]
+    en = client.get("/quran/verses", params={"surah": 112, "first": 1, "last": 4, "lang": "en"}).json()
+    assert en["translation_lang"] == "en" and len(en["verses"]) == 4
+    ar = client.get("/quran/verses", params={"surah": 2, "first": 255, "lang": "ar"}).json()
+    assert ar["translation_lang"] is None and ar["verses"][0]["translation"] is None
+    wo = client.get("/quran/verses", params={"surah": 2, "first": 255, "lang": "wo"}).json()
+    assert wo["translation_lang"] == "fr"  # no verified Wolof translation yet
+    # Warsh: never Hafs text under a Warsh recitation
+    w = client.get("/quran/verses", params={"surah": 1, "first": 1, "last": 7, "riwaya": "warsh"}).json()
+    assert not w["available"] and w["verses"] == []
+    bad = client.get("/quran/verses", params={"surah": 1, "first": 1, "last": 8})
+    assert bad.json()["detail"]["code"] == "bad_reference"
+
+
+def test_team_selections_and_young_talents(client):
+    author = member(client, "Talent fictif")
+    viewer = member(client, "Spectatrice fictive")
+    reviewer = make_user(Role.COMMITTEE)
+    adult = post_clip(client, author, video_file())
+    child = post_clip(client, author, video_file(), features_minor=True, consent=CONSENT)
+    process()
+    publish(client, reviewer, adult)
+    publish(client, reviewer, child)
+    assert [c["id"] for c in client.get("/watch/feed", params={"young": True}, headers=viewer.h).json()] == [child]
+
+    body = {"title": "Talents découverts (démo)", "clip_ids": [child, adult]}
+    assert client.post("/watch/collections", headers=viewer.h, json=body).status_code == 403
+    col = client.post("/watch/collections", headers=reviewer.h, json=body).json()
+    assert col["clips"] == 2 and [c["id"] for c in col["preview"]] == [child, adult]  # the team's order
+    listed = client.get("/watch/collections", headers=viewer.h).json()
+    assert [c["id"] for c in listed] == [col["id"]]
+    assert [c["id"] for c in client.get(f"/watch/collections/{col['id']}/clips", headers=viewer.h).json()] == [child, adult]
+    # hidden selection: gone for viewers
+    client.put(f"/watch/collections/{col['id']}", headers=reviewer.h, json={**body, "active": False})
+    assert client.get("/watch/collections", headers=viewer.h).json() == []
+    assert client.get(f"/watch/collections/{col['id']}/clips", headers=viewer.h).status_code == 404
+    # a clip that is not published cannot be selected
+    pending = post_clip(client, author, video_file())
+    r = client.put(f"/watch/collections/{col['id']}", headers=reviewer.h, json={**body, "clip_ids": [pending]})
+    assert r.json()["detail"]["code"] == "clip_not_published"
+    # verified talents, by name
+    client.put(f"/watch/creators/{author.id}/verify", headers=reviewer.h, json={"verified": True})
+    assert [c["display_name"] for c in client.get("/watch/creators", headers=viewer.h).json()] == ["Talent fictif"]

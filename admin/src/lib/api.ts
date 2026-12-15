@@ -708,6 +708,24 @@ export interface ClipOut {
   created_at: string;
 }
 
+export interface CollectionOut {
+  id: string;
+  title: string;
+  description: string;
+  position: number;
+  active: boolean;
+  clips: number;
+  preview: ClipOut[];
+}
+
+export interface CollectionIn {
+  title: string;
+  description: string;
+  position: number;
+  active: boolean;
+  clip_ids: string[];
+}
+
 export interface CreatorOut {
   user_id: string;
   display_name: string;
@@ -1466,6 +1484,14 @@ export const api = {
   /** A note is required to reject or remove (the author reads it). */
   reviewClip: (id: string, decision: "publish" | "reject" | "remove", note: string) =>
     request<ClipOut>(`/watch/clips/${enc(id)}/review`, { method: "PUT", body: { decision, note } }),
+  publishedClips: () => request<ClipOut[]>("/watch/feed"),
+  collections: () => request<CollectionOut[]>("/watch/collections?all=true"),
+  collectionClips: (id: string) => request<ClipOut[]>(`/watch/collections/${enc(id)}/clips`),
+  createCollection: (body: CollectionIn) =>
+    request<CollectionOut>("/watch/collections", { method: "POST", body }),
+  updateCollection: (id: string, body: CollectionIn) =>
+    request<CollectionOut>(`/watch/collections/${enc(id)}`, { method: "PUT", body }),
+  deleteCollection: (id: string) => request<void>(`/watch/collections/${enc(id)}`, { method: "DELETE" }),
   creator: (userId: string) => request<CreatorOut>(`/watch/creators/${enc(userId)}`),
   verifyCreator: (userId: string, verified: boolean, discoveredNote: string) =>
     request<CreatorOut>(`/watch/creators/${enc(userId)}/verify`, {

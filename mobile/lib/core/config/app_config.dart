@@ -20,6 +20,10 @@ class AppConfig {
   /// key seen is pinned.
   static const String ticketKeyId = String.fromEnvironment('TICKET_KEY_ID');
 
+  /// Public address of the web app, used in shared links (empty: links are left out on phones;
+  /// in the browser the current address is used).
+  static const String publicAppUrl = String.fromEnvironment('PUBLIC_APP_URL');
+
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 20);
 }

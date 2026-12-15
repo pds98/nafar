@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
+import '../../../core/models/academy.dart';
 import '../../../core/models/live.dart';
 import '../../../core/models/watch.dart';
+import '../../academy/data/academy_repository.dart';
 import '../../live/data/live_player.dart';
 import '../data/watch_repository.dart';
 
@@ -15,6 +17,7 @@ class FeedState {
     this.loading = true,
     this.following = false,
     this.end = false,
+    this.filter = const FeedFilter(),
     this.error,
   });
 
@@ -22,15 +25,17 @@ class FeedState {
   final bool loading;
   final bool following;
   final bool end;
+  final FeedFilter filter;
   final Object? error;
 
-  FeedState copyWith({List<WatchClip>? clips, bool? loading, bool? following, bool? end, Object? error,
-          bool clearError = false}) =>
+  FeedState copyWith({List<WatchClip>? clips, bool? loading, bool? following, bool? end, FeedFilter? filter,
+          Object? error, bool clearError = false}) =>
       FeedState(
         clips: clips ?? this.clips,
         loading: loading ?? this.loading,
         following: following ?? this.following,
         end: end ?? this.end,
+        filter: filter ?? this.filter,
         error: clearError ? null : (error ?? this.error),
       );
 }
@@ -52,12 +57,13 @@ class FeedController extends StateNotifier<FeedState> {
     if (mounted) state = f(state);
   }
 
-  Future<void> load({bool? following}) async {
+  Future<void> load({bool? following, FeedFilter? filter}) async {
     final f = following ?? state.following;
-    _patch((s) => s.copyWith(loading: true, following: f, clearError: true));
+    final fl = filter ?? state.filter;
+    _patch((s) => s.copyWith(loading: true, following: f, filter: fl, clearError: true));
     try {
       final src = _source;
-      final clips = src != null ? await src() : await _repo.feed(following: f);
+      final clips = src != null ? await src() : await _repo.feed(following: f, filter: fl);
       _patch((s) => s.copyWith(clips: clips, loading: false, end: src != null || clips.length < 20));
     } on Object catch (e) {
       _patch((s) => s.copyWith(loading: false, error: e));
@@ -70,7 +76,7 @@ class FeedController extends StateNotifier<FeedState> {
     if (before == null) return;
     _patch((s) => s.copyWith(loading: true));
     try {
-      final more = await _repo.feed(following: state.following, before: before);
+      final more = await _repo.feed(following: state.following, before: before, filter: state.filter);
       _patch((s) => s.copyWith(clips: <WatchClip>[...s.clips, ...more], loading: false, end: more.length < 20));
     } on Object catch (e) {
       _patch((s) => s.copyWith(loading: false, error: e));
@@ -130,6 +136,47 @@ class FeedController extends StateNotifier<FeedState> {
 
 final feedControllerProvider =
     StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(ref.watch(watchRepositoryProvider)));
+
+/// A team selection, played like the feed.
+final collectionFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, id) {
+  final repo = ref.watch(watchRepositoryProvider);
+  return FeedController(repo, source: () => repo.collectionClips(id));
+});
+
+/// Surah names and verse counts for a reading (verified metadata).
+final surahListProvider = FutureProvider.autoDispose.family<List<Surah>, String>(
+  (ref, riwaya) => ref.watch(academyRepositoryProvider).surahs(riwaya),
+);
+
+final collectionsProvider =
+    FutureProvider.autoDispose<List<ClipCollection>>((ref) => ref.watch(watchRepositoryProvider).collections());
+
+final verifiedCreatorsProvider =
+    FutureProvider.autoDispose<List<Creator>>((ref) => ref.watch(watchRepositoryProvider).verifiedCreators());
+
+typedef VerseKey = ({int surah, int first, int last, String riwaya, String lang});
+
+/// The verses a clip recites, as a cache key. Null when the clip names no surah.
+VerseKey? verseKeyOf(WatchClip c, String lang) {
+  final s = c.surah;
+  if (s == null) return null;
+  final first = c.ayahFrom ?? 1;
+  return (surah: s, first: first, last: c.ayahTo ?? first, riwaya: c.riwaya, lang: lang);
+}
+
+/// Verified text under a clip (Hafs only), cached per passage and language.
+final clipVersesProvider = FutureProvider.autoDispose.family<VersePassage, VerseKey>((ref, k) {
+  ref.keepAlive();
+  return ref
+      .watch(watchRepositoryProvider)
+      .verses(surah: k.surah, first: k.first, last: k.last, riwaya: k.riwaya, lang: k.lang);
+});
+
+/// One clip opened from a shared link.
+final singleClipFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, id) {
+  final repo = ref.watch(watchRepositoryProvider);
+  return FeedController(repo, source: () async => <WatchClip>[await repo.clip(id)]);
+});
 
 /// One creator's published videos, played like the feed.
 final creatorFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, userId) {

@@ -9775,7 +9775,7 @@
      "watch"
     ],
     "summary": "Feed",
-    "description": "Published videos, newest first (never by popularity). `before` pages backwards.",
+    "description": "Published videos, newest first (never by popularity). `before` pages backwards.\n`young` = recitations by children (sound only), to discover young talents.",
     "operationId": "feed_watch_feed_get",
     "security": [
      {
@@ -9860,6 +9860,16 @@
         }
        ],
        "title": "Before"
+      }
+     },
+     {
+      "name": "young",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Young"
       }
      }
     ],
@@ -10833,6 +10843,305 @@
       "HTTPBearer": []
      }
     ]
+   }
+  },
+  "/watch/collections": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "List Collections",
+    "description": "Selections in the team's order. Reviewers may ask for inactive ones too (`all`).",
+    "operationId": "list_collections_watch_collections_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "all",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "All"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CollectionOut"
+         },
+         "title": "Response List Collections Watch Collections Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Create Collection",
+    "operationId": "create_collection_watch_collections_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CollectionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/collections/{collection_id}/clips": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Collection Clips",
+    "operationId": "collection_clips_watch_collections__collection_id__clips_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Collection Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "title": "Response Collection Clips Watch Collections  Collection Id  Clips Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/collections/{collection_id}": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Update Collection",
+    "operationId": "update_collection_watch_collections__collection_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Collection Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CollectionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CollectionOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Delete Collection",
+    "operationId": "delete_collection_watch_collections__collection_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Collection Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/creators": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "List Creators",
+    "description": "Verified talents, by name (never by followers: no ranking).",
+    "operationId": "list_creators_watch_creators_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "verified",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": true,
+       "title": "Verified"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CreatorOut"
+         },
+         "title": "Response List Creators Watch Creators Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/recitals": {
@@ -12423,6 +12732,98 @@
     }
    }
   },
+  "/quran/verses": {
+   "get": {
+    "tags": [
+     "quran"
+    ],
+    "summary": "Get Verses",
+    "operationId": "get_verses_quran_verses_get",
+    "parameters": [
+     {
+      "name": "surah",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 114,
+       "minimum": 1,
+       "title": "Surah"
+      }
+     },
+     {
+      "name": "first",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "title": "First"
+      }
+     },
+     {
+      "name": "last",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last"
+      }
+     },
+     {
+      "name": "riwaya",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/Riwaya",
+       "default": "hafs"
+      }
+     },
+     {
+      "name": "lang",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 5,
+       "default": "fr",
+       "title": "Lang"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersesOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -13822,6 +14223,96 @@
      "removed"
     ],
     "title": "ClipStatus"
+   },
+   "CollectionIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Description",
+      "default": ""
+     },
+     "position": {
+      "type": "integer",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "title": "Position",
+      "default": 0
+     },
+     "active": {
+      "type": "boolean",
+      "title": "Active",
+      "default": true
+     },
+     "clip_ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 60,
+      "title": "Clip Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "CollectionIn"
+   },
+   "CollectionOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "position": {
+      "type": "integer",
+      "title": "Position"
+     },
+     "active": {
+      "type": "boolean",
+      "title": "Active"
+     },
+     "clips": {
+      "type": "integer",
+      "title": "Clips"
+     },
+     "preview": {
+      "items": {
+       "$ref": "#/components/schemas/ClipOut"
+      },
+      "type": "array",
+      "title": "Preview"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "description",
+     "position",
+     "active",
+     "clips",
+     "preview"
+    ],
+    "title": "CollectionOut",
+    "description": "A team selection; `preview` = its first published clips, in the team's order."
    },
    "CommentIn": {
     "properties": {
@@ -20552,6 +21043,93 @@
      "suspended"
     ],
     "title": "VenueStatus"
+   },
+   "VerseOut": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "translation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translation"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "text",
+     "translation"
+    ],
+    "title": "VerseOut"
+   },
+   "VersesOut": {
+    "properties": {
+     "surah": {
+      "type": "integer",
+      "title": "Surah"
+     },
+     "name_ar": {
+      "type": "string",
+      "title": "Name Ar"
+     },
+     "name_translit": {
+      "type": "string",
+      "title": "Name Translit"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     },
+     "translation_lang": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translation Lang"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "verses": {
+      "items": {
+       "$ref": "#/components/schemas/VerseOut"
+      },
+      "type": "array",
+      "title": "Verses"
+     }
+    },
+    "type": "object",
+    "required": [
+     "surah",
+     "name_ar",
+     "name_translit",
+     "riwaya",
+     "available",
+     "translation_lang",
+     "source",
+     "verses"
+    ],
+    "title": "VersesOut"
    }
   },
   "securitySchemes": {

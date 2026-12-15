@@ -31,6 +31,8 @@ import '../../features/talents/presentation/apply_talent_screen.dart';
 import '../../features/talents/presentation/talents_screen.dart';
 import '../../features/watch/presentation/create_recital_screen.dart';
 import '../../features/watch/presentation/creator_screen.dart';
+import '../../features/watch/application/watch_controllers.dart';
+import '../../features/watch/presentation/explore_screen.dart';
 import '../../features/watch/presentation/feed_screen.dart';
 import '../../features/watch/presentation/live_hub_screen.dart';
 import '../../features/watch/presentation/post_clip_screen.dart';
@@ -113,6 +115,25 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'post',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const PostClipScreen(),
+                  ),
+                  GoRoute(
+                    path: 'explore',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const ExploreScreen(),
+                  ),
+                  GoRoute(
+                    path: 'clips/:clipId',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, state) =>
+                        ClipsPlayer(source: singleClipFeedProvider(state.pathParameters['clipId']!)),
+                  ),
+                  GoRoute(
+                    path: 'collections/:collectionId',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, state) => ClipsPlayer(
+                      source: collectionFeedProvider(state.pathParameters['collectionId']!),
+                      initial: int.tryParse(state.uri.queryParameters['start'] ?? '') ?? 0,
+                    ),
                   ),
                   GoRoute(
                     path: 'creators/:userId',

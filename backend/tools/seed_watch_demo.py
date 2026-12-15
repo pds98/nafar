@@ -23,6 +23,8 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import (
     Clip,
+    ClipCollection,
+    ClipCollectionItem,
     ClipStatus,
     ConnectProfile,
     CreatorProfile,
@@ -97,10 +99,30 @@ def _user(db, email: str, name: str) -> User:
     return u
 
 
+SELECTION_TITLE = f"Coups de cœur de l'équipe {MARK}"
+
+
+def _selection(db) -> None:
+    """One team selection with the published demo videos (added once, also on an older demo)."""
+    if db.scalars(select(ClipCollection).where(ClipCollection.title == SELECTION_TITLE)).first():
+        return
+    clips = db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"), Clip.status == ClipStatus.PUBLISHED)
+                       .order_by(Clip.published_at.desc())).all()
+    if not clips:
+        return
+    col = ClipCollection(title=SELECTION_TITLE, description="Sélection de démonstration (vidéos fictives).")
+    db.add(col)
+    db.flush()
+    db.add_all(ClipCollectionItem(collection_id=col.id, clip_id=c.id, position=i) for i, c in enumerate(clips[:6]))
+    db.commit()
+    print("Demo team selection added.")
+
+
 def main() -> int:
     with SessionLocal() as db:
         if db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"))).first():
             print("Nafar Watch demo already present.")
+            _selection(db)
             return 0
         now = utcnow()
         people = []
@@ -159,6 +181,7 @@ def main() -> int:
                     capacity=30, speak_policy=SpeakPolicy.REQUEST),
         ])
         db.commit()
+        _selection(db)
         print(f"Nafar Watch demo added: {len(TALENTS)} talents, {len(clips) - len(failed)} videos, 3 recitals.")
         if failed:
             print("Not processed: " + ", ".join(failed), file=sys.stderr)

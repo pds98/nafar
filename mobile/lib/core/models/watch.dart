@@ -491,3 +491,83 @@ class AudienceMember {
   final bool seated;
   final bool isModerator;
 }
+
+/// Feed filters chosen by the person (all optional).
+class FeedFilter {
+  const FeedFilter({this.riwaya, this.surah, this.young = false});
+
+  final String? riwaya; // 'hafs' | 'warsh'
+  final int? surah;
+  final bool young;
+
+  bool get active => riwaya != null || surah != null || young;
+}
+
+/// One verse of verified text (Hafs, Uthmani) with its translation of the meanings.
+class Verse {
+  const Verse({required this.number, required this.text, required this.translation});
+
+  factory Verse.fromJson(Json j) => Verse(
+        number: jInt(j, 'number'),
+        text: jString(j, 'text'),
+        translation: jStringOrNull(j, 'translation'),
+      );
+
+  final int number;
+  final String text;
+  final String? translation;
+}
+
+class VersePassage {
+  const VersePassage({
+    required this.surah,
+    required this.nameAr,
+    required this.nameTranslit,
+    required this.available,
+    required this.source,
+    required this.verses,
+  });
+
+  factory VersePassage.fromJson(Json j) => VersePassage(
+        surah: jInt(j, 'surah'),
+        nameAr: jString(j, 'name_ar'),
+        nameTranslit: jString(j, 'name_translit'),
+        available: j['available'] == true,
+        source: jString(j, 'source'),
+        verses: jList(j, 'verses').map(Verse.fromJson).toList(),
+      );
+
+  final int surah;
+  final String nameAr;
+  final String nameTranslit;
+
+  /// False under a Warsh recitation: no verified Warsh text yet, and Hafs text is never shown instead.
+  final bool available;
+  final String source;
+  final List<Verse> verses;
+}
+
+/// A selection made by the team, in the team's order.
+class ClipCollection {
+  const ClipCollection({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.clips,
+    required this.preview,
+  });
+
+  factory ClipCollection.fromJson(Json j) => ClipCollection(
+        id: jString(j, 'id'),
+        title: jString(j, 'title'),
+        description: jString(j, 'description'),
+        clips: jInt(j, 'clips'),
+        preview: jList(j, 'preview').map(WatchClip.fromJson).toList(),
+      );
+
+  final String id;
+  final String title;
+  final String description;
+  final int clips;
+  final List<WatchClip> preview;
+}
