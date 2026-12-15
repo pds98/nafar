@@ -48,6 +48,7 @@ class P(str, Enum):
     PROFILE_PUBLIC_APPROVE = "profile_public:approve"
     QURAN_TEXT_APPROVE = "quran_text:approve"
     CONTENT_PUBLISH = "content:publish"
+    CLIP_REVIEW = "clip:review"  # hear each video before it is published; verify talents
     COURSE_MANAGE = "course:manage"
     TEACHER_APPROVE = "teacher:approve"  # validate a teacher's profile and ijaza before they teach
     CERTIFICATE_ISSUE = "certificate:issue"
@@ -102,6 +103,7 @@ _grant(P.QUALIFICATION_DECIDE, R.JUROR, R.COMMITTEE)
 _grant(P.PROFILE_PUBLIC_APPROVE, R.COMMITTEE)
 _grant(P.QURAN_TEXT_APPROVE, R.COMMITTEE)
 _grant(P.CONTENT_PUBLISH, R.MEDIA_TEAM, R.COMMITTEE)
+_grant(P.CLIP_REVIEW, R.MEDIA_TEAM, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.COURSE_MANAGE, R.TEACHER)
 _grant(P.TEACHER_APPROVE, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.CERTIFICATE_ISSUE, R.TEACHER, R.COMMITTEE)

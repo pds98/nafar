@@ -8,7 +8,7 @@ import '../../../core/theme/tokens.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/phone.dart';
 
-/// "Mon espace" (prototype tab): requests, tickets, settings.
+/// "Moi": my talent page, my videos, community, Quran, requests, tickets, settings.
 class MySpaceScreen extends ConsumerWidget {
   const MySpaceScreen({super.key});
 
@@ -68,6 +68,36 @@ class MySpaceScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          if (me != null)
+            ListTile(
+              key: const Key('my-space-page'),
+              leading: const Icon(Icons.account_circle_outlined),
+              title: Text(l10n.mySpacePage),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(Routes.watchCreator(me.id)),
+            ),
+          ListTile(
+            key: const Key('my-space-videos'),
+            leading: const Icon(Icons.video_library_outlined),
+            title: Text(l10n.mySpaceVideos),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.watchPost),
+          ),
+          ListTile(
+            key: const Key('my-space-community'),
+            leading: const Icon(Icons.groups_outlined),
+            title: Text(l10n.navDiscover),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.go(Routes.discover),
+          ),
+          ListTile(
+            key: const Key('my-space-quran'),
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(l10n.navQuran),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.go(Routes.quran),
+          ),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.assignment_outlined),
             title: Text(l10n.myApplicationsTitle),

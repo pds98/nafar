@@ -1,5 +1,5 @@
-/// Route paths. Tabs follow the prototype: Accueil, Communauté, Live, Coran,
-/// Mon espace.
+/// Route paths. Tabs: Accueil (video feed), Live, + (post or start),
+/// Événements, Moi. Communauté and Coran open from Moi.
 abstract final class Routes {
   static const splash = '/splash';
 
@@ -11,12 +11,26 @@ abstract final class Routes {
   static const register = '/register';
 
   // Tabs
-  static const events = '/events'; // Accueil (home)
-  static const home = events;
+  /// Accueil: the recitation video feed (Nafar Watch).
+  static const feed = '/feed';
+  static const home = feed;
+
+  /// Publish a recitation video (and "Mes vidéos").
+  static const watchPost = '/feed/post';
+  static String watchCreator(String userId) => '/feed/creators/${Uri.encodeComponent(userId)}';
+
+  /// Événements (Grand Théâtre, Arena… with free reservation and live gauge).
+  static const events = '/events';
 
   /// "Communauté" tab: Nafar Connect (rooms, lives in rooms) and nearby centres.
   static const discover = '/discover';
+
+  /// Live: recitals on air and coming up; the big event stage below it.
   static const live = '/live';
+  static const mainStage = '/live/stage';
+  static const watchNewRecital = '/live/new';
+  static String watchRecital(String id) => '/live/r/${Uri.encodeComponent(id)}';
+  static String watchRegie(String id) => '${watchRecital(id)}/regie';
 
   /// "Coran" tab: Nafar Academy (courses, my learning).
   static const quran = '/quran';

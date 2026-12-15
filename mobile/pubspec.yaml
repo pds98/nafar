@@ -27,6 +27,7 @@ dependencies:
   just_audio: ^0.10.6
   file_picker: ^11.0.3
   webview_flutter: ^4.14.1
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -36,21 +37,23 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
-  # Design-system fonts (nafar/design/tokens.json). Add the OFL font files to
-  # assets/fonts/ and uncomment; until then the platform fallback is used.
-  # fonts:
-  #   - family: Manrope
-  #     fonts:
-  #       - asset: assets/fonts/Manrope-Variable.ttf
-  #   - family: Cormorant
-  #     fonts:
-  #       - asset: assets/fonts/Cormorant-SemiBold.ttf
-  #         weight: 600
-  #   - family: Amiri
-  #     fonts:
-  #       - asset: assets/fonts/Amiri-Regular.ttf
-  #       - asset: assets/fonts/Amiri-Bold.ttf
-  #         weight: 700
-  #   - family: Amiri Quran
-  #     fonts:
-  #       - asset: assets/fonts/AmiriQuran-Regular.ttf
+  # Design-system fonts (nafar/design/tokens.json), SIL Open Font License
+  # (assets/fonts/OFL-*.txt). Arabic still uses the platform font for now.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
+    - family: Cormorant
+      fonts:
+        - asset: assets/fonts/Cormorant-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Cormorant-Bold.ttf
+          weight: 700

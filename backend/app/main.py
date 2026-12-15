@@ -13,8 +13,10 @@ from app.api import (
     jury,
     live,
     operations,
+    recitals,
     talents,
     venues,
+    watch,
 )
 from app.config import get_settings
 
@@ -34,7 +36,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
-          connect, impact):
+          connect, impact, watch, recitals):
     app.include_router(r.router)
 
 

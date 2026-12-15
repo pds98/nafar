@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/l10n/formatters.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/models/watch.dart';
+import '../../../core/router/routes.dart';
+import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/simulated_badge.dart';
+import '../application/watch_controllers.dart';
+import 'watch_widgets.dart';
+
+/// A live recital for the audience, like a calm Twitch: the stage, the silent
+/// Light, asking for the floor, and a chat that waits during the recitation.
+class RecitalScreen extends ConsumerStatefulWidget {
+  const RecitalScreen({super.key, required this.recitalId});
+
+  final String recitalId;
+
+  @override
+  ConsumerState<RecitalScreen> createState() => _RecitalScreenState();
+}
+
+class _RecitalScreenState extends ConsumerState<RecitalScreen> {
+  final _chat = TextEditingController();
+
+  @override
+  void dispose() {
+    _chat.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final s = ref.watch(recitalControllerProvider(widget.recitalId));
+    final ctrl = ref.read(recitalControllerProvider(widget.recitalId).notifier);
+    final r = s.recital;
+    return Scaffold(
+      backgroundColor: NafarColors.stage,
+      appBar: AppBar(
+        backgroundColor: NafarColors.stage,
+        foregroundColor: NafarBrand.ivory,
+        title: Text(r?.hostName ?? ''),
+        actions: <Widget>[
+          if (r != null && r.canModerate)
+            TextButton.icon(
+              key: const Key('recital-open-regie'),
+              style: TextButton.styleFrom(foregroundColor: NafarBrand.gold),
+              icon: const Icon(Icons.tune),
+              label: Text(l10n.recitalOpenRegie),
+              onPressed: () => context.push(Routes.watchRegie(widget.recitalId)),
+            ),
+        ],
+      ),
+      body: r == null
+          ? Center(
+              child: s.error != null
+                  ? WatchErrorText(s.error!, onDark: true)
+                  : const CircularProgressIndicator(color: NafarBrand.gold))
+          : ListView(
+              padding: const EdgeInsets.only(bottom: NafarSpacing.xxl),
+              children: <Widget>[
+                _Stage(recital: r, playing: s.playing, starting: s.starting, onPlay: ctrl.play, onStop: ctrl.stop,
+                    onStage: s.onStage),
+                Padding(
+                  padding: const EdgeInsets.all(NafarSpacing.gutter),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                    Row(children: <Widget>[
+                      InkWell(
+                          onTap: () => context.push(Routes.watchCreator(r.hostId)),
+                          child: InitialsAvatar(r.hostName, size: 42)),
+                      const SizedBox(width: NafarSpacing.md),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                          Text(r.title,
+                              style:
+                                  const TextStyle(color: NafarBrand.ivory, fontSize: 16, fontWeight: FontWeight.w800)),
+                          Text(l10n.recitalHostedBy(r.hostName),
+                              style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12.5)),
+                        ]),
+                      ),
+                    ]),
+                    const SizedBox(height: NafarSpacing.md),
+                    PlacesBar(r),
+                    if (s.error != null) WatchErrorText(s.error!, onDark: true),
+                    const SizedBox(height: NafarSpacing.lg),
+                    ..._body(context, s, ctrl, r),
+                  ]),
+                ),
+              ],
+            ),
+    );
+  }
+
+  List<Widget> _body(BuildContext context, RecitalViewState s, RecitalController ctrl, Recital r) {
+    final l10n = context.l10n;
+    if (!r.open) {
+      return <Widget>[Text(l10n.recitalEnded, style: const TextStyle(color: NafarColors.onStageMuted))];
+    }
+    if (!r.canModerate && r.mySeat == null) {
+      return <Widget>[
+        if (r.status == RecitalStatus.scheduled)
+          Text(l10n.recitalStartsAt(Fmt.shortDateTime(context, r.scheduledAt)),
+              style: const TextStyle(color: NafarColors.onStageMuted)),
+        const SizedBox(height: NafarSpacing.md),
+        FilledButton(
+          key: const Key('recital-join'),
+          style: _gold,
+          onPressed: () => ctrl.join(),
+          child: Text(l10n.recitalTakePlace),
+        ),
+      ];
+    }
+    if (r.mySeat == SeatState.waiting) {
+      return <Widget>[
+        _Card(child: Text(l10n.recitalWaiting, style: const TextStyle(color: NafarBrand.ivory, height: 1.45))),
+        TextButton(onPressed: ctrl.leave, child: Text(l10n.recitalLeave)),
+      ];
+    }
+    final paused = s.chat?.paused ?? r.recitationActive;
+    return <Widget>[
+      if (r.recitationActive)
+        _Card(
+          key: const Key('recital-recitation'),
+          child: Row(children: <Widget>[
+            const Icon(Icons.wb_sunny_outlined, color: NafarBrand.gold),
+            const SizedBox(width: NafarSpacing.md),
+            Expanded(
+              child: Text.rich(TextSpan(children: <InlineSpan>[
+                TextSpan(text: '${l10n.recitalRecitationOn}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                TextSpan(text: l10n.recitalRecitationHint),
+              ]), style: const TextStyle(color: NafarBrand.ivory, height: 1.4)),
+            ),
+          ]),
+        ),
+      if (r.onAir)
+        Row(children: <Widget>[
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('recital-light'),
+              style: _gold,
+              icon: Icon(r.litByMe ? Icons.star : Icons.star_border),
+              label: Text(r.litByMe ? l10n.recitalLit : l10n.recitalLight),
+              onPressed: r.litByMe ? null : ctrl.light,
+            ),
+          ),
+          const SizedBox(width: NafarSpacing.sm),
+          Expanded(child: _speakButton(context, ctrl, r)),
+        ])
+      else
+        _speakButton(context, ctrl, r),
+      if (r.lights != null)
+        Padding(
+          padding: const EdgeInsets.only(top: NafarSpacing.sm),
+          child: Text(l10n.recitalLights(r.lights!), style: const TextStyle(color: NafarColors.onStageMuted)),
+        ),
+      const SizedBox(height: NafarSpacing.xl),
+      Text(l10n.recitalChat, style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
+      const SizedBox(height: NafarSpacing.sm),
+      _Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+          if ((s.chat?.messages ?? const <ChatMessage>[]).isEmpty)
+            Text(l10n.recitalChatEmpty, style: const TextStyle(color: NafarColors.onStageMuted)),
+          for (final m in s.chat?.messages ?? const <ChatMessage>[])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                Expanded(
+                  child: Text.rich(TextSpan(children: <InlineSpan>[
+                    TextSpan(
+                        text: '${m.displayName}  ',
+                        style: TextStyle(
+                            color: m.isHost ? NafarBrand.gold : NafarBrand.goldLight, fontWeight: FontWeight.w800)),
+                    TextSpan(text: m.body, style: const TextStyle(color: NafarBrand.ivory)),
+                  ])),
+                ),
+                if (m.canDelete)
+                  InkWell(
+                    onTap: () => ctrl.deleteChat(m.id),
+                    child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(Icons.close, size: 16, color: NafarColors.onStageMuted)),
+                  ),
+              ]),
+            ),
+          const SizedBox(height: NafarSpacing.sm),
+          if (paused)
+            Text(l10n.recitalChatPaused,
+                key: const Key('recital-chat-paused'), style: const TextStyle(color: NafarBrand.goldLight))
+          else
+            Row(children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: const Key('recital-chat-field'),
+                  controller: _chat,
+                  maxLength: 300,
+                  style: const TextStyle(color: NafarBrand.ivory),
+                  decoration: InputDecoration(
+                    hintText: (s.chat?.slowModeS ?? 0) > 0
+                        ? l10n.recitalSlowMode(s.chat!.slowModeS)
+                        : l10n.recitalChatHint,
+                    hintStyle: const TextStyle(color: NafarColors.onStageMuted),
+                    counterText: '',
+                    filled: true,
+                    fillColor: NafarColors.stage,
+                  ),
+                  onSubmitted: (_) => _send(ctrl),
+                ),
+              ),
+              IconButton(
+                  tooltip: l10n.watchSend,
+                  icon: const Icon(Icons.send, color: NafarBrand.gold),
+                  onPressed: () => _send(ctrl)),
+            ]),
+        ]),
+      ),
+      const SizedBox(height: NafarSpacing.lg),
+      if (!r.canModerate) TextButton(onPressed: ctrl.leave, child: Text(l10n.recitalLeave)),
+    ];
+  }
+
+  Future<void> _send(RecitalController ctrl) async {
+    final body = _chat.text.trim();
+    if (body.isEmpty) return;
+    if (await ctrl.sendChat(body)) _chat.clear();
+  }
+
+  Widget _speakButton(BuildContext context, RecitalController ctrl, Recital r) {
+    final l10n = context.l10n;
+    final outline = OutlinedButton.styleFrom(
+        foregroundColor: NafarBrand.ivory,
+        side: const BorderSide(color: Color(0x40EEF2EC), width: 1.5),
+        minimumSize: const Size(0, 48));
+    return switch (r.mySpeakStatus) {
+      SpeakStatus.onStage => OutlinedButton(
+          key: const Key('recital-leave-stage'), style: outline, onPressed: ctrl.stopSpeaking,
+          child: Text(l10n.recitalLeaveStage)),
+      SpeakStatus.pending => OutlinedButton(
+          key: const Key('recital-cancel-ask'), style: outline, onPressed: ctrl.stopSpeaking,
+          child: Text(l10n.recitalAskSent)),
+      SpeakStatus.invited => FilledButton(
+          key: const Key('recital-accept-invite'), style: _gold, onPressed: ctrl.acceptInvitation,
+          child: Text(l10n.recitalAcceptInvite)),
+      _ => r.speakPolicy == SpeakPolicy.request && !r.canHost
+          ? OutlinedButton(
+              key: const Key('recital-ask'),
+              style: outline,
+              onPressed: () => _ask(context, ctrl),
+              child: Text(l10n.recitalAskSpeak))
+          : const SizedBox.shrink(),
+    };
+  }
+
+  Future<void> _ask(BuildContext context, RecitalController ctrl) async {
+    final l10n = context.l10n;
+    final note = TextEditingController();
+    var child = false;
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xl, NafarSpacing.gutter,
+              MediaQuery.of(ctx).viewInsets.bottom + NafarSpacing.xl),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+            Text(l10n.recitalAskSpeak, style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: NafarSpacing.md),
+            TextField(
+                key: const Key('recital-ask-note'),
+                controller: note,
+                maxLength: 200,
+                decoration: InputDecoration(labelText: l10n.recitalAskNote)),
+            CheckboxListTile(
+              key: const Key('recital-ask-child'),
+              contentPadding: EdgeInsets.zero,
+              value: child,
+              onChanged: (v) => set(() => child = v ?? false),
+              title: Text(l10n.recitalForChild),
+            ),
+            const SizedBox(height: NafarSpacing.md),
+            FilledButton(
+                key: const Key('recital-ask-send'),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(l10n.watchSend)),
+          ]),
+        ),
+      ),
+    );
+    if (go == true) await ctrl.askToSpeak(note: note.text.trim(), forMinor: child);
+    note.dispose();
+  }
+}
+
+final _gold = FilledButton.styleFrom(
+    backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy, minimumSize: const Size(0, 48),
+    textStyle: const TextStyle(fontWeight: FontWeight.w800));
+
+class _Card extends StatelessWidget {
+  const _Card({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: NafarSpacing.md),
+        padding: const EdgeInsets.all(NafarSpacing.lg),
+        decoration:
+            BoxDecoration(color: NafarColors.stageSurface, borderRadius: BorderRadius.circular(NafarRadius.card)),
+        child: child,
+      );
+}
+
+/// The stage: who is on it, and the sound. Streaming is simulated in the
+/// pilot: the sound is a test tone, never a voice.
+class _Stage extends StatelessWidget {
+  const _Stage({
+    required this.recital,
+    required this.playing,
+    required this.starting,
+    required this.onPlay,
+    required this.onStop,
+    required this.onStage,
+  });
+
+  final Recital recital;
+  final bool playing;
+  final bool starting;
+  final VoidCallback onPlay;
+  final VoidCallback onStop;
+  final List<Speaker> onStage;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final r = recital;
+    return Container(
+      height: 230,
+      decoration: const BoxDecoration(gradient: recitalGradient),
+      padding: const EdgeInsets.all(NafarSpacing.md),
+      child: Stack(children: <Widget>[
+        Row(children: <Widget>[
+          if (r.onAir) const LiveBadge(),
+          const SizedBox(width: 6),
+          if (r.recitationActive) GlassChip(l10n.recitalRecitationOn),
+          const Spacer(),
+          GlassChip(riwayaLabel(r.riwaya)),
+        ]),
+        Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Wrap(spacing: 10, alignment: WrapAlignment.center, children: <Widget>[
+              InitialsAvatar(r.hostName, size: 64),
+              for (final sp in onStage.take(4))
+                Stack(clipBehavior: Clip.none, children: <Widget>[
+                  InitialsAvatar(sp.displayName, size: 64, ring: false),
+                  if (sp.muted || sp.forMinor)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: NafarColors.stage,
+                        child: Icon(sp.muted ? Icons.mic_off : Icons.videocam_off,
+                            size: 14, color: NafarBrand.goldLight),
+                      ),
+                    ),
+                ]),
+            ]),
+            const SizedBox(height: NafarSpacing.md),
+            if (r.onAir && r.inside)
+              FilledButton.icon(
+                key: const Key('recital-listen'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0x33FAF8F1), foregroundColor: NafarBrand.ivory),
+                icon: Icon(playing ? Icons.stop : Icons.play_arrow),
+                label: Text(playing ? l10n.recitalStop : l10n.recitalListen),
+                onPressed: starting ? null : (playing ? onStop : onPlay),
+              ),
+          ]),
+        ),
+        if (r.simulated && r.onAir) const Align(alignment: Alignment.bottomLeft, child: SimulatedBadge()),
+      ]),
+    );
+  }
+}

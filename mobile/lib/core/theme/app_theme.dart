@@ -144,7 +144,12 @@ abstract final class AppTheme {
             NafarTouch.primaryButton,
             NafarTouch.primaryButton,
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          // Without a family, a button's text would fall back to the phone's font.
+          textStyle: const TextStyle(
+            fontFamily: NafarTypography.fontFamily,
+            fontFamilyFallback: NafarTypography.fontFamilyFallback,
+            fontWeight: FontWeight.w700,
+          ),
           shape: pill,
         ),
       ),
@@ -170,7 +175,12 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: p.soft,
         shape: const StadiumBorder(),
-        labelStyle: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
+        labelStyle: TextStyle(
+          fontFamily: NafarTypography.fontFamily,
+          fontFamilyFallback: NafarTypography.fontFamilyFallback,
+          color: p.ink,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: NafarTouch.navHeight,
@@ -178,6 +188,8 @@ abstract final class AppTheme {
         indicatorColor: p.soft,
         labelTextStyle: WidgetStatePropertyAll<TextStyle>(
           TextStyle(
+            fontFamily: NafarTypography.fontFamily,
+            fontFamilyFallback: NafarTypography.fontFamilyFallback,
             fontSize: NafarTypography.labelSize,
             fontWeight: FontWeight.w600,
             color: p.ink,

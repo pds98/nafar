@@ -902,5 +902,251 @@
   "impactFieldTarget": "Montant nécessaire",
   "impactFieldLearnersHelped": "Apprenants aidés",
   "impactReportHint": "Dites simplement ce qui a été fait grâce au soutien. Les donateurs le liront. Pas de photo ni de nom d'enfant.",
-  "impactPublishReport": "Publier le compte rendu"
+  "impactPublishReport": "Publier le compte rendu",
+  "navCreate": "Créer",
+  "mySpacePage": "Ma page de talent",
+  "mySpaceVideos": "Mes vidéos",
+  "feedForYou": "Pour toi",
+  "feedFollowing": "Abonnements",
+  "feedLiveCount": "{count} en direct",
+  "@feedLiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedEmpty": "Pas encore de récitation publiée. Sois le premier à partager la tienne.",
+  "feedEmptyFollowing": "Suis des talents pour voir leurs récitations ici.",
+  "feedTapForSound": "Touchez pour le son",
+  "createVideo": "Publier une récitation",
+  "createVideoHint": "Une vidéo de 3 secondes à 10 minutes, vérifiée avant publication.",
+  "createRecital": "Lancer un récital",
+  "createRecitalHint": "En direct, avec un nombre de places et vous décidez qui prend la parole.",
+  "watchSoundOnly": "Son seul",
+  "watchLike": "J'aime",
+  "watchComments": "Commentaires",
+  "watchSave": "Garder",
+  "watchShare": "Partager",
+  "watchLinkCopied": "Copié",
+  "watchVerified": "Talent vérifié par l'équipe",
+  "watchFollow": "Suivre",
+  "watchFollowing": "Abonné",
+  "watchViews": "{count} vues",
+  "@watchViews": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "watchNoComments": "Pas encore de commentaire.",
+  "watchDelete": "Supprimer",
+  "watchCommentHint": "Un mot bienveillant…",
+  "watchSend": "Envoyer",
+  "watchLiveBadge": "EN DIRECT",
+  "watchJoinCommunity": "Créer mon profil communauté",
+  "watchErrEntriesClosed": "Les entrées sont fermées pour ce récital.",
+  "watchErrFollowersOnly": "Réservé aux abonnés de l'hôte.",
+  "watchErrSlowMode": "Mode lent : patientez un peu avant d'écrire encore.",
+  "watchErrBlockedWord": "Ce message contient un mot refusé ici.",
+  "watchErrRequestsClosed": "Les demandes de parole sont fermées.",
+  "watchErrStageFull": "La scène est pleine (8 personnes au plus).",
+  "watchErrCapacity": "Il y a déjà plus de personnes assises que ce nombre.",
+  "watchErrTooMany": "Vous en avez déjà trop en attente. Terminez-en un d'abord.",
+  "watchErrProfile": "Créez d'abord votre profil communauté (adultes, règles acceptées).",
+  "watchErrNotFound": "Introuvable ou non accessible.",
+  "watchErrReference": "Sourate ou versets incorrects.",
+  "watchErrTooLarge": "Vidéo trop lourde (400 Mo au plus).",
+  "recitalChatPaused": "Le chat attend la fin de la récitation.",
+  "recitalAskSent": "Demande envoyée. L'hôte va répondre.",
+  "recitalCounterHidden": "Compteur caché pendant la récitation",
+  "recitalPlaces": "{taken} / {capacity} places",
+  "@recitalPlaces": {
+    "placeholders": {
+      "taken": {
+        "type": "int"
+      },
+      "capacity": {
+        "type": "int"
+      }
+    }
+  },
+  "recitalFull": "Complet",
+  "audiencePublic": "Tout le monde",
+  "audienceFollowers": "Mes abonnés",
+  "audienceInvite": "Sur invitation (code)",
+  "liveHubCode": "Entrer avec un code",
+  "liveHubCodeHint": "Code d'invitation",
+  "liveHubJoin": "Entrer",
+  "liveHubNow": "En direct maintenant",
+  "liveHubSoon": "Bientôt",
+  "liveHubEmpty": "Aucun récital pour le moment. Lancez le vôtre.",
+  "liveHubMainStage": "Grande scène",
+  "liveHubMainStageHint": "Les grands événements, en direct et en relais.",
+  "recitalRecitationOn": "Récitation en cours",
+  "recitalHostedBy": "Animé par {name}",
+  "@recitalHostedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "recitalOpenRegie": "Régie",
+  "recitalEnded": "Ce récital est terminé.",
+  "recitalStartsAt": "Commence {date}",
+  "@recitalStartsAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "recitalTakePlace": "Prendre ma place",
+  "recitalWaiting": "En file d'attente",
+  "recitalLeave": "Quitter",
+  "recitalRecitationHint": " Écoutez en silence : seules les Lumières sont possibles.",
+  "recitalLit": "Lumière allumée",
+  "recitalLight": "Lumières",
+  "recitalLights": "{count} lumières",
+  "@recitalLights": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recitalChat": "Chat",
+  "recitalChatEmpty": "Pas encore de message.",
+  "recitalSlowMode": "{seconds} s entre deux messages",
+  "@recitalSlowMode": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "recitalChatHint": "Écrire un message…",
+  "recitalLeaveStage": "Quitter la scène",
+  "recitalAcceptInvite": "Monter sur scène",
+  "recitalAskSpeak": "Demander la parole",
+  "recitalAskNote": "Que voulez-vous réciter ? (facultatif)",
+  "recitalForChild": "C'est mon enfant qui récite (micro seul, pas de caméra)",
+  "recitalStop": "Arrêter",
+  "recitalListen": "Écouter",
+  "regieTitle": "Régie",
+  "regieStart": "Passer en direct",
+  "regieEnd": "Terminer",
+  "regieEndConfirm": "Terminer le récital pour tout le monde ?",
+  "regieRecitationHint": "Pendant la récitation : chat en pause, compteur caché.",
+  "regieRequests": "Demandes de parole",
+  "regieNoRequests": "Aucune demande pour l'instant.",
+  "regieAccept": "Autoriser",
+  "regieRefuse": "Refuser",
+  "regieInvited": "Invité, en attente de réponse",
+  "regieMicOnly": "micro seul",
+  "regieOnStage": "Sur scène",
+  "regieStageEmpty": "Personne sur scène.",
+  "regieMute": "Couper le micro",
+  "regieUnmute": "Rendre le micro",
+  "regieRemove": "Faire descendre",
+  "regieAudience": "Public",
+  "regieAudienceEmpty": "Personne n'est encore entré.",
+  "regieInvite": "Inviter à parler",
+  "regieMakeModerator": "Nommer modérateur",
+  "regieBlock": "Bloquer",
+  "regieModerator": "modérateur",
+  "regieSettings": "Réglages",
+  "regieCloseEntries": "Fermer les entrées",
+  "regieSlowMode": "Mode lent du chat",
+  "regieSlowOff": "Désactivé",
+  "regiePlaces": "{capacity} places au total",
+  "@regiePlaces": {
+    "placeholders": {
+      "capacity": {
+        "type": "int"
+      }
+    }
+  },
+  "regieBlockedWords": "Mots interdits dans le chat",
+  "regieBlockedWordsHint": "Séparés par des virgules",
+  "regieSave": "Enregistrer",
+  "regieInviteCode": "Code d'invitation",
+  "regieNewCode": "Nouveau code",
+  "regieSeated": "assis",
+  "regieWaitingLabel": "en attente",
+  "createTitle": "Titre du récital",
+  "createTitleHint": "Ex. Soirée Al-Mulk entre amis",
+  "createWhen": "Date et heure",
+  "createCapacity": "Combien de personnes peuvent regarder ?",
+  "createCapacityHint": "Quand c'est plein, les suivants attendent en file. Vous pouvez ajouter des places.",
+  "createCapacityOther": "Autre nombre",
+  "createWho": "Qui peut venir ?",
+  "createAudiencePublicHint": "Visible par tous dans Live.",
+  "createAudienceFollowersHint": "Seuls vos abonnés peuvent entrer.",
+  "createAudienceInviteHint": "Caché. On entre avec le code que vous partagez.",
+  "createSpeak": "Qui peut prendre la parole ?",
+  "createSpeakNone": "Personne, seulement moi",
+  "createSpeakRequest": "Sur demande, je valide",
+  "createSpeakInvited": "Seulement ceux que j'invite",
+  "createSubmit": "Créer et ouvrir ma régie",
+  "createRulesNote": "Pas de classement entre récitants. Pendant la récitation, pas de compteur ni de chat : seulement des Lumières.",
+  "postPick": "Choisir une vidéo",
+  "postPicked": "Vidéo choisie ({size} Mo)",
+  "@postPicked": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "postLimits": "De 3 secondes à 10 minutes, 400 Mo au plus. L'envoi reprend tout seul après une coupure.",
+  "postTitle": "Titre",
+  "postDescription": "Quelques mots (facultatif)",
+  "postSurah": "Sourate",
+  "postSurahNone": "Je ne précise pas",
+  "postAyahFrom": "Du verset",
+  "postAyahTo": "Au verset",
+  "postChild": "Un enfant récite dans cette vidéo",
+  "postChildHint": "La vidéo sera publiée en son seul, sans image.",
+  "postConsent": "Je suis son parent ou tuteur et j'accepte la publication.",
+  "postSending": "Envoi… {percent} %",
+  "@postSending": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "postSend": "Envoyer",
+  "postRetry": "Reprendre l'envoi",
+  "postReviewNote": "Un membre de l'équipe écoute chaque récitation avant qu'elle apparaisse. Pas de voix artificielle.",
+  "postSent": "Vidéo envoyée",
+  "postSentHint": "Nous la préparons puis l'équipe la vérifie. Vous la verrez ici dans « Mes vidéos ».",
+  "postAnother": "Publier une autre vidéo",
+  "postMine": "Mes vidéos",
+  "postMineEmpty": "Aucune vidéo pour l'instant.",
+  "clipUploading": "Envoi incomplet",
+  "clipProcessing": "En préparation",
+  "clipPendingReview": "En vérification",
+  "clipPublished": "Publiée",
+  "clipRejected": "Refusée",
+  "clipRemoved": "Retirée",
+  "creatorStats": "{followers} abonnés · {clips} vidéos",
+  "@creatorStats": {
+    "placeholders": {
+      "followers": {
+        "type": "int"
+      },
+      "clips": {
+        "type": "int"
+      }
+    }
+  },
+  "creatorEditBio": "Modifier ma présentation",
+  "creatorRecitals": "Récitals",
+  "creatorVideos": "Récitations",
+  "creatorNoVideos": "Pas encore de récitation publiée.",
+  "regieRecitation": "Mode récitation"
 }

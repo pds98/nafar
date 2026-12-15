@@ -59,6 +59,13 @@ docker compose exec api python -m tools.grant_role +221771234567 platform_admin
 Les autres rôles (comité, équipe média d'un événement, gérant de lieu…) se donnent ensuite depuis
 la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux démonstrations.
 
+Sur un serveur **de test** seulement, pour que l'accueil vidéo et le Live ne soient pas vides
+(talents et vidéos fictifs, sans voix) :
+
+```sh
+docker compose exec api python -m tools.seed_watch_demo
+```
+
 ## 3. Vérifications après déploiement
 
 - `https://api.<domaine>/health` → `"simulated": {"sms": false, "streaming": false, …}` ;

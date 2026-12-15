@@ -1,0 +1,283 @@
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_client.dart';
+import '../../../core/api/api_exception.dart';
+import '../../../core/models/json.dart';
+import '../../../core/models/live.dart';
+import '../../../core/models/watch.dart';
+import '../../connect/data/connect_repository.dart' show connectConsentVersion;
+import '../../talents/data/audio_picker.dart';
+import '../../talents/data/tus_uploader.dart';
+
+/// Nafar Watch: videos (`/watch`) and community recitals (`/recitals`).
+class WatchRepository {
+  WatchRepository(this._dio);
+
+  final Dio _dio;
+
+  Future<T> _call<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  static String _clip(String id) => '/watch/clips/${Uri.encodeComponent(id)}';
+  static String _creator(String id) => '/watch/creators/${Uri.encodeComponent(id)}';
+  static String _r(String id) => '/recitals/${Uri.encodeComponent(id)}';
+  static Map<String, dynamic> get _consent =>
+      <String, dynamic>{'accepted': true, 'text_version': connectConsentVersion};
+
+  // ---------------------------------------------------------------- videos
+  /// Newest first. [following]: only people I follow. [before]: older page.
+  Future<List<WatchClip>> feed({bool following = false, String? riwaya, DateTime? before}) =>
+      _call(() async {
+        final res = await _dio.get<Object?>('/watch/feed', queryParameters: <String, dynamic>{
+          'scope': following ? 'following' : 'all',
+          if (riwaya != null) 'riwaya': riwaya,
+          if (before != null) 'before': before.toUtc().toIso8601String(),
+        });
+        return asJsonList(res.data).map(WatchClip.fromJson).toList();
+      });
+
+  Future<List<WatchClip>> myClips() => _call(() async {
+        final res = await _dio.get<Object?>('/watch/clips/mine');
+        return asJsonList(res.data).map(WatchClip.fromJson).toList();
+      });
+
+  Future<WatchClip> clip(String id) => _call(() async {
+        final res = await _dio.get<Object?>(_clip(id));
+        return WatchClip.fromJson(asJson(res.data));
+      });
+
+  /// Describes the video; returns the clip and the URL its pieces go to.
+  Future<(WatchClip, String)> createClip({
+    required String title,
+    required String riwaya,
+    required int length,
+    String description = '',
+    int? surah,
+    int? ayahFrom,
+    int? ayahTo,
+    bool featuresMinor = false,
+  }) =>
+      _call(() async {
+        final res = await _dio.post<Object?>('/watch/clips', data: <String, dynamic>{
+          'title': title,
+          'description': description,
+          'riwaya': riwaya,
+          'upload_length': length,
+          if (surah != null) 'surah': surah,
+          if (ayahFrom != null) 'ayah_from': ayahFrom,
+          if (ayahTo != null) 'ayah_to': ayahTo,
+          'features_minor': featuresMinor,
+          if (featuresMinor) 'consent': _consent,
+        });
+        final j = asJson(res.data);
+        return (WatchClip.fromJson(jMap(j, 'clip')), jString(j, 'upload_url'));
+      });
+
+  /// Sends the video in resumable pieces to the URL [createClip] gave.
+  TusUploader uploader(String url) => TusUploader(ClipTusTransport(_dio, url));
+
+  Future<void> deleteClip(String id) => _call(() => _dio.delete<Object?>(_clip(id)));
+
+  Future<int> view(String id) => _call(() async {
+        final res = await _dio.post<Object?>('${_clip(id)}/view');
+        return jInt(asJson(res.data), 'count');
+      });
+
+  Future<int> like(String id, {required bool on}) => _call(() async {
+        final res = on
+            ? await _dio.post<Object?>('${_clip(id)}/like')
+            : await _dio.delete<Object?>('${_clip(id)}/like');
+        return jInt(asJson(res.data), 'count');
+      });
+
+  Future<void> save(String id, {required bool on}) => _call(() async {
+        on ? await _dio.post<Object?>('${_clip(id)}/save') : await _dio.delete<Object?>('${_clip(id)}/save');
+      });
+
+  Future<List<ClipComment>> comments(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_clip(id)}/comments');
+        return asJsonList(res.data).map(ClipComment.fromJson).toList();
+      });
+
+  Future<ClipComment> addComment(String id, String body) => _call(() async {
+        final res = await _dio.post<Object?>('${_clip(id)}/comments', data: <String, dynamic>{'body': body});
+        return ClipComment.fromJson(asJson(res.data));
+      });
+
+  Future<void> deleteComment(String commentId) =>
+      _call(() => _dio.delete<Object?>('/watch/comments/${Uri.encodeComponent(commentId)}'));
+
+  Future<void> report(String id, String reason) =>
+      _call(() => _dio.post<Object?>('${_clip(id)}/report', data: <String, dynamic>{'reason': reason}));
+
+  // ---------------------------------------------------------------- creators
+  Future<Creator> creator(String userId) => _call(() async {
+        final res = await _dio.get<Object?>(_creator(userId));
+        return Creator.fromJson(asJson(res.data));
+      });
+
+  Future<List<WatchClip>> creatorClips(String userId) => _call(() async {
+        final res = await _dio.get<Object?>('${_creator(userId)}/clips');
+        return asJsonList(res.data).map(WatchClip.fromJson).toList();
+      });
+
+  Future<Creator> follow(String userId, {required bool on}) => _call(() async {
+        final res = on
+            ? await _dio.post<Object?>('${_creator(userId)}/follow')
+            : await _dio.delete<Object?>('${_creator(userId)}/follow');
+        return Creator.fromJson(asJson(res.data));
+      });
+
+  Future<Creator> updateMyBio(String bio) => _call(() async {
+        final res = await _dio.put<Object?>('/watch/creators/me', data: <String, dynamic>{'bio': bio});
+        return Creator.fromJson(asJson(res.data));
+      });
+
+  // ---------------------------------------------------------------- recitals
+  Future<List<Recital>> recitals({String scope = 'open'}) => _call(() async {
+        final res = await _dio.get<Object?>('/recitals', queryParameters: <String, dynamic>{'scope': scope});
+        return asJsonList(res.data).map(Recital.fromJson).toList();
+      });
+
+  Future<Recital> recital(String id) => _call(() async {
+        final res = await _dio.get<Object?>(_r(id));
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<Recital> createRecital({
+    required String title,
+    required DateTime scheduledAt,
+    required String riwaya,
+    required RecitalAudience audience,
+    required int capacity,
+    required SpeakPolicy speakPolicy,
+    String description = '',
+  }) =>
+      _call(() async {
+        final res = await _dio.post<Object?>('/recitals', data: <String, dynamic>{
+          'title': title,
+          'description': description,
+          'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+          'riwaya': riwaya,
+          'audience': audience.wire,
+          'capacity': capacity,
+          'speak_policy': speakPolicy.wire,
+        });
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<Recital> settings(String id, Map<String, dynamic> changes) => _call(() async {
+        final res = await _dio.put<Object?>('${_r(id)}/settings', data: changes);
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<Recital> newInviteCode(String id) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/invite-code');
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<Recital> join(String id, {String? inviteCode}) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/join',
+            data: inviteCode == null ? null : <String, dynamic>{'invite_code': inviteCode});
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<Recital> joinByCode(String code) => _call(() async {
+        final res = await _dio.post<Object?>('/recitals/join', data: <String, dynamic>{'invite_code': code});
+        return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<void> leave(String id) => _call(() => _dio.post<Object?>('${_r(id)}/leave'));
+  Future<void> start(String id) => _call(() => _dio.post<Object?>('${_r(id)}/start'));
+  Future<void> end(String id) => _call(() => _dio.post<Object?>('${_r(id)}/end'));
+  Future<void> setRecitation(String id, {required bool active}) =>
+      _call(() => _dio.put<Object?>('${_r(id)}/recitation', data: <String, dynamic>{'active': active}));
+  Future<void> light(String id) => _call(() => _dio.post<Object?>('${_r(id)}/light'));
+
+  Future<Playback> playback(String id, {String? renew}) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/playback',
+            data: renew == null ? null : <String, dynamic>{'renew': renew});
+        return Playback.fromJson(asJson(res.data));
+      });
+
+  Future<void> heartbeat(String id, String token) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/heartbeat', data: <String, dynamic>{'token': token}));
+
+  Future<void> askToSpeak(String id, {String note = '', bool forMinor = false}) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/speak', data: <String, dynamic>{
+            'note': note,
+            'for_minor': forMinor,
+            if (forMinor) 'consent': _consent,
+          }));
+
+  Future<void> acceptInvitation(String id) => _call(() => _dio.post<Object?>('${_r(id)}/speak/accept'));
+  Future<void> stopSpeaking(String id) => _call(() => _dio.delete<Object?>('${_r(id)}/speak'));
+
+  Future<List<Speaker>> speakers(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/speakers');
+        return asJsonList(res.data).map(Speaker.fromJson).toList();
+      });
+
+  /// accept, refuse, mute, unmute, remove.
+  Future<void> decideSpeaker(String id, String requestId, String action) => _call(() => _dio.put<Object?>(
+      '${_r(id)}/speakers/${Uri.encodeComponent(requestId)}',
+      data: <String, dynamic>{'action': action}));
+
+  Future<void> inviteSpeaker(String id, String userId) => _call(
+      () => _dio.post<Object?>('${_r(id)}/speakers/invite', data: <String, dynamic>{'user_id': userId}));
+
+  Future<ChatPage> chat(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/chat');
+        return ChatPage.fromJson(asJson(res.data));
+      });
+
+  Future<void> sendChat(String id, String body) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/chat', data: <String, dynamic>{'body': body}));
+
+  Future<void> deleteChat(String id, String messageId) =>
+      _call(() => _dio.delete<Object?>('${_r(id)}/chat/${Uri.encodeComponent(messageId)}'));
+
+  Future<List<AudienceMember>> audience(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/audience');
+        return asJsonList(res.data).map(AudienceMember.fromJson).toList();
+      });
+
+  Future<void> ban(String id, String userId, {String reason = ''}) => _call(() =>
+      _dio.post<Object?>('${_r(id)}/bans', data: <String, dynamic>{'user_id': userId, 'reason': reason}));
+
+  Future<void> addModerator(String id, String userId) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/moderators', data: <String, dynamic>{'user_id': userId}));
+}
+
+final watchRepositoryProvider = Provider<WatchRepository>((ref) => WatchRepository(ref.watch(dioProvider)));
+
+/// tus for a video: the server gave the upload URL when the clip was created.
+class ClipTusTransport extends DioTusTransport {
+  ClipTusTransport(super.dio, this.url);
+
+  final String url;
+
+  @override
+  Future<String> create(String submissionId, int length) async => url;
+}
+
+/// Lets the person choose a video from the phone. Null if cancelled.
+typedef VideoPicker = Future<UploadSource?> Function();
+
+final videoPickerProvider = Provider<VideoPicker>((ref) => () async {
+      final result = await FilePicker.pickFiles(type: FileType.video, withData: kIsWeb);
+      if (kIsWeb) {
+        final bytes = result?.files.single.bytes;
+        return bytes == null ? null : BytesUploadSource(bytes);
+      }
+      final path = result?.files.single.path;
+      return path == null ? null : FileUploadSource(path);
+    });
