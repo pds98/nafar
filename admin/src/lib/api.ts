@@ -681,6 +681,44 @@ export function shouldSignOut(status: number, code: string | null, path: string)
   return code === "invalid_token" || !path.startsWith("/auth/");
 }
 
+
+// ---------------------------------------------------------------- Nafar Watch (videos)
+export type ClipStatus = "uploading" | "processing" | "pending_review" | "published" | "rejected" | "removed";
+
+export interface ClipOut {
+  id: string;
+  author_id: string;
+  author_name: string;
+  author_verified: boolean;
+  title: string;
+  description: string;
+  riwaya: Riwaya;
+  surah: number | null;
+  surah_name: string | null;
+  ayah_from: number | null;
+  ayah_to: number | null;
+  region: string;
+  features_minor: boolean;
+  audio_only: boolean;
+  duration_s: number | null;
+  status: ClipStatus;
+  status_reason: string;
+  video_url: string | null;
+  poster_url: string | null;
+  created_at: string;
+}
+
+export interface CreatorOut {
+  user_id: string;
+  display_name: string;
+  region: string;
+  bio: string;
+  verified: boolean;
+  discovered_note: string;
+  followers: number;
+  clips: number;
+}
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = getToken();
@@ -1422,4 +1460,16 @@ export const api = {
   /** open = validate; rejected and closed need a note; closing cancels the simulated promises. */
   reviewNeed: (id: string, status: "open" | "rejected" | "closed", note: string) =>
     request<NeedOut>(`/impact/review/needs/${enc(id)}`, { method: "PUT", body: { status, note } }),
+
+  // Nafar Watch: a person reviews every video before it reaches the feed.
+  reviewClips: () => request<ClipOut[]>("/watch/review/clips"),
+  /** A note is required to reject or remove (the author reads it). */
+  reviewClip: (id: string, decision: "publish" | "reject" | "remove", note: string) =>
+    request<ClipOut>(`/watch/clips/${enc(id)}/review`, { method: "PUT", body: { decision, note } }),
+  creator: (userId: string) => request<CreatorOut>(`/watch/creators/${enc(userId)}`),
+  verifyCreator: (userId: string, verified: boolean, discoveredNote: string) =>
+    request<CreatorOut>(`/watch/creators/${enc(userId)}/verify`, {
+      method: "PUT",
+      body: { verified, discovered_note: discoveredNote },
+    }),
 };

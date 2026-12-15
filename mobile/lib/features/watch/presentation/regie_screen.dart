@@ -1,0 +1,403 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/l10n/l10n.dart';
+import '../../../core/models/watch.dart';
+import '../../../core/theme/tokens.dart';
+import '../application/watch_controllers.dart';
+import 'watch_widgets.dart';
+
+/// The host's control room (régie): start and end, the recitation switch,
+/// who may speak, the audience, and the room settings (places, entries,
+/// slow chat, blocked words, invitation code).
+class RegieScreen extends ConsumerStatefulWidget {
+  const RegieScreen({super.key, required this.recitalId});
+
+  final String recitalId;
+
+  @override
+  ConsumerState<RegieScreen> createState() => _RegieScreenState();
+}
+
+class _RegieScreenState extends ConsumerState<RegieScreen> {
+  final _words = TextEditingController();
+  bool _wordsLoaded = false;
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmEnd(RecitalController ctrl) async {
+    final l10n = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.regieEnd),
+        content: Text(l10n.regieEndConfirm),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(
+              key: const Key('regie-end-confirm'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.regieEnd)),
+        ],
+      ),
+    );
+    if (ok == true) await ctrl.end();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final s = ref.watch(recitalControllerProvider(widget.recitalId));
+    final ctrl = ref.read(recitalControllerProvider(widget.recitalId).notifier);
+    final r = s.recital;
+    if (r != null && !_wordsLoaded && r.blockedWords != null) {
+      _wordsLoaded = true;
+      _words.text = r.blockedWords!.join(', ');
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.regieTitle)),
+      body: r == null
+          ? Center(child: s.error != null ? WatchErrorText(s.error!) : const CircularProgressIndicator())
+          : !r.canModerate
+              ? Center(child: Text(l10n.watchErrNotFound))
+              : RefreshIndicator(
+                  onRefresh: ctrl.refresh,
+                  child: ListView(
+                    padding: const EdgeInsets.all(NafarSpacing.gutter),
+                    children: <Widget>[
+                      Row(children: <Widget>[
+                        Expanded(child: Text(r.title, style: Theme.of(context).textTheme.titleLarge)),
+                        if (r.status == RecitalStatus.live) const LiveBadge(),
+                      ]),
+                      const SizedBox(height: NafarSpacing.md),
+                      _Stats(recital: r),
+                      if (s.error != null) WatchErrorText(s.error!),
+                      const SizedBox(height: NafarSpacing.md),
+                      _Controls(
+                        recital: r,
+                        onStart: ctrl.start,
+                        onEnd: () => _confirmEnd(ctrl),
+                        onRecitation: ctrl.setRecitation,
+                      ),
+                      _Section(title: l10n.regieRequests, count: s.requests.length),
+                      if (s.requests.isEmpty)
+                        _Empty(l10n.regieNoRequests)
+                      else
+                        for (final sp in s.requests)
+                          _SpeakerTile(
+                            speaker: sp,
+                            actions: <Widget>[
+                              if (sp.status == SpeakStatus.pending) ...<Widget>[
+                                IconButton(
+                                  key: Key('regie-accept-${sp.id}'),
+                                  tooltip: l10n.regieAccept,
+                                  color: NafarColors.success,
+                                  icon: const Icon(Icons.check_circle),
+                                  onPressed: () => ctrl.decide(sp, 'accept'),
+                                ),
+                                IconButton(
+                                  key: Key('regie-refuse-${sp.id}'),
+                                  tooltip: l10n.regieRefuse,
+                                  color: NafarColors.danger,
+                                  icon: const Icon(Icons.cancel_outlined),
+                                  onPressed: () => ctrl.decide(sp, 'refuse'),
+                                ),
+                              ] else
+                                Text(l10n.regieInvited, style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                          ),
+                      _Section(title: l10n.regieOnStage, count: s.onStage.length),
+                      if (s.onStage.isEmpty)
+                        _Empty(l10n.regieStageEmpty)
+                      else
+                        for (final sp in s.onStage)
+                          _SpeakerTile(
+                            speaker: sp,
+                            actions: <Widget>[
+                              IconButton(
+                                key: Key('regie-mute-${sp.id}'),
+                                tooltip: sp.muted ? l10n.regieUnmute : l10n.regieMute,
+                                icon: Icon(sp.muted ? Icons.mic_off : Icons.mic),
+                                onPressed: () => ctrl.decide(sp, sp.muted ? 'unmute' : 'mute'),
+                              ),
+                              IconButton(
+                                key: Key('regie-remove-${sp.id}'),
+                                tooltip: l10n.regieRemove,
+                                icon: const Icon(Icons.logout),
+                                onPressed: () => ctrl.decide(sp, 'remove'),
+                              ),
+                            ],
+                          ),
+                      _Section(title: l10n.regieAudience, count: s.audience.length),
+                      if (s.audience.isEmpty)
+                        _Empty(l10n.regieAudienceEmpty)
+                      else
+                        for (final m in s.audience)
+                          ListTile(
+                            key: Key('regie-member-${m.userId}'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: InitialsAvatar(m.displayName, size: 36),
+                            title: Text(m.displayName),
+                            subtitle: Text(<String>[
+                              if (m.region.isNotEmpty) m.region,
+                              if (m.isModerator) l10n.regieModerator,
+                              if (!m.seated) l10n.recitalWaiting,
+                            ].join(' · ')),
+                            trailing: m.userId == r.hostId
+                                ? null
+                                : PopupMenuButton<String>(
+                                    key: Key('regie-menu-${m.userId}'),
+                                    onSelected: (v) => switch (v) {
+                                      'invite' => ctrl.invite(m.userId),
+                                      'mod' => ctrl.makeModerator(m.userId),
+                                      _ => ctrl.ban(m.userId),
+                                    },
+                                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                                      if (m.seated && r.speakPolicy != SpeakPolicy.none)
+                                        PopupMenuItem<String>(value: 'invite', child: Text(l10n.regieInvite)),
+                                      if (r.canHost && !m.isModerator && m.seated)
+                                        PopupMenuItem<String>(value: 'mod', child: Text(l10n.regieMakeModerator)),
+                                      PopupMenuItem<String>(
+                                          value: 'ban',
+                                          child: Text(l10n.regieBlock,
+                                              style: const TextStyle(color: NafarColors.danger))),
+                                    ],
+                                  ),
+                          ),
+                      _Section(title: l10n.regieSettings),
+                      SwitchListTile(
+                        key: const Key('regie-entries'),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(l10n.regieCloseEntries),
+                        value: r.entriesClosed,
+                        onChanged: (v) => ctrl.settings(<String, dynamic>{'entries_closed': v}),
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(l10n.regieSlowMode),
+                        trailing: DropdownButton<int>(
+                          key: const Key('regie-slow'),
+                          value: const <int>[0, 10, 30, 60, 120].contains(r.slowModeS) ? r.slowModeS : 0,
+                          items: <DropdownMenuItem<int>>[
+                            for (final v in const <int>[0, 10, 30, 60, 120])
+                              DropdownMenuItem<int>(
+                                  value: v, child: Text(v == 0 ? l10n.regieSlowOff : l10n.recitalSlowMode(v))),
+                          ],
+                          onChanged: (v) => ctrl.settings(<String, dynamic>{'slow_mode_s': v ?? 0}),
+                        ),
+                      ),
+                      if (r.canHost)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(l10n.regiePlaces(r.capacity)),
+                          trailing: OutlinedButton.icon(
+                            key: const Key('regie-add-places'),
+                            icon: const Icon(Icons.add),
+                            label: const Text('50'),
+                            onPressed: r.capacity + 50 > 50000
+                                ? null
+                                : () => ctrl.settings(<String, dynamic>{'capacity': r.capacity + 50}),
+                          ),
+                        ),
+                      const SizedBox(height: NafarSpacing.sm),
+                      TextField(
+                        key: const Key('regie-words'),
+                        controller: _words,
+                        decoration: InputDecoration(
+                          labelText: l10n.regieBlockedWords,
+                          helperText: l10n.regieBlockedWordsHint,
+                          suffixIcon: IconButton(
+                            key: const Key('regie-words-save'),
+                            tooltip: l10n.regieSave,
+                            icon: const Icon(Icons.save_outlined),
+                            onPressed: () => ctrl.settings(<String, dynamic>{
+                              'blocked_words': _words.text
+                                  .split(',')
+                                  .map((w) => w.trim())
+                                  .where((w) => w.isNotEmpty)
+                                  .take(100)
+                                  .toList(),
+                            }),
+                          ),
+                        ),
+                      ),
+                      if (r.audience == RecitalAudience.invite) ...<Widget>[
+                        const SizedBox(height: NafarSpacing.lg),
+                        Card(
+                          child: ListTile(
+                            title: Text(l10n.regieInviteCode),
+                            subtitle: SelectableText(r.inviteCode ?? '—',
+                                key: const Key('regie-code'),
+                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 3)),
+                            trailing: Wrap(children: <Widget>[
+                              IconButton(
+                                tooltip: l10n.watchShare,
+                                icon: const Icon(Icons.copy),
+                                onPressed: r.inviteCode == null
+                                    ? null
+                                    : () async {
+                                        await Clipboard.setData(ClipboardData(text: r.inviteCode!));
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(SnackBar(content: Text(l10n.watchLinkCopied)));
+                                        }
+                                      },
+                              ),
+                              if (r.canHost)
+                                IconButton(
+                                  key: const Key('regie-new-code'),
+                                  tooltip: l10n.regieNewCode,
+                                  icon: const Icon(Icons.refresh),
+                                  onPressed: ctrl.newInviteCode,
+                                ),
+                            ]),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: NafarSpacing.xxl),
+                    ],
+                  ),
+                ),
+    );
+  }
+}
+
+class _Stats extends StatelessWidget {
+  const _Stats({required this.recital});
+
+  final Recital recital;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final r = recital;
+    Widget cell(String value, String label, {Key? key}) => Expanded(
+          child: Container(
+            key: key,
+            padding: const EdgeInsets.all(NafarSpacing.md),
+            decoration: BoxDecoration(
+              color: NafarColors.surfaceAlt,
+              borderRadius: BorderRadius.circular(NafarRadius.control),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, maxLines: 1, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              ),
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ]),
+          ),
+        );
+    return Row(children: <Widget>[
+      cell('${r.seatsTaken ?? '—'} / ${r.capacity}', l10n.regieSeated, key: const Key('regie-seated')),
+      const SizedBox(width: NafarSpacing.sm),
+      cell('${r.waiting ?? 0}', l10n.regieWaitingLabel),
+      const SizedBox(width: NafarSpacing.sm),
+      cell('${r.lights ?? 0}', l10n.recitalLight),
+    ]);
+  }
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({required this.recital, required this.onStart, required this.onEnd, required this.onRecitation});
+
+  final Recital recital;
+  final VoidCallback onStart;
+  final VoidCallback onEnd;
+  final ValueChanged<bool> onRecitation;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final r = recital;
+    if (r.status == RecitalStatus.ended || r.status == RecitalStatus.cancelled) {
+      return Text(l10n.recitalEnded, style: Theme.of(context).textTheme.titleMedium);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+      Row(children: <Widget>[
+        if (r.status == RecitalStatus.scheduled && r.canHost)
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('regie-start'),
+              icon: const Icon(Icons.podcasts),
+              label: Text(l10n.regieStart),
+              onPressed: onStart,
+            ),
+          ),
+        if (r.status == RecitalStatus.scheduled && r.canHost) const SizedBox(width: NafarSpacing.sm),
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const Key('regie-end'),
+            style: OutlinedButton.styleFrom(foregroundColor: NafarColors.danger),
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: Text(l10n.regieEnd),
+            onPressed: onEnd,
+          ),
+        ),
+      ]),
+      if (r.onAir)
+        SwitchListTile(
+          key: const Key('regie-recitation'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.regieRecitation),
+          subtitle: Text(l10n.regieRecitationHint),
+          value: r.recitationActive,
+          onChanged: onRecitation,
+        ),
+    ]);
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.title, this.count});
+
+  final String title;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: NafarSpacing.section, bottom: NafarSpacing.xs),
+        child: Text(count == null ? title : '$title · $count', style: Theme.of(context).textTheme.titleMedium),
+      );
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: NafarColors.textMuted));
+}
+
+class _SpeakerTile extends StatelessWidget {
+  const _SpeakerTile({required this.speaker, required this.actions});
+
+  final Speaker speaker;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final sp = speaker;
+    return ListTile(
+      key: Key('regie-speaker-${sp.id}'),
+      contentPadding: EdgeInsets.zero,
+      leading: InitialsAvatar(sp.displayName, size: 36),
+      title: Text(sp.displayName),
+      subtitle: Text(<String>[
+        if (sp.note.isNotEmpty) sp.note,
+        if (sp.region.isNotEmpty) sp.region,
+        if (!sp.cameraAllowed) l10n.regieMicOnly,
+      ].join(' · ')),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    );
+  }
+}

@@ -1,0 +1,297 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/models/academy.dart';
+import 'package:nafar/core/models/watch.dart';
+import 'package:nafar/features/academy/data/academy_repository.dart';
+import 'package:nafar/features/live/data/live_player.dart';
+import 'package:nafar/features/talents/data/tus_uploader.dart';
+import 'package:nafar/features/watch/application/watch_controllers.dart';
+import 'package:nafar/features/watch/data/watch_repository.dart';
+import 'package:nafar/features/watch/presentation/create_recital_screen.dart';
+import 'package:nafar/features/watch/presentation/feed_screen.dart';
+import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
+import 'package:nafar/features/watch/presentation/recital_screen.dart';
+import 'package:nafar/features/watch/presentation/regie_screen.dart';
+
+import 'helpers.dart';
+
+// All data below is fictional.
+WatchClip _clip(String id, {bool minor = false, int likes = 3}) => WatchClip.fromJson(<String, dynamic>{
+      'id': id,
+      'author_id': 'u-$id',
+      'author_name': 'Moussa Démo',
+      'title': 'Al-Mulk (démo $id)',
+      'riwaya': 'hafs',
+      'surah': 67,
+      'surah_name': 'Al-Mulk',
+      'ayah_from': 1,
+      'ayah_to': 5,
+      'region': 'Thiès',
+      'features_minor': minor,
+      'audio_only': minor,
+      'status': 'published',
+      'video_url': minor ? null : 'https://example.test/v.mp4',
+      'views': 12,
+      'likes': likes,
+      'comments': 0,
+    });
+
+Recital _recital({
+  String status = 'live',
+  bool recitation = false,
+  String? seat = 'seated',
+  bool host = false,
+  int capacity = 50,
+  int? taken = 10,
+}) =>
+    Recital.fromJson(<String, dynamic>{
+      'id': 'rc1',
+      'host_id': 'h1',
+      'host_name': 'Awa Démo',
+      'title': 'Veillée Al-Kahf (démo)',
+      'scheduled_at': '2027-01-01T20:00:00Z',
+      'riwaya': 'hafs',
+      'audience': 'invite',
+      'capacity': capacity,
+      'seats_taken': taken,
+      'waiting': 2,
+      'speak_policy': 'request',
+      'status': status,
+      'recitation_active': recitation,
+      'entries_closed': false,
+      'slow_mode_s': 0,
+      'blocked_words': host ? <String>[] : null,
+      'invite_code': host ? 'ABCD2345' : null,
+      'lights': 4,
+      'my_seat': seat,
+      'can_host': host,
+      'can_moderate': host,
+      'simulated': true,
+    });
+
+class FakeWatchRepository extends WatchRepository {
+  FakeWatchRepository() : super(Dio());
+
+  final calls = <String>[];
+  List<WatchClip> clips = <WatchClip>[_clip('a'), _clip('b', minor: true)];
+  Recital recitalValue = _recital();
+  List<Speaker> speakersValue = const <Speaker>[];
+  ChatPage chatValue = const ChatPage(paused: false, slowModeS: 0, messages: <ChatMessage>[]);
+
+  @override
+  Future<List<WatchClip>> feed({bool following = false, String? riwaya, DateTime? before}) async =>
+      before == null ? clips : <WatchClip>[];
+
+  @override
+  Future<int> like(String id, {required bool on}) async {
+    calls.add('like:$id:$on');
+    return on ? 4 : 3;
+  }
+
+  @override
+  Future<int> view(String id) async => 13;
+
+  @override
+  Future<List<WatchClip>> myClips() async => <WatchClip>[];
+
+  @override
+  Future<Recital> recital(String id) async => recitalValue;
+
+  @override
+  Future<List<Speaker>> speakers(String id) async => speakersValue;
+
+  @override
+  Future<ChatPage> chat(String id) async => chatValue;
+
+  @override
+  Future<List<AudienceMember>> audience(String id) async => const <AudienceMember>[];
+
+  @override
+  Future<Recital> join(String id, {String? inviteCode}) async {
+    calls.add('join');
+    return recitalValue;
+  }
+
+  @override
+  Future<void> decideSpeaker(String id, String requestId, String action) async =>
+      calls.add('decide:$requestId:$action');
+
+  @override
+  Future<Recital> settings(String id, Map<String, dynamic> changes) async {
+    calls.add('settings:$changes');
+    return recitalValue;
+  }
+
+  @override
+  Future<Recital> createRecital({
+    required String title,
+    required DateTime scheduledAt,
+    required String riwaya,
+    required RecitalAudience audience,
+    required int capacity,
+    required SpeakPolicy speakPolicy,
+    String description = '',
+  }) async {
+    calls.add('create:$title:$capacity:${audience.wire}:${speakPolicy.wire}');
+    return recitalValue;
+  }
+}
+
+class _Academy extends AcademyRepository {
+  _Academy() : super(Dio());
+
+  @override
+  Future<List<Surah>> surahs(String riwaya) async =>
+      const <Surah>[Surah(number: 1, nameAr: 'الفاتحة', nameTranslit: 'Al-Fatiha', ayahs: 7)];
+}
+
+class _Player implements LivePlayer {
+  @override
+  Stream<Object> get errors => const Stream<Object>.empty();
+  @override
+  Future<void> play(String url) async {}
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+class _Bytes implements UploadSource {
+  @override
+  int get length => 2048;
+  @override
+  Future<Uint8List> read(int offset, int length) async => Uint8List(length);
+}
+
+List<Override> testOverrides(FakeWatchRepository repo) => <Override>[
+      watchRepositoryProvider.overrideWithValue(repo),
+      academyRepositoryProvider.overrideWithValue(_Academy()),
+      livePlayerProvider.overrideWithValue(_Player()),
+      clipPlayerFactoryProvider.overrideWithValue((_) => null),
+      openRecitalsProvider.overrideWith((ref) => Stream<List<Recital>>.value(<Recital>[_recital()])),
+    ];
+
+Future<void> _pump(WidgetTester tester, Widget child, FakeWatchRepository repo,
+    {Locale locale = const Locale('fr'), List<Override> extra = const <Override>[]}) async {
+  tester.view.physicalSize = const Size(900, 2200);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(testApp(child, locale: locale, overrides: <Override>[...testOverrides(repo), ...extra]));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('feed: recitation pages, like, live badge, child clip is sound only', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const FeedScreen(), repo);
+    expect(find.text('Al-Mulk (démo a)'), findsOneWidget);
+    expect(find.byKey(const Key('feed-live-badge')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('clip-like')).first);
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('like:a:true'));
+    expect(find.text('4'), findsWidgets);
+
+    await tester.drag(find.byKey(const Key('feed-pages')), const Offset(0, -1500));
+    await tester.pumpAndSettle();
+    expect(find.text('Al-Mulk (démo b)'), findsOneWidget);
+    expect(find.text('Son seul'), findsOneWidget);
+  });
+
+  testWidgets('recital: during the recitation, chat waits and the counter is hidden', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(recitation: true, taken: null)
+      ..chatValue = const ChatPage(paused: true, slowModeS: 0, messages: <ChatMessage>[]);
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    expect(find.byKey(const Key('recital-chat-paused')), findsOneWidget);
+    expect(find.text('Compteur caché pendant la récitation'), findsOneWidget);
+    expect(find.byKey(const Key('recital-light')), findsOneWidget);
+  });
+
+  testWidgets('recital: someone outside can take a place', (tester) async {
+    final repo = FakeWatchRepository()..recitalValue = _recital(seat: null);
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    await tester.tap(find.byKey(const Key('recital-join')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('join'));
+  });
+
+  testWidgets('régie: the host allows a request and closes entries', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(host: true)
+      ..speakersValue = <Speaker>[
+        Speaker.fromJson(const <String, dynamic>{
+          'id': 'sp1',
+          'user_id': 'u9',
+          'display_name': 'Fatou Démo',
+          'region': 'Kaolack',
+          'note': 'Ya-Sin',
+          'for_minor': true,
+          'camera_allowed': false,
+          'status': 'pending',
+        }),
+      ];
+    await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo);
+    expect(find.text('Fatou Démo'), findsOneWidget);
+    expect(find.textContaining('micro seul'), findsOneWidget);
+    expect(find.byKey(const Key('regie-code')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('regie-accept-sp1')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('decide:sp1:accept'));
+    await tester.ensureVisible(find.byKey(const Key('regie-entries')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('regie-entries')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('settings:{entries_closed: true}'));
+  });
+
+  testWidgets('create a recital with a number of places and an invitation code', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const CreateRecitalScreen(), repo);
+    final submit = find.byKey(const Key('create-submit'));
+    await tester.enterText(find.byKey(const Key('create-title')), 'Soirée démo');
+    await tester.tap(find.byKey(const Key('create-cap-500')));
+    await tester.ensureVisible(find.byKey(const Key('create-audience-invite')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-audience-invite')));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((c) => c.startsWith('create:')).single, 'create:Soirée démo:500:invite:request');
+  });
+
+  testWidgets('posting a child\'s recitation needs the parent\'s consent', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const PostClipScreen(), repo,
+        extra: <Override>[videoPickerProvider.overrideWithValue(() async => _Bytes())]);
+    await tester.tap(find.byKey(const Key('post-pick')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('post-title')), 'Al-Fatiha démo');
+    await tester.ensureVisible(find.byKey(const Key('post-child')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('post-child')));
+    await tester.pumpAndSettle();
+    final send = find.byKey(const Key('post-send'));
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ButtonStyleButton>(send).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('post-consent')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ButtonStyleButton>(send).onPressed, isNotNull);
+  });
+
+  testWidgets('feed renders in Wolof and Arabic', (tester) async {
+    for (final locale in const <Locale>[Locale('wo'), Locale('ar')]) {
+      final repo = FakeWatchRepository();
+      await _pump(tester, const FeedScreen(), repo, locale: locale);
+      expect(find.text(locale.languageCode == 'wo' ? 'Ngir yaw' : 'لك'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+}

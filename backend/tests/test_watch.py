@@ -1,0 +1,210 @@
+"""Nafar Watch videos: posting, processing, human review, feed by time, likes, views, comments,
+reports, follows and the verified talent badge."""
+
+import subprocess
+import tempfile
+from pathlib import Path
+
+from app.api.connect import CONSENT_TEXT_VERSION
+from app.models import Role
+from app.services.clips import process_pending_clips
+from tests.conftest import make_user
+from tests.test_connect import member
+
+TUS = {"Tus-Resumable": "1.0.0"}
+CONSENT = {"accepted": True, "text_version": CONSENT_TEXT_VERSION}
+
+
+def video_file(seconds: float = 4.0, gps: str = "") -> bytes:
+    """A synthetic test pattern with a tone (never a voice), optionally tagged with a location."""
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "v.mp4"
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc=size=320x240:rate=10:duration={seconds}",
+               "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", "-shortest",
+               "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac"]
+        if gps:
+            cmd += ["-metadata", f"location={gps}", "-metadata", "title=Secret title"]
+        subprocess.run([*cmd, str(out)], check=True)
+        return out.read_bytes()
+
+
+def post_clip(client, author, data: bytes, **kw):
+    body = {"title": "Sourate Al-Mulk (démo)", "riwaya": "hafs", "surah": 67, "ayah_from": 1, "ayah_to": 5,
+            "upload_length": len(data)} | kw
+    r = client.post("/watch/clips", headers=author.h, json=body)
+    assert r.status_code == 201, r.text
+    out = r.json()
+    url = out["upload_url"]
+    h = {**author.h, **TUS, "Content-Type": "application/offset+octet-stream"}
+    half = len(data) // 2
+    assert client.patch(url, headers={**h, "Upload-Offset": "0"}, content=data[:half]).status_code == 204
+    offset = int(client.head(url, headers={**author.h, **TUS}).headers["Upload-Offset"])
+    r = client.patch(url, headers={**h, "Upload-Offset": str(offset)}, content=data[offset:])
+    assert r.status_code == 204, r.text
+    return out["clip"]["id"]
+
+
+def process():
+    from app.db import SessionLocal
+
+    with SessionLocal() as db:
+        return process_pending_clips(db, limit=20)
+
+
+def publish(client, reviewer, clip_id):
+    r = client.put(f"/watch/clips/{clip_id}/review", headers=reviewer.h, json={"decision": "publish"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_video_is_reviewed_by_a_person_before_anyone_sees_it(client):
+    author = member(client, "Talent fictif", region="Thiès")
+    viewer = member(client, "Spectatrice fictive")
+    reviewer = make_user(Role.COMMITTEE)
+    cid = post_clip(client, author, video_file(gps="+14.7+17.4"))
+    assert client.get(f"/watch/clips/{cid}", headers=author.h).json()["status"] == "processing"
+    assert process() == 1
+    mine = client.get(f"/watch/clips/{cid}", headers=author.h).json()
+    assert mine["status"] == "pending_review" and mine["region"] == "Thiès" and mine["surah_name"] == "Al-Mulk"
+    assert mine["poster_url"] and mine["video_url"]  # the author can check what was processed
+    # not visible to others, not in the feed
+    assert client.get(f"/watch/clips/{cid}", headers=viewer.h).status_code == 404
+    assert client.get("/watch/feed", headers=viewer.h).json() == []
+    # the author cannot publish their own video, even with the right
+    from tests.conftest import add_role
+    add_role(author, Role.COMMITTEE)
+    assert client.put(f"/watch/clips/{cid}/review", headers=author.h, json={"decision": "publish"}).status_code == 403
+    queue = client.get("/watch/review/clips", headers=reviewer.h).json()
+    assert [c["id"] for c in queue] == [cid]
+    assert client.get("/watch/review/clips", headers=viewer.h).status_code == 403
+    publish(client, reviewer, cid)
+    feed = client.get("/watch/feed", headers=viewer.h).json()
+    assert [c["id"] for c in feed] == [cid] and feed[0]["author_name"] == "Talent fictif"
+    # the file plays through its signed link, with Range, and carries none of the original metadata
+    url = feed[0]["video_url"].replace("http://testserver", "")
+    r = client.get(url, headers={"Range": "bytes=0-99"})
+    assert r.status_code == 206 and len(r.content) == 100 and r.headers["content-type"] == "video/mp4"
+    full = client.get(url).content
+    assert b"Secret title" not in full and b"+14.7" not in full
+    assert client.get(url.split("?")[0] + "?t=forged").status_code == 403
+    poster = client.get(feed[0]["poster_url"].replace("http://testserver", ""))
+    assert poster.status_code == 200 and poster.content[:2] == b"\xff\xd8"
+
+
+def test_rejection_tells_the_author_why_and_deletes_the_files(client):
+    author = member(client, "Talent fictif")
+    reviewer = make_user(Role.MEDIA_TEAM)
+    cid = post_clip(client, author, video_file())
+    process()
+    r = client.put(f"/watch/clips/{cid}/review", headers=reviewer.h, json={"decision": "reject"})
+    assert r.json()["detail"]["code"] == "note_required"
+    r = client.put(f"/watch/clips/{cid}/review", headers=reviewer.h,
+                   json={"decision": "reject", "note": "Lecture Warsh annoncée Hafs"})
+    assert r.status_code == 200
+    mine = client.get(f"/watch/clips/{cid}", headers=author.h).json()
+    assert mine["status"] == "rejected" and mine["status_reason"] == "Lecture Warsh annoncée Hafs"
+    assert mine["video_url"] is None
+
+
+def test_a_child_is_kept_as_sound_only_with_consent(client):
+    teacher = member(client, "Maître fictif")
+    reviewer = make_user(Role.COMMITTEE)
+    data = video_file()
+    r = client.post("/watch/clips", headers=teacher.h, json={
+        "title": "Élève du daara (démo)", "riwaya": "warsh", "upload_length": len(data), "features_minor": True})
+    assert r.json()["detail"]["code"] == "consent_required"
+    cid = post_clip(client, teacher, data, features_minor=True, consent=CONSENT, riwaya="warsh",
+                    surah=1, ayah_from=1, ayah_to=7)
+    process()
+    publish(client, reviewer, cid)
+    clip = client.get(f"/watch/clips/{cid}", headers=teacher.h).json()
+    assert clip["audio_only"] and clip["poster_url"] is None and clip["features_minor"]
+    r = client.get(clip["video_url"].replace("http://testserver", ""))
+    assert r.headers["content-type"] == "audio/mp4"
+
+
+def test_verses_must_exist_in_the_chosen_reading(client):
+    author = member(client, "Talent fictif")
+    r = client.post("/watch/clips", headers=author.h, json={
+        "title": "Al-Fatiha", "riwaya": "hafs", "surah": 1, "ayah_from": 1, "ayah_to": 9, "upload_length": 10})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "bad_reference"
+    # nothing without a community profile (adults only)
+    stranger = make_user()
+    r = client.post("/watch/clips", headers=stranger.h, json={"title": "Test", "riwaya": "hafs", "upload_length": 10})
+    assert r.json()["detail"]["code"] == "connect_profile_required"
+
+
+def test_likes_views_comments_saves_and_feed_by_time_only(client):
+    author = member(client, "Talent fictif")
+    fan = member(client, "Fan fictif")
+    other = member(client, "Autre fictif")
+    reviewer = make_user(Role.COMMITTEE)
+    first = post_clip(client, author, video_file(), title="Première")
+    second = post_clip(client, author, video_file(), title="Deuxième")
+    process()
+    publish(client, reviewer, first)
+    publish(client, reviewer, second)
+    # many likes on the older one do not move it up: time order only
+    assert client.post(f"/watch/clips/{first}/like", headers=fan.h).json() == {"active": True, "count": 1}
+    assert client.post(f"/watch/clips/{first}/like", headers=other.h).json() == {"active": True, "count": 2}
+    assert client.post(f"/watch/clips/{first}/like", headers=fan.h).json()["count"] == 2  # once per person
+    feed = client.get("/watch/feed", headers=fan.h).json()
+    assert [c["title"] for c in feed] == ["Deuxième", "Première"]
+    assert feed[1]["likes"] == 2 and feed[1]["liked_by_me"]
+    # views: one per person
+    for _ in range(3):
+        client.post(f"/watch/clips/{first}/view", headers=fan.h)
+    assert client.post(f"/watch/clips/{first}/view", headers=other.h).json()["count"] == 2
+    # comments: the video's author removes one, a stranger cannot
+    c = client.post(f"/watch/clips/{first}/comments", headers=fan.h, json={"body": "Machallah"}).json()
+    c2 = client.post(f"/watch/clips/{first}/comments", headers=other.h, json={"body": "Hors sujet"}).json()
+    assert client.delete(f"/watch/comments/{c['id']}", headers=other.h).status_code == 403
+    assert client.delete(f"/watch/comments/{c2['id']}", headers=author.h).status_code == 204
+    assert [x["body"] for x in client.get(f"/watch/clips/{first}/comments", headers=fan.h).json()] == ["Machallah"]
+    # saves
+    client.post(f"/watch/clips/{second}/save", headers=fan.h)
+    assert [x["id"] for x in client.get("/watch/clips/saved", headers=fan.h).json()] == [second]
+    # filters
+    assert client.get("/watch/feed?riwaya=warsh", headers=fan.h).json() == []
+    assert len(client.get("/watch/feed?surah=67", headers=fan.h).json()) == 2
+
+
+def test_follow_feed_badge_and_reports(client):
+    author = member(client, "Talent fictif")
+    fan = member(client, "Fan fictif")
+    reviewer = make_user(Role.COMMITTEE)
+    cid = post_clip(client, author, video_file())
+    process()
+    publish(client, reviewer, cid)
+    assert client.get("/watch/feed?scope=following", headers=fan.h).json() == []
+    assert client.post(f"/watch/creators/{fan.id}/follow", headers=fan.h).json()["detail"]["code"] == "self_follow"
+    prof = client.post(f"/watch/creators/{author.id}/follow", headers=fan.h).json()
+    assert prof["followers"] == 1 and prof["following"] and prof["clips"] == 1 and not prof["verified"]
+    assert len(client.get("/watch/feed?scope=following", headers=fan.h).json()) == 1
+    # the committee verifies the talent and notes where they were discovered
+    assert client.put(f"/watch/creators/{author.id}/verify", headers=fan.h, json={"verified": True}).status_code == 403
+    v = client.put(f"/watch/creators/{author.id}/verify", headers=reviewer.h,
+                   json={"verified": True, "discovered_note": "Découvert en tournée, étape de Thiès"}).json()
+    assert v["verified"] and v["discovered_note"].startswith("Découvert")
+    assert client.get("/watch/feed", headers=fan.h).json()[0]["author_verified"]
+    # three reports hide the video until a reviewer looks again
+    for i in range(3):
+        u = member(client, f"Signaleur {i}")
+        r = client.post(f"/watch/clips/{cid}/report", headers=u.h, json={"reason": "other"})
+    assert r.json()["hidden"]
+    assert client.get("/watch/feed", headers=fan.h).json() == []
+    publish(client, reviewer, cid)
+    assert len(client.get("/watch/feed", headers=fan.h).json()) == 1
+
+
+def test_author_takes_a_video_down(client):
+    author = member(client, "Talent fictif")
+    fan = member(client, "Fan fictif")
+    reviewer = make_user(Role.COMMITTEE)
+    cid = post_clip(client, author, video_file())
+    process()
+    url = publish(client, reviewer, cid)["video_url"].replace("http://testserver", "")
+    assert client.delete(f"/watch/clips/{cid}", headers=fan.h).status_code == 404
+    assert client.delete(f"/watch/clips/{cid}", headers=author.h).status_code == 204
+    assert client.get("/watch/feed", headers=fan.h).json() == []
+    assert client.get(url).status_code == 404

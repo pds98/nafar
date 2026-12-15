@@ -9634,6 +9634,2795 @@
     }
    }
   },
+  "/watch/clips": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Create Clip",
+    "description": "Describe the video, then send the file in pieces (tus) to `upload_url`.",
+    "operationId": "create_clip_watch_clips_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClipCreatedOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/clips/{clip_id}": {
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Delete Clip",
+    "description": "The author takes their video down (at any stage). Its files are deleted.",
+    "operationId": "delete_clip_watch_clips__clip_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Get Clip",
+    "operationId": "get_clip_watch_clips__clip_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClipOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/feed": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Feed",
+    "description": "Published videos, newest first (never by popularity). `before` pages backwards.",
+    "operationId": "feed_watch_feed_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(all|following)$",
+       "default": "all",
+       "title": "Scope"
+      }
+     },
+     {
+      "name": "riwaya",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Riwaya"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Riwaya"
+      }
+     },
+     {
+      "name": "region",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Region"
+      }
+     },
+     {
+      "name": "surah",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 114,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Surah"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "title": "Response Feed Watch Feed Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/clips/mine": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "My Clips",
+    "operationId": "my_clips_watch_clips_mine_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "type": "array",
+         "title": "Response My Clips Watch Clips Mine Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/clips/saved": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Saved Clips",
+    "operationId": "saved_clips_watch_clips_saved_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "type": "array",
+         "title": "Response Saved Clips Watch Clips Saved Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/clips/{clip_id}/view": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "View Clip",
+    "description": "Sent by the player after a few seconds. One view per person and video.",
+    "operationId": "view_clip_watch_clips__clip_id__view_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/clips/{clip_id}/like": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Like Clip",
+    "operationId": "like_clip_watch_clips__clip_id__like_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Unlike Clip",
+    "operationId": "unlike_clip_watch_clips__clip_id__like_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/clips/{clip_id}/save": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Save Clip",
+    "operationId": "save_clip_watch_clips__clip_id__save_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Unsave Clip",
+    "operationId": "unsave_clip_watch_clips__clip_id__save_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CountOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/clips/{clip_id}/comments": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "List Comments",
+    "operationId": "list_comments_watch_clips__clip_id__comments_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/CommentOut"
+         },
+         "title": "Response List Comments Watch Clips  Clip Id  Comments Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Add Comment",
+    "operationId": "add_comment_watch_clips__clip_id__comments_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommentIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CommentOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/comments/{comment_id}": {
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Delete Comment",
+    "description": "The commenter, the video's author or a reviewer removes a comment.",
+    "operationId": "delete_comment_watch_comments__comment_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "comment_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Comment Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/clips/{clip_id}/report": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Report Clip",
+    "description": "Report a video. The author never learns who reported.",
+    "operationId": "report_clip_watch_clips__clip_id__report_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipReportIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Report Clip Watch Clips  Clip Id  Report Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/review/clips": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Review Queue",
+    "description": "Videos waiting for a reviewer, oldest first.",
+    "operationId": "review_queue_watch_review_clips_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "type": "array",
+         "title": "Response Review Queue Watch Review Clips Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/clips/{clip_id}/review": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Review Clip",
+    "description": "Publish, reject (with the reason the author will read) or remove a published video.",
+    "operationId": "review_clip_watch_clips__clip_id__review_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipReviewIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClipOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/creators/{user_id}": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Get Creator",
+    "operationId": "get_creator_watch_creators__user_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreatorOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/creators/{user_id}/clips": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Creator Clips",
+    "operationId": "creator_clips_watch_creators__user_id__clips_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ClipOut"
+         },
+         "title": "Response Creator Clips Watch Creators  User Id  Clips Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/creators/me": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Update Me",
+    "operationId": "update_me_watch_creators_me_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreatorUpdateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreatorOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/creators/{user_id}/verify": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Verify Creator",
+    "description": "The committee gives (or takes back) the 'verified talent' badge, with where they were discovered.",
+    "operationId": "verify_creator_watch_creators__user_id__verify_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreatorVerifyIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreatorOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/creators/{user_id}/follow": {
+   "post": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Follow",
+    "operationId": "follow_watch_creators__user_id__follow_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreatorOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Unfollow",
+    "operationId": "unfollow_watch_creators__user_id__follow_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreatorOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/following": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Following",
+    "operationId": "following_watch_following_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/CreatorOut"
+         },
+         "type": "array",
+         "title": "Response Following Watch Following Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/recitals": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Create Recital",
+    "operationId": "create_recital_recitals_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitalIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "List Recitals",
+    "description": "On air first, then coming up, by time (never by audience). `hosting`: mine, `following`:\nhosted by people I follow.",
+    "operationId": "list_recitals_recitals_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^(open|hosting|following)$",
+       "default": "open",
+       "title": "Scope"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RecitalOut"
+         },
+         "title": "Response List Recitals Recitals Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Get Recital",
+    "operationId": "get_recital_recitals__recital_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/settings": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Update Settings",
+    "description": "The host changes anything; moderators can close the entries, slow the chat and block words.",
+    "operationId": "update_settings_recitals__recital_id__settings_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitalSettingsIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/invite-code": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "New Invite Code",
+    "description": "A new code stops the old one (people already inside stay).",
+    "operationId": "new_invite_code_recitals__recital_id__invite_code_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/join": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Join",
+    "description": "Take a place, or a place in line when it is full.",
+    "operationId": "join_recitals__recital_id__join_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/RecitalJoinIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/join": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Join By Code",
+    "description": "Join an invite-only recital with its code alone.",
+    "operationId": "join_by_code_recitals_join_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitalJoinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/recitals/{recital_id}/leave": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Leave",
+    "operationId": "leave_recitals__recital_id__leave_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/start": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Start",
+    "operationId": "start_recitals__recital_id__start_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/end": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "End",
+    "description": "The host ends (or cancels) the recital; a platform moderator can end any recital.",
+    "operationId": "end_recitals__recital_id__end_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ModerationNoteIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/recitation": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Set Recitation",
+    "description": "While someone recites: no counter, the chat waits, only the silent Light remains.",
+    "operationId": "set_recitation_recitals__recital_id__recitation_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitationIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/playback": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Playback",
+    "description": "A playback link for people with a place (not those waiting) and the staff.",
+    "operationId": "playback_recitals__recital_id__playback_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PlaybackIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlaybackOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/heartbeat": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Heartbeat",
+    "operationId": "heartbeat_recitals__recital_id__heartbeat_post",
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeartbeatIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/light": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Light",
+    "description": "One silent Light per person, allowed during a recitation too.",
+    "operationId": "light_recitals__recital_id__light_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/speak": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Ask To Speak",
+    "description": "Ask the host for the stage (when the host takes requests).",
+    "operationId": "ask_to_speak_recitals__recital_id__speak_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SpeakIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Stop Speaking",
+    "description": "Withdraw my request, decline an invitation, or leave the stage.",
+    "operationId": "stop_speaking_recitals__recital_id__speak_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/speak/accept": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Accept Invitation",
+    "description": "Accept the host's invitation to the stage. For a child: their parent or guardian, with consent.",
+    "operationId": "accept_invitation_recitals__recital_id__speak_accept_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SpeakIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/speakers": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Speakers",
+    "description": "Staff: requests and invitations (oldest first) and the stage. Others: who is on stage.",
+    "operationId": "speakers_recitals__recital_id__speakers_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SpeakerOut"
+         },
+         "title": "Response Speakers Recitals  Recital Id  Speakers Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/speakers/{request_id}": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Decide Speaker",
+    "description": "Accept or refuse a request, mute or unmute, take someone off the stage.",
+    "operationId": "decide_speaker_recitals__recital_id__speakers__request_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "request_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Request Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SpeakActionIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/speakers/invite": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Invite Speaker",
+    "description": "Invite someone who has a place to come on stage; they accept or decline.",
+    "operationId": "invite_speaker_recitals__recital_id__speakers_invite_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InviteSpeakerIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/chat": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Chat",
+    "description": "The latest messages (poll with `after`).",
+    "operationId": "chat_recitals__recital_id__chat_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "After"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatPageOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Post Chat",
+    "operationId": "post_chat_recitals__recital_id__chat_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChatOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/chat/{message_id}": {
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Delete Chat",
+    "operationId": "delete_chat_recitals__recital_id__chat__message_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/audience": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Audience",
+    "description": "Who is inside and who waits (staff only), in order of arrival.",
+    "operationId": "audience_recitals__recital_id__audience_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/AudienceMemberOut"
+         },
+         "title": "Response Audience Recitals  Recital Id  Audience Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/bans": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Ban",
+    "description": "Block someone from this recital: they lose their place (it goes to the next in line).",
+    "operationId": "ban_recitals__recital_id__bans_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitalUserIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BanOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Bans",
+    "operationId": "bans_recitals__recital_id__bans_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/BanOut"
+         },
+         "title": "Response Bans Recitals  Recital Id  Bans Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/bans/{user_id}": {
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Unban",
+    "operationId": "unban_recitals__recital_id__bans__user_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/moderators": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Add Moderator",
+    "description": "The host names a moderator among the people inside (they keep their place).",
+    "operationId": "add_moderator_recitals__recital_id__moderators_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecitalUserIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/AudienceMemberOut"
+         },
+         "title": "Response Add Moderator Recitals  Recital Id  Moderators Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/moderators/{user_id}": {
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Remove Moderator",
+    "operationId": "remove_moderator_recitals__recital_id__moderators__user_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -10228,6 +13017,75 @@
     ],
     "title": "AssistedOtpOut"
    },
+   "AudienceMemberOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "seat": {
+      "$ref": "#/components/schemas/SeatState"
+     },
+     "is_moderator": {
+      "type": "boolean",
+      "title": "Is Moderator"
+     },
+     "joined_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Joined At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "seat",
+     "is_moderator",
+     "joined_at"
+    ],
+    "title": "AudienceMemberOut"
+   },
+   "BanOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "reason",
+     "created_at"
+    ],
+    "title": "BanOut"
+   },
    "CandidateIdentityOut": {
     "properties": {
      "candidate_id": {
@@ -10436,6 +13294,93 @@
     ],
     "title": "CategoryOut"
    },
+   "ChatIn": {
+    "properties": {
+     "body": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Body"
+     }
+    },
+    "type": "object",
+    "required": [
+     "body"
+    ],
+    "title": "ChatIn"
+   },
+   "ChatOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "body": {
+      "type": "string",
+      "title": "Body"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "is_host": {
+      "type": "boolean",
+      "title": "Is Host"
+     },
+     "can_delete": {
+      "type": "boolean",
+      "title": "Can Delete"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "display_name",
+     "body",
+     "created_at",
+     "is_host",
+     "can_delete"
+    ],
+    "title": "ChatOut"
+   },
+   "ChatPageOut": {
+    "properties": {
+     "paused": {
+      "type": "boolean",
+      "title": "Paused"
+     },
+     "slow_mode_s": {
+      "type": "integer",
+      "title": "Slow Mode S"
+     },
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/ChatOut"
+      },
+      "type": "array",
+      "title": "Messages"
+     }
+    },
+    "type": "object",
+    "required": [
+     "paused",
+     "slow_mode_s",
+     "messages"
+    ],
+    "title": "ChatPageOut"
+   },
    "ChecklistItemIn": {
     "properties": {
      "done": {
@@ -10508,6 +13453,431 @@
      "checked_at"
     ],
     "title": "ChecklistItemOut"
+   },
+   "ClipCreatedOut": {
+    "properties": {
+     "clip": {
+      "$ref": "#/components/schemas/ClipOut"
+     },
+     "upload_url": {
+      "type": "string",
+      "title": "Upload Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "clip",
+     "upload_url"
+    ],
+    "title": "ClipCreatedOut"
+   },
+   "ClipIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Description",
+      "default": ""
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "surah": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 114.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Surah"
+     },
+     "ayah_from": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 286.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ayah From"
+     },
+     "ayah_to": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 286.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ayah To"
+     },
+     "region": {
+      "type": "string",
+      "maxLength": 100,
+      "title": "Region",
+      "default": ""
+     },
+     "upload_length": {
+      "type": "integer",
+      "exclusiveMinimum": 0.0,
+      "title": "Upload Length"
+     },
+     "features_minor": {
+      "type": "boolean",
+      "title": "Features Minor",
+      "default": false
+     },
+     "consent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsentIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "riwaya",
+     "upload_length"
+    ],
+    "title": "ClipIn"
+   },
+   "ClipOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "author_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Author Id"
+     },
+     "author_name": {
+      "type": "string",
+      "title": "Author Name"
+     },
+     "author_verified": {
+      "type": "boolean",
+      "title": "Author Verified"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "surah": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Surah"
+     },
+     "surah_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Surah Name"
+     },
+     "ayah_from": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ayah From"
+     },
+     "ayah_to": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ayah To"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "features_minor": {
+      "type": "boolean",
+      "title": "Features Minor"
+     },
+     "audio_only": {
+      "type": "boolean",
+      "title": "Audio Only"
+     },
+     "duration_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Duration S"
+     },
+     "status": {
+      "$ref": "#/components/schemas/ClipStatus"
+     },
+     "status_reason": {
+      "type": "string",
+      "title": "Status Reason"
+     },
+     "video_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video Url"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "views": {
+      "type": "integer",
+      "title": "Views"
+     },
+     "likes": {
+      "type": "integer",
+      "title": "Likes"
+     },
+     "comments": {
+      "type": "integer",
+      "title": "Comments"
+     },
+     "liked_by_me": {
+      "type": "boolean",
+      "title": "Liked By Me"
+     },
+     "saved_by_me": {
+      "type": "boolean",
+      "title": "Saved By Me"
+     },
+     "following_author": {
+      "type": "boolean",
+      "title": "Following Author"
+     },
+     "can_manage": {
+      "type": "boolean",
+      "title": "Can Manage"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "author_id",
+     "author_name",
+     "author_verified",
+     "title",
+     "description",
+     "riwaya",
+     "surah",
+     "surah_name",
+     "ayah_from",
+     "ayah_to",
+     "region",
+     "features_minor",
+     "audio_only",
+     "duration_s",
+     "status",
+     "status_reason",
+     "video_url",
+     "poster_url",
+     "views",
+     "likes",
+     "comments",
+     "liked_by_me",
+     "saved_by_me",
+     "following_author",
+     "can_manage",
+     "published_at",
+     "created_at"
+    ],
+    "title": "ClipOut",
+    "description": "Views and likes are shown: a clip is a replay, never a recitation in progress. No ranking:\nfeeds are ordered by time only."
+   },
+   "ClipReportIn": {
+    "properties": {
+     "reason": {
+      "$ref": "#/components/schemas/ReportReason"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "ClipReportIn"
+   },
+   "ClipReviewIn": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "enum": [
+       "publish",
+       "reject",
+       "remove"
+      ],
+      "title": "Decision"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "decision"
+    ],
+    "title": "ClipReviewIn"
+   },
+   "ClipStatus": {
+    "type": "string",
+    "enum": [
+     "uploading",
+     "processing",
+     "pending_review",
+     "published",
+     "rejected",
+     "removed"
+    ],
+    "title": "ClipStatus"
+   },
+   "CommentIn": {
+    "properties": {
+     "body": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Body"
+     }
+    },
+    "type": "object",
+    "required": [
+     "body"
+    ],
+    "title": "CommentIn"
+   },
+   "CommentOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "body": {
+      "type": "string",
+      "title": "Body"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "can_delete": {
+      "type": "boolean",
+      "title": "Can Delete"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "display_name",
+     "body",
+     "created_at",
+     "can_delete"
+    ],
+    "title": "CommentOut"
    },
    "CommitIn": {
     "properties": {
@@ -11158,6 +14528,24 @@
     "title": "ConsentIn",
     "description": "The parent or guardian ticks the consent text of this version (shown in the app)."
    },
+   "CountOut": {
+    "properties": {
+     "active": {
+      "type": "boolean",
+      "title": "Active"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "active",
+     "count"
+    ],
+    "title": "CountOut"
+   },
    "CourseIn": {
     "properties": {
      "title": {
@@ -11427,6 +14815,96 @@
      "ayah_to"
     ],
     "title": "CourseStepOut"
+   },
+   "CreatorOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "bio": {
+      "type": "string",
+      "title": "Bio"
+     },
+     "verified": {
+      "type": "boolean",
+      "title": "Verified"
+     },
+     "discovered_note": {
+      "type": "string",
+      "title": "Discovered Note"
+     },
+     "followers": {
+      "type": "integer",
+      "title": "Followers"
+     },
+     "clips": {
+      "type": "integer",
+      "title": "Clips"
+     },
+     "following": {
+      "type": "boolean",
+      "title": "Following"
+     },
+     "is_me": {
+      "type": "boolean",
+      "title": "Is Me"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "bio",
+     "verified",
+     "discovered_note",
+     "followers",
+     "clips",
+     "following",
+     "is_me"
+    ],
+    "title": "CreatorOut"
+   },
+   "CreatorUpdateIn": {
+    "properties": {
+     "bio": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Bio",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "CreatorUpdateIn"
+   },
+   "CreatorVerifyIn": {
+    "properties": {
+     "verified": {
+      "type": "boolean",
+      "title": "Verified"
+     },
+     "discovered_note": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Discovered Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "verified"
+    ],
+    "title": "CreatorVerifyIn"
    },
    "CriterionIn": {
     "properties": {
@@ -12696,6 +16174,26 @@
     ],
     "title": "IngestOut",
     "description": "Where the venue's encoder sends the live (secret: treat like a password)."
+   },
+   "InviteSpeakerIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "InviteSpeakerIn"
    },
    "JoinIn": {
     "properties": {
@@ -14235,6 +17733,410 @@
     ],
     "title": "ReasonIn"
    },
+   "RecitalAudience": {
+    "type": "string",
+    "enum": [
+     "public",
+     "followers",
+     "invite"
+    ],
+    "title": "RecitalAudience"
+   },
+   "RecitalIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 3,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "title": "Description",
+      "default": ""
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "audience": {
+      "$ref": "#/components/schemas/RecitalAudience",
+      "default": "public"
+     },
+     "capacity": {
+      "type": "integer",
+      "maximum": 50000.0,
+      "minimum": 1.0,
+      "title": "Capacity"
+     },
+     "speak_policy": {
+      "$ref": "#/components/schemas/SpeakPolicy",
+      "default": "request"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "scheduled_at",
+     "riwaya",
+     "capacity"
+    ],
+    "title": "RecitalIn"
+   },
+   "RecitalJoinIn": {
+    "properties": {
+     "invite_code": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 16
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Code"
+     }
+    },
+    "type": "object",
+    "title": "RecitalJoinIn"
+   },
+   "RecitalOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "host_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Host Id"
+     },
+     "host_name": {
+      "type": "string",
+      "title": "Host Name"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "audience": {
+      "$ref": "#/components/schemas/RecitalAudience"
+     },
+     "capacity": {
+      "type": "integer",
+      "title": "Capacity"
+     },
+     "seats_taken": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seats Taken"
+     },
+     "waiting": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waiting"
+     },
+     "speak_policy": {
+      "$ref": "#/components/schemas/SpeakPolicy"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RecitalStatus"
+     },
+     "recitation_active": {
+      "type": "boolean",
+      "title": "Recitation Active"
+     },
+     "entries_closed": {
+      "type": "boolean",
+      "title": "Entries Closed"
+     },
+     "slow_mode_s": {
+      "type": "integer",
+      "title": "Slow Mode S"
+     },
+     "blocked_words": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked Words"
+     },
+     "invite_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Invite Code"
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     },
+     "lit_by_me": {
+      "type": "boolean",
+      "title": "Lit By Me"
+     },
+     "my_seat": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SeatState"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "my_speak_status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SpeakStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "can_host": {
+      "type": "boolean",
+      "title": "Can Host"
+     },
+     "can_moderate": {
+      "type": "boolean",
+      "title": "Can Moderate"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "host_id",
+     "host_name",
+     "title",
+     "description",
+     "scheduled_at",
+     "riwaya",
+     "audience",
+     "capacity",
+     "seats_taken",
+     "waiting",
+     "speak_policy",
+     "status",
+     "recitation_active",
+     "entries_closed",
+     "slow_mode_s",
+     "blocked_words",
+     "invite_code",
+     "lights",
+     "lit_by_me",
+     "my_seat",
+     "my_speak_status",
+     "can_host",
+     "can_moderate",
+     "started_at",
+     "ended_at",
+     "simulated"
+    ],
+    "title": "RecitalOut",
+    "description": "During a recitation `seats_taken` is null (no counter), only the silent Lights remain."
+   },
+   "RecitalSettingsIn": {
+    "properties": {
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 160,
+        "minLength": 3
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "capacity": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 50000.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Capacity"
+     },
+     "audience": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RecitalAudience"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "speak_policy": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SpeakPolicy"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "entries_closed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Entries Closed"
+     },
+     "slow_mode_s": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 600.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slow Mode S"
+     },
+     "blocked_words": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "maxItems": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blocked Words"
+     }
+    },
+    "type": "object",
+    "title": "RecitalSettingsIn",
+    "description": "Everything optional: only what is given changes."
+   },
+   "RecitalStatus": {
+    "type": "string",
+    "enum": [
+     "scheduled",
+     "live",
+     "ended",
+     "cancelled"
+    ],
+    "title": "RecitalStatus"
+   },
+   "RecitalUserIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Reason",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "RecitalUserIn"
+   },
    "RecitationIn": {
     "properties": {
      "active": {
@@ -15636,6 +19538,14 @@
     ],
     "title": "ScopeType"
    },
+   "SeatState": {
+    "type": "string",
+    "enum": [
+     "seated",
+     "waiting"
+    ],
+    "title": "SeatState"
+   },
    "SensitiveActionKind": {
     "type": "string",
     "enum": [
@@ -15739,6 +19649,134 @@
      "public_key"
     ],
     "title": "SigningKeyOut"
+   },
+   "SpeakActionIn": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "refuse",
+       "mute",
+       "unmute",
+       "remove"
+      ],
+      "title": "Action"
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "SpeakActionIn"
+   },
+   "SpeakIn": {
+    "properties": {
+     "note": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Note",
+      "default": ""
+     },
+     "for_minor": {
+      "type": "boolean",
+      "title": "For Minor",
+      "default": false
+     },
+     "consent": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ConsentIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "title": "SpeakIn"
+   },
+   "SpeakPolicy": {
+    "type": "string",
+    "enum": [
+     "none",
+     "request",
+     "invited"
+    ],
+    "title": "SpeakPolicy"
+   },
+   "SpeakStatus": {
+    "type": "string",
+    "enum": [
+     "pending",
+     "invited",
+     "on_stage",
+     "refused",
+     "done",
+     "cancelled"
+    ],
+    "title": "SpeakStatus"
+   },
+   "SpeakerOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "for_minor": {
+      "type": "boolean",
+      "title": "For Minor"
+     },
+     "camera_allowed": {
+      "type": "boolean",
+      "title": "Camera Allowed"
+     },
+     "status": {
+      "$ref": "#/components/schemas/SpeakStatus"
+     },
+     "muted": {
+      "type": "boolean",
+      "title": "Muted"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "user_id",
+     "display_name",
+     "region",
+     "note",
+     "for_minor",
+     "camera_allowed",
+     "status",
+     "muted",
+     "created_at"
+    ],
+    "title": "SpeakerOut"
    },
    "StepProgressOut": {
     "properties": {

@@ -28,6 +28,8 @@ from app.models import (
     EventStatus,
     LiveSession,
     LiveStatus,
+    Recital,
+    RecitalStatus,
     RelaySegment,
     RelayStatus,
     RoomLive,
@@ -386,7 +388,8 @@ def advance(session_id: uuid.UUID, p: Principal = Depends(current_principal), db
 
 # ------------------------------------------------------------------ simulated provider
 def _sim_source(db: Session, stream_id: uuid.UUID, token: str) -> None:
-    """The simulated provider serves main stage sessions and room lives (Nafar Connect) alike."""
+    """The simulated provider serves main stage sessions, room lives (Nafar Connect) and community
+    recitals (Nafar Watch) alike."""
     if not get_settings().streaming_simulated:
         raise not_found("stream")
     s = db.get(LiveSession, stream_id)
@@ -394,9 +397,13 @@ def _sim_source(db: Session, stream_id: uuid.UUID, token: str) -> None:
         on_air = s.status == LiveStatus.LIVE
     else:
         room_live = db.get(RoomLive, stream_id)
-        if room_live is None:
-            raise not_found("live_session")
-        on_air = room_live.status == RoomLiveStatus.LIVE
+        if room_live is not None:
+            on_air = room_live.status == RoomLiveStatus.LIVE
+        else:
+            recital = db.get(Recital, stream_id)
+            if recital is None:
+                raise not_found("live_session")
+            on_air = recital.status == RecitalStatus.LIVE
     if parse_playback_token(token, stream_id) is None:
         raise DomainError(403, "invalid_playback_token", "Playback token invalid or expired")
     if not on_air:

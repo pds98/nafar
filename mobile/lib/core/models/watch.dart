@@ -1,0 +1,493 @@
+import 'json.dart';
+
+/// Nafar Watch: recitation videos and community recitals. Mirror of the
+/// `/watch` and `/recitals` schemas in backend/openapi.json.
+///
+/// No ranking anywhere: feeds and listings are ordered by time only.
+
+enum ClipStatus { uploading, processing, pendingReview, published, rejected, removed }
+
+ClipStatus _clipStatus(String s) => switch (s) {
+      'uploading' => ClipStatus.uploading,
+      'processing' => ClipStatus.processing,
+      'pending_review' => ClipStatus.pendingReview,
+      'published' => ClipStatus.published,
+      'rejected' => ClipStatus.rejected,
+      _ => ClipStatus.removed,
+    };
+
+class WatchClip {
+  const WatchClip({
+    required this.id,
+    required this.authorId,
+    required this.authorName,
+    required this.authorVerified,
+    required this.title,
+    required this.description,
+    required this.riwaya,
+    required this.surah,
+    required this.surahName,
+    required this.ayahFrom,
+    required this.ayahTo,
+    required this.region,
+    required this.featuresMinor,
+    required this.audioOnly,
+    required this.durationS,
+    required this.status,
+    required this.statusReason,
+    required this.videoUrl,
+    required this.posterUrl,
+    required this.views,
+    required this.likes,
+    required this.comments,
+    required this.likedByMe,
+    required this.savedByMe,
+    required this.followingAuthor,
+    required this.canManage,
+    required this.publishedAt,
+  });
+
+  factory WatchClip.fromJson(Json j) => WatchClip(
+        id: jString(j, 'id'),
+        authorId: jString(j, 'author_id'),
+        authorName: jString(j, 'author_name'),
+        authorVerified: j['author_verified'] == true,
+        title: jString(j, 'title'),
+        description: jString(j, 'description'),
+        riwaya: jString(j, 'riwaya', 'hafs'),
+        surah: jIntOrNull(j, 'surah'),
+        surahName: jStringOrNull(j, 'surah_name'),
+        ayahFrom: jIntOrNull(j, 'ayah_from'),
+        ayahTo: jIntOrNull(j, 'ayah_to'),
+        region: jString(j, 'region'),
+        featuresMinor: j['features_minor'] == true,
+        audioOnly: j['audio_only'] == true,
+        durationS: (j['duration_s'] as num?)?.toDouble(),
+        status: _clipStatus(jString(j, 'status')),
+        statusReason: jString(j, 'status_reason'),
+        videoUrl: jStringOrNull(j, 'video_url'),
+        posterUrl: jStringOrNull(j, 'poster_url'),
+        views: jInt(j, 'views'),
+        likes: jInt(j, 'likes'),
+        comments: jInt(j, 'comments'),
+        likedByMe: j['liked_by_me'] == true,
+        savedByMe: j['saved_by_me'] == true,
+        followingAuthor: j['following_author'] == true,
+        canManage: j['can_manage'] == true,
+        publishedAt: jDate(j, 'published_at'),
+      );
+
+  final String id;
+  final String authorId;
+  final String authorName;
+  final bool authorVerified;
+  final String title;
+  final String description;
+  final String riwaya;
+  final int? surah;
+  final String? surahName;
+  final int? ayahFrom;
+  final int? ayahTo;
+  final String region;
+  final bool featuresMinor;
+  final bool audioOnly;
+  final double? durationS;
+  final ClipStatus status;
+  final String statusReason;
+  final String? videoUrl;
+  final String? posterUrl;
+  final int views;
+  final int likes;
+  final int comments;
+  final bool likedByMe;
+  final bool savedByMe;
+  final bool followingAuthor;
+  final bool canManage;
+  final DateTime? publishedAt;
+
+  /// "Al-Mulk · 1–5".
+  String? get reference {
+    if (surahName == null) return null;
+    if (ayahFrom == null) return surahName;
+    return ayahTo != null && ayahTo != ayahFrom
+        ? '$surahName · $ayahFrom–$ayahTo'
+        : '$surahName · $ayahFrom';
+  }
+
+  WatchClip copyWith({
+    int? likes,
+    bool? likedByMe,
+    bool? savedByMe,
+    int? views,
+    int? comments,
+    bool? followingAuthor,
+  }) =>
+      WatchClip(
+        id: id,
+        authorId: authorId,
+        authorName: authorName,
+        authorVerified: authorVerified,
+        title: title,
+        description: description,
+        riwaya: riwaya,
+        surah: surah,
+        surahName: surahName,
+        ayahFrom: ayahFrom,
+        ayahTo: ayahTo,
+        region: region,
+        featuresMinor: featuresMinor,
+        audioOnly: audioOnly,
+        durationS: durationS,
+        status: status,
+        statusReason: statusReason,
+        videoUrl: videoUrl,
+        posterUrl: posterUrl,
+        views: views ?? this.views,
+        likes: likes ?? this.likes,
+        comments: comments ?? this.comments,
+        likedByMe: likedByMe ?? this.likedByMe,
+        savedByMe: savedByMe ?? this.savedByMe,
+        followingAuthor: followingAuthor ?? this.followingAuthor,
+        canManage: canManage,
+        publishedAt: publishedAt,
+      );
+}
+
+class ClipComment {
+  const ClipComment({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.body,
+    required this.createdAt,
+    required this.canDelete,
+  });
+
+  factory ClipComment.fromJson(Json j) => ClipComment(
+        id: jString(j, 'id'),
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        body: jString(j, 'body'),
+        createdAt: jDate(j, 'created_at') ?? DateTime.now(),
+        canDelete: j['can_delete'] == true,
+      );
+
+  final String id;
+  final String userId;
+  final String displayName;
+  final String body;
+  final DateTime createdAt;
+  final bool canDelete;
+}
+
+class Creator {
+  const Creator({
+    required this.userId,
+    required this.displayName,
+    required this.region,
+    required this.bio,
+    required this.verified,
+    required this.discoveredNote,
+    required this.followers,
+    required this.clips,
+    required this.following,
+    required this.isMe,
+  });
+
+  factory Creator.fromJson(Json j) => Creator(
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        region: jString(j, 'region'),
+        bio: jString(j, 'bio'),
+        verified: j['verified'] == true,
+        discoveredNote: jString(j, 'discovered_note'),
+        followers: jInt(j, 'followers'),
+        clips: jInt(j, 'clips'),
+        following: j['following'] == true,
+        isMe: j['is_me'] == true,
+      );
+
+  final String userId;
+  final String displayName;
+  final String region;
+  final String bio;
+  final bool verified;
+  final String discoveredNote;
+  final int followers;
+  final int clips;
+  final bool following;
+  final bool isMe;
+
+  /// Two letters for the round avatar (no photo: faces are never needed).
+  String get initials {
+    final parts = displayName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '·';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+  }
+}
+
+String initialsOf(String name) => Creator(
+      userId: '',
+      displayName: name,
+      region: '',
+      bio: '',
+      verified: false,
+      discoveredNote: '',
+      followers: 0,
+      clips: 0,
+      following: false,
+      isMe: false,
+    ).initials;
+
+enum RecitalStatus { scheduled, live, ended, cancelled }
+
+enum RecitalAudience { public, followers, invite }
+
+enum SpeakPolicy { none, request, invited }
+
+enum SeatState { seated, waiting }
+
+enum SpeakStatus { pending, invited, onStage, refused, done, cancelled }
+
+RecitalStatus _recitalStatus(String s) => switch (s) {
+      'live' => RecitalStatus.live,
+      'ended' => RecitalStatus.ended,
+      'cancelled' => RecitalStatus.cancelled,
+      _ => RecitalStatus.scheduled,
+    };
+
+RecitalAudience parseRecitalAudience(String s) => switch (s) {
+      'followers' => RecitalAudience.followers,
+      'invite' => RecitalAudience.invite,
+      _ => RecitalAudience.public,
+    };
+
+SpeakPolicy parseSpeakPolicy(String s) => switch (s) {
+      'none' => SpeakPolicy.none,
+      'invited' => SpeakPolicy.invited,
+      _ => SpeakPolicy.request,
+    };
+
+SpeakStatus? _speakStatus(String? s) => switch (s) {
+      'pending' => SpeakStatus.pending,
+      'invited' => SpeakStatus.invited,
+      'on_stage' => SpeakStatus.onStage,
+      'refused' => SpeakStatus.refused,
+      'done' => SpeakStatus.done,
+      'cancelled' => SpeakStatus.cancelled,
+      _ => null,
+    };
+
+extension RecitalAudienceWire on RecitalAudience {
+  String get wire => name;
+}
+
+extension SpeakPolicyWire on SpeakPolicy {
+  String get wire => name;
+}
+
+class Recital {
+  const Recital({
+    required this.id,
+    required this.hostId,
+    required this.hostName,
+    required this.title,
+    required this.description,
+    required this.scheduledAt,
+    required this.riwaya,
+    required this.audience,
+    required this.capacity,
+    required this.seatsTaken,
+    required this.waiting,
+    required this.speakPolicy,
+    required this.status,
+    required this.recitationActive,
+    required this.entriesClosed,
+    required this.slowModeS,
+    required this.blockedWords,
+    required this.inviteCode,
+    required this.lights,
+    required this.litByMe,
+    required this.mySeat,
+    required this.mySpeakStatus,
+    required this.canHost,
+    required this.canModerate,
+    required this.simulated,
+  });
+
+  factory Recital.fromJson(Json j) {
+    final seat = jStringOrNull(j, 'my_seat');
+    final words = j['blocked_words'];
+    return Recital(
+      id: jString(j, 'id'),
+      hostId: jString(j, 'host_id'),
+      hostName: jString(j, 'host_name'),
+      title: jString(j, 'title'),
+      description: jString(j, 'description'),
+      scheduledAt: jDate(j, 'scheduled_at') ?? DateTime.now(),
+      riwaya: jString(j, 'riwaya', 'hafs'),
+      audience: parseRecitalAudience(jString(j, 'audience')),
+      capacity: jInt(j, 'capacity'),
+      seatsTaken: jIntOrNull(j, 'seats_taken'),
+      waiting: jIntOrNull(j, 'waiting'),
+      speakPolicy: parseSpeakPolicy(jString(j, 'speak_policy')),
+      status: _recitalStatus(jString(j, 'status')),
+      recitationActive: j['recitation_active'] == true,
+      entriesClosed: j['entries_closed'] == true,
+      slowModeS: jInt(j, 'slow_mode_s'),
+      blockedWords: words is List ? words.map((w) => w.toString()).toList() : null,
+      inviteCode: jStringOrNull(j, 'invite_code'),
+      lights: jIntOrNull(j, 'lights'),
+      litByMe: j['lit_by_me'] == true,
+      mySeat: seat == 'seated'
+          ? SeatState.seated
+          : (seat == 'waiting' ? SeatState.waiting : null),
+      mySpeakStatus: _speakStatus(jStringOrNull(j, 'my_speak_status')),
+      canHost: j['can_host'] == true,
+      canModerate: j['can_moderate'] == true,
+      simulated: j['simulated'] != false,
+    );
+  }
+
+  final String id;
+  final String hostId;
+  final String hostName;
+  final String title;
+  final String description;
+  final DateTime scheduledAt;
+  final String riwaya;
+  final RecitalAudience audience;
+  final int capacity;
+
+  /// Null during a recitation for the audience (no counter).
+  final int? seatsTaken;
+  final int? waiting;
+  final SpeakPolicy speakPolicy;
+  final RecitalStatus status;
+  final bool recitationActive;
+  final bool entriesClosed;
+  final int slowModeS;
+  final List<String>? blockedWords;
+  final String? inviteCode;
+  final int? lights;
+  final bool litByMe;
+  final SeatState? mySeat;
+  final SpeakStatus? mySpeakStatus;
+  final bool canHost;
+  final bool canModerate;
+  final bool simulated;
+
+  bool get onAir => status == RecitalStatus.live;
+  bool get open => status == RecitalStatus.scheduled || status == RecitalStatus.live;
+
+  /// Has a place (not waiting), or runs the recital.
+  bool get inside => mySeat == SeatState.seated || canModerate;
+
+  /// 0..1 when known.
+  double? get fill => seatsTaken == null || capacity == 0 ? null : seatsTaken! / capacity;
+}
+
+class Speaker {
+  const Speaker({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.region,
+    required this.note,
+    required this.forMinor,
+    required this.cameraAllowed,
+    required this.status,
+    required this.muted,
+  });
+
+  factory Speaker.fromJson(Json j) => Speaker(
+        id: jString(j, 'id'),
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        region: jString(j, 'region'),
+        note: jString(j, 'note'),
+        forMinor: j['for_minor'] == true,
+        cameraAllowed: j['camera_allowed'] == true,
+        status: _speakStatus(jStringOrNull(j, 'status')) ?? SpeakStatus.pending,
+        muted: j['muted'] == true,
+      );
+
+  final String id;
+  final String userId;
+  final String displayName;
+  final String region;
+  final String note;
+  final bool forMinor;
+  final bool cameraAllowed;
+  final SpeakStatus status;
+  final bool muted;
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.body,
+    required this.createdAt,
+    required this.isHost,
+    required this.canDelete,
+  });
+
+  factory ChatMessage.fromJson(Json j) => ChatMessage(
+        id: jString(j, 'id'),
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        body: jString(j, 'body'),
+        createdAt: jDate(j, 'created_at') ?? DateTime.now(),
+        isHost: j['is_host'] == true,
+        canDelete: j['can_delete'] == true,
+      );
+
+  final String id;
+  final String userId;
+  final String displayName;
+  final String body;
+  final DateTime createdAt;
+  final bool isHost;
+  final bool canDelete;
+}
+
+class ChatPage {
+  const ChatPage({required this.paused, required this.slowModeS, required this.messages});
+
+  factory ChatPage.fromJson(Json j) => ChatPage(
+        paused: j['paused'] == true,
+        slowModeS: jInt(j, 'slow_mode_s'),
+        messages: jList(j, 'messages').map(ChatMessage.fromJson).toList(),
+      );
+
+  final bool paused;
+  final int slowModeS;
+  final List<ChatMessage> messages;
+}
+
+class AudienceMember {
+  const AudienceMember({
+    required this.userId,
+    required this.displayName,
+    required this.region,
+    required this.seated,
+    required this.isModerator,
+  });
+
+  factory AudienceMember.fromJson(Json j) => AudienceMember(
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        region: jString(j, 'region'),
+        seated: jString(j, 'seat') == 'seated',
+        isModerator: j['is_moderator'] == true,
+      );
+
+  final String userId;
+  final String displayName;
+  final String region;
+  final bool seated;
+  final bool isModerator;
+}

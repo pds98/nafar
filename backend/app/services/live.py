@@ -9,7 +9,16 @@ from sqlalchemy.orm import Session
 
 from app import live_counters
 from app.config import get_settings
-from app.models import LightCount, LiveSession, LiveStatus, RoomLive, RoomLiveStatus, utcnow
+from app.models import (
+    LightCount,
+    LiveSession,
+    LiveStatus,
+    Recital,
+    RecitalStatus,
+    RoomLive,
+    RoomLiveStatus,
+    utcnow,
+)
 from app.providers.stream import StreamError
 from app.providers.stream import stream as live_stream
 
@@ -74,6 +83,28 @@ def purge_room_live_inputs(db: Session, limit: int = 20) -> int:
             log.warning("could not purge live input of room live %s; will retry", live_id)
             continue
         db.execute(update(RoomLive).where(RoomLive.id == live_id).values(provider_purged_at=utcnow()))
+        db.commit()
+        n += 1
+    return n
+
+
+def purge_recital_inputs(db: Session, limit: int = 20) -> int:
+    """Community recitals (Nafar Watch) are not recorded yet: their provider input is deleted once
+    the recital has ended or was cancelled."""
+    if get_settings().streaming_simulated:
+        return 0
+    due = db.execute(select(Recital.id, Recital.provider_ref).where(
+        Recital.provider == "cloudflare", Recital.status.in_((RecitalStatus.ENDED, RecitalStatus.CANCELLED)),
+        Recital.provider_purged_at.is_(None)).limit(limit)).all()
+    db.rollback()
+    n = 0
+    for recital_id, ref in due:
+        try:
+            live_stream().purge(ref)
+        except StreamError:
+            log.warning("could not purge live input of recital %s; will retry", recital_id)
+            continue
+        db.execute(update(Recital).where(Recital.id == recital_id).values(provider_purged_at=utcnow()))
         db.commit()
         n += 1
     return n

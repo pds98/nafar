@@ -10,6 +10,7 @@ from app.models import (
     ApplicationMode,
     ApplicationStatus,
     CapacityStatus,
+    ClipStatus,
     CompetitionStatus,
     ConnectStatus,
     CourseLevel,
@@ -24,6 +25,8 @@ from app.models import (
     NeedStatus,
     PledgeStatus,
     PostStatus,
+    RecitalAudience,
+    RecitalStatus,
     RelayStatus,
     ReportReason,
     ReportStatus,
@@ -36,8 +39,11 @@ from app.models import (
     ScanDirection,
     ScanResult,
     ScopeType,
+    SeatState,
     SensitiveActionKind,
     SensitiveActionStatus,
+    SpeakPolicy,
+    SpeakStatus,
     StepState,
     SubmissionStatus,
     TeacherStatus,
@@ -1316,3 +1322,242 @@ class ImpactSummaryOut(BaseModel):
     closed_needs: int
     pledged_xof: int
     simulated: bool
+
+
+# ---------------------------------------------------------------- Nafar Watch: videos
+class ClipIn(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(default="", max_length=1000)
+    riwaya: Riwaya
+    surah: int | None = Field(default=None, ge=1, le=114)
+    ayah_from: int | None = Field(default=None, ge=1, le=286)
+    ayah_to: int | None = Field(default=None, ge=1, le=286)
+    region: str = Field(default="", max_length=100)
+    upload_length: int = Field(gt=0)
+    features_minor: bool = False
+    consent: ConsentIn | None = None  # required when a child appears: parent, guardian or teacher
+
+    @model_validator(mode="after")
+    def _ayahs(self):
+        if (self.ayah_from or self.ayah_to) and self.surah is None:
+            raise ValueError("Give the surah of the verses")
+        if self.ayah_from and self.ayah_to and self.ayah_from > self.ayah_to:
+            raise ValueError("ayah_from must not be after ayah_to")
+        return self
+
+
+class ClipOut(BaseModel):
+    """Views and likes are shown: a clip is a replay, never a recitation in progress. No ranking:
+    feeds are ordered by time only."""
+
+    id: uuid.UUID
+    author_id: uuid.UUID
+    author_name: str
+    author_verified: bool
+    title: str
+    description: str
+    riwaya: Riwaya
+    surah: int | None
+    surah_name: str | None
+    ayah_from: int | None
+    ayah_to: int | None
+    region: str
+    features_minor: bool
+    audio_only: bool
+    duration_s: float | None
+    status: ClipStatus
+    status_reason: str
+    video_url: str | None  # signed, short-lived; None until published (or for its author once processed)
+    poster_url: str | None
+    views: int
+    likes: int
+    comments: int
+    liked_by_me: bool
+    saved_by_me: bool
+    following_author: bool
+    can_manage: bool
+    published_at: datetime | None
+    created_at: datetime
+
+
+class ClipCreatedOut(BaseModel):
+    clip: ClipOut
+    upload_url: str  # tus: PATCH the pieces here
+
+
+class ClipReviewIn(BaseModel):
+    decision: Literal["publish", "reject", "remove"]
+    note: str = Field(default="", max_length=500)
+
+
+class ClipReportIn(BaseModel):
+    reason: ReportReason
+    note: str = Field(default="", max_length=500)
+
+
+class CommentIn(BaseModel):
+    body: str = Field(min_length=1, max_length=500)
+
+
+class CommentOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    display_name: str
+    body: str
+    created_at: datetime
+    can_delete: bool
+
+
+class CountOut(BaseModel):
+    active: bool
+    count: int
+
+
+class CreatorOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    bio: str
+    verified: bool
+    discovered_note: str
+    followers: int
+    clips: int
+    following: bool
+    is_me: bool
+
+
+class CreatorUpdateIn(BaseModel):
+    bio: str = Field(default="", max_length=600)
+
+
+class CreatorVerifyIn(BaseModel):
+    verified: bool
+    discovered_note: str = Field(default="", max_length=200)
+
+
+# ---------------------------------------------------------------- Nafar Watch: live recitals
+class RecitalIn(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(default="", max_length=1000)
+    scheduled_at: AwareDatetime
+    riwaya: Riwaya
+    audience: RecitalAudience = RecitalAudience.PUBLIC
+    capacity: int = Field(ge=1, le=50000)
+    speak_policy: SpeakPolicy = SpeakPolicy.REQUEST
+
+
+class RecitalSettingsIn(BaseModel):
+    """Everything optional: only what is given changes."""
+
+    title: str | None = Field(default=None, min_length=3, max_length=160)
+    capacity: int | None = Field(default=None, ge=1, le=50000)
+    audience: RecitalAudience | None = None
+    speak_policy: SpeakPolicy | None = None
+    entries_closed: bool | None = None
+    slow_mode_s: int | None = Field(default=None, ge=0, le=600)
+    blocked_words: list[str] | None = Field(default=None, max_length=100)
+
+
+class RecitalOut(BaseModel):
+    """During a recitation `seats_taken` is null (no counter), only the silent Lights remain."""
+
+    id: uuid.UUID
+    host_id: uuid.UUID
+    host_name: str
+    title: str
+    description: str
+    scheduled_at: datetime
+    riwaya: Riwaya
+    audience: RecitalAudience
+    capacity: int
+    seats_taken: int | None
+    waiting: int | None  # host and moderators only
+    speak_policy: SpeakPolicy
+    status: RecitalStatus
+    recitation_active: bool
+    entries_closed: bool
+    slow_mode_s: int
+    blocked_words: list[str] | None  # host and moderators only
+    invite_code: str | None  # host and moderators only
+    lights: int | None
+    lit_by_me: bool
+    my_seat: SeatState | None
+    my_speak_status: SpeakStatus | None
+    can_host: bool
+    can_moderate: bool
+    started_at: datetime | None
+    ended_at: datetime | None
+    simulated: bool
+
+
+class RecitalJoinIn(BaseModel):
+    invite_code: str | None = Field(default=None, max_length=16)
+
+
+class SpeakIn(BaseModel):
+    note: str = Field(default="", max_length=200)
+    for_minor: bool = False
+    consent: ConsentIn | None = None  # the parent or guardian, when a child speaks
+
+
+class SpeakerOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    note: str
+    for_minor: bool
+    camera_allowed: bool  # never for a child: sound only
+    status: SpeakStatus
+    muted: bool
+    created_at: datetime
+
+
+class SpeakActionIn(BaseModel):
+    action: Literal["accept", "refuse", "mute", "unmute", "remove"]
+
+
+class InviteSpeakerIn(BaseModel):
+    user_id: uuid.UUID
+    note: str = Field(default="", max_length=200)
+
+
+class AudienceMemberOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    seat: SeatState
+    is_moderator: bool
+    joined_at: datetime
+
+
+class RecitalUserIn(BaseModel):
+    user_id: uuid.UUID
+    reason: str = Field(default="", max_length=300)
+
+
+class BanOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    reason: str
+    created_at: datetime
+
+
+class ChatIn(BaseModel):
+    body: str = Field(min_length=1, max_length=300)
+
+
+class ChatOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    display_name: str
+    body: str
+    created_at: datetime
+    is_host: bool
+    can_delete: bool
+
+
+class ChatPageOut(BaseModel):
+    paused: bool  # during a recitation: the chat waits, only the Lights remain
+    slow_mode_s: int
+    messages: list[ChatOut]

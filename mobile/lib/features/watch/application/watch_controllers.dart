@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api/api_exception.dart';
+import '../../../core/models/live.dart';
+import '../../../core/models/watch.dart';
+import '../../live/data/live_player.dart';
+import '../data/watch_repository.dart';
+
+// ====================================================================== feed
+class FeedState {
+  const FeedState({
+    this.clips = const <WatchClip>[],
+    this.loading = true,
+    this.following = false,
+    this.end = false,
+    this.error,
+  });
+
+  final List<WatchClip> clips;
+  final bool loading;
+  final bool following;
+  final bool end;
+  final Object? error;
+
+  FeedState copyWith({List<WatchClip>? clips, bool? loading, bool? following, bool? end, Object? error,
+          bool clearError = false}) =>
+      FeedState(
+        clips: clips ?? this.clips,
+        loading: loading ?? this.loading,
+        following: following ?? this.following,
+        end: end ?? this.end,
+        error: clearError ? null : (error ?? this.error),
+      );
+}
+
+/// The home feed: published recitations, newest first (never by popularity).
+class FeedController extends StateNotifier<FeedState> {
+  /// The main feed; with [source], a fixed list (a creator's videos).
+  FeedController(this._repo, {Future<List<WatchClip>> Function()? source})
+      : _source = source,
+        super(const FeedState()) {
+    unawaited(load());
+  }
+
+  final WatchRepository _repo;
+  final Future<List<WatchClip>> Function()? _source;
+  final Set<String> _viewed = <String>{};
+
+  void _patch(FeedState Function(FeedState) f) {
+    if (mounted) state = f(state);
+  }
+
+  Future<void> load({bool? following}) async {
+    final f = following ?? state.following;
+    _patch((s) => s.copyWith(loading: true, following: f, clearError: true));
+    try {
+      final src = _source;
+      final clips = src != null ? await src() : await _repo.feed(following: f);
+      _patch((s) => s.copyWith(clips: clips, loading: false, end: src != null || clips.length < 20));
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(loading: false, error: e));
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (state.loading || state.end || state.clips.isEmpty) return;
+    final before = state.clips.last.publishedAt;
+    if (before == null) return;
+    _patch((s) => s.copyWith(loading: true));
+    try {
+      final more = await _repo.feed(following: state.following, before: before);
+      _patch((s) => s.copyWith(clips: <WatchClip>[...s.clips, ...more], loading: false, end: more.length < 20));
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(loading: false, error: e));
+    }
+  }
+
+  void _replace(String id, WatchClip Function(WatchClip) f) =>
+      _patch((s) => s.copyWith(clips: <WatchClip>[for (final c in s.clips) c.id == id ? f(c) : c]));
+
+  Future<void> toggleLike(WatchClip c) async {
+    final on = !c.likedByMe;
+    _replace(c.id, (x) => x.copyWith(likedByMe: on, likes: x.likes + (on ? 1 : -1)));
+    try {
+      final n = await _repo.like(c.id, on: on);
+      _replace(c.id, (x) => x.copyWith(likes: n));
+    } on Object catch (e) {
+      _replace(c.id, (x) => x.copyWith(likedByMe: !on, likes: c.likes));
+      _patch((s) => s.copyWith(error: e));
+    }
+  }
+
+  Future<void> toggleSave(WatchClip c) async {
+    final on = !c.savedByMe;
+    _replace(c.id, (x) => x.copyWith(savedByMe: on));
+    try {
+      await _repo.save(c.id, on: on);
+    } on Object {
+      _replace(c.id, (x) => x.copyWith(savedByMe: !on));
+    }
+  }
+
+  Future<void> follow(WatchClip c) async {
+    final on = !c.followingAuthor;
+    _patch((s) => s.copyWith(clips: <WatchClip>[
+          for (final x in s.clips) x.authorId == c.authorId ? x.copyWith(followingAuthor: on) : x
+        ]));
+    try {
+      await _repo.follow(c.authorId, on: on);
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(error: e));
+    }
+  }
+
+  /// Sent once per clip after a few seconds of watching.
+  Future<void> viewed(WatchClip c) async {
+    if (!_viewed.add(c.id)) return;
+    try {
+      final n = await _repo.view(c.id);
+      _replace(c.id, (x) => x.copyWith(views: n));
+    } on Object {
+      // best effort
+    }
+  }
+
+  void commented(String id, int count) => _replace(id, (x) => x.copyWith(comments: count));
+}
+
+final feedControllerProvider =
+    StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(ref.watch(watchRepositoryProvider)));
+
+/// One creator's published videos, played like the feed.
+final creatorFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, userId) {
+  final repo = ref.watch(watchRepositoryProvider);
+  return FeedController(repo, source: () => repo.creatorClips(userId));
+});
+
+/// Recitals on air or coming up, refreshed every 20 s (Live tab and the feed's badge).
+final openRecitalsProvider = StreamProvider.autoDispose<List<Recital>>((ref) async* {
+  final repo = ref.watch(watchRepositoryProvider);
+  while (true) {
+    try {
+      yield await repo.recitals();
+    } on Object {
+      yield const <Recital>[];
+    }
+    await Future<void>.delayed(const Duration(seconds: 20));
+  }
+});
+
+final myRecitalsProvider = FutureProvider.autoDispose<List<Recital>>(
+    (ref) => ref.watch(watchRepositoryProvider).recitals(scope: 'hosting'));
+
+final myClipsProvider =
+    FutureProvider.autoDispose<List<WatchClip>>((ref) => ref.watch(watchRepositoryProvider).myClips());
+
+final creatorProvider = FutureProvider.autoDispose
+    .family<Creator, String>((ref, id) => ref.watch(watchRepositoryProvider).creator(id));
+
+final creatorClipsProvider = FutureProvider.autoDispose
+    .family<List<WatchClip>, String>((ref, id) => ref.watch(watchRepositoryProvider).creatorClips(id));
+
+// ====================================================================== recital
+class RecitalViewState {
+  const RecitalViewState({
+    this.recital,
+    this.speakers = const <Speaker>[],
+    this.chat,
+    this.audience = const <AudienceMember>[],
+    this.playing = false,
+    this.starting = false,
+    this.error,
+  });
+
+  final Recital? recital;
+  final List<Speaker> speakers;
+  final ChatPage? chat;
+  final List<AudienceMember> audience; // staff only
+  final bool playing;
+  final bool starting;
+  final Object? error;
+
+  RecitalViewState copyWith({
+    Recital? recital,
+    List<Speaker>? speakers,
+    ChatPage? chat,
+    List<AudienceMember>? audience,
+    bool? playing,
+    bool? starting,
+    Object? error,
+    bool clearError = false,
+  }) =>
+      RecitalViewState(
+        recital: recital ?? this.recital,
+        speakers: speakers ?? this.speakers,
+        chat: chat ?? this.chat,
+        audience: audience ?? this.audience,
+        playing: playing ?? this.playing,
+        starting: starting ?? this.starting,
+        error: clearError ? null : (error ?? this.error),
+      );
+
+  List<Speaker> get onStage => speakers.where((s) => s.status == SpeakStatus.onStage).toList();
+  List<Speaker> get requests =>
+      speakers.where((s) => s.status == SpeakStatus.pending || s.status == SpeakStatus.invited).toList();
+}
+
+/// One recital, for the audience and for the host's control room (régie):
+/// polling, sound (simulated stream: a test tone, never a voice), heartbeats,
+/// Light, stage, chat; host and moderator actions.
+class RecitalController extends StateNotifier<RecitalViewState> {
+  RecitalController(this._id, this._repo, this._player) : super(const RecitalViewState()) {
+    unawaited(refresh());
+    _poll = Timer.periodic(pollEvery, (_) => refresh());
+    _errors = _player.errors.listen((_) => _patch((s) => s.copyWith(playing: false, starting: false)));
+  }
+
+  static const pollEvery = Duration(seconds: 4);
+  static const heartbeatEvery = Duration(seconds: 30);
+  static const kbps = 48;
+
+  final String _id;
+  final WatchRepository _repo;
+  final LivePlayer _player;
+  Timer? _poll;
+  Timer? _heartbeat;
+  StreamSubscription<Object>? _errors;
+  Playback? _playback;
+  bool _busy = false;
+
+  void _patch(RecitalViewState Function(RecitalViewState) f) {
+    if (mounted) state = f(state);
+  }
+
+  Future<void> refresh() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final r = await _repo.recital(_id);
+      _patch((s) => s.copyWith(recital: r));
+      if (r.inside) {
+        final results = await Future.wait<Object>(<Future<Object>>[
+          _repo.speakers(_id),
+          _repo.chat(_id),
+          if (r.canModerate) _repo.audience(_id),
+        ]);
+        _patch((s) => s.copyWith(
+              speakers: results[0] as List<Speaker>,
+              chat: results[1] as ChatPage,
+              audience: r.canModerate ? results[2] as List<AudienceMember> : null,
+            ));
+      }
+      if (mounted && !r.onAir && state.playing) await stop();
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(error: e));
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _act(Future<void> Function() f) async {
+    _patch((s) => s.copyWith(clearError: true));
+    try {
+      await f();
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(error: e));
+    }
+    await refresh();
+  }
+
+  Future<void> join({String? code}) => _act(() => _repo.join(_id, inviteCode: code));
+  Future<void> leave() async {
+    await stop();
+    await _act(() => _repo.leave(_id));
+  }
+
+  Future<void> play() async {
+    if (state.playing || state.starting) return;
+    _patch((s) => s.copyWith(starting: true, clearError: true));
+    try {
+      final pb = await _repo.playback(_id, renew: _playback?.token);
+      if (!mounted) return;
+      _playback = pb;
+      await _player.play(pb.rendition(kbps).url);
+      _patch((s) => s.copyWith(playing: true, starting: false));
+      unawaited(_beat());
+      _heartbeat?.cancel();
+      _heartbeat = Timer.periodic(heartbeatEvery, (_) => _beat());
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(starting: false, error: e));
+    }
+  }
+
+  Future<void> _beat() async {
+    final pb = _playback;
+    if (pb == null || !mounted || !state.playing) return;
+    try {
+      await _repo.heartbeat(_id, pb.token);
+    } on ApiException {
+      // counting is best effort
+    }
+  }
+
+  Future<void> stop() async {
+    _heartbeat?.cancel();
+    await _player.stop();
+    _patch((s) => s.copyWith(playing: false));
+  }
+
+  Future<void> light() => _act(() => _repo.light(_id));
+  Future<void> askToSpeak({String note = '', bool forMinor = false}) =>
+      _act(() => _repo.askToSpeak(_id, note: note, forMinor: forMinor));
+  Future<void> acceptInvitation() => _act(() => _repo.acceptInvitation(_id));
+  Future<void> stopSpeaking() => _act(() => _repo.stopSpeaking(_id));
+
+  Future<bool> sendChat(String body) async {
+    _patch((s) => s.copyWith(clearError: true));
+    try {
+      await _repo.sendChat(_id, body);
+      await refresh();
+      return true;
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(error: e));
+      return false;
+    }
+  }
+
+  Future<void> deleteChat(String messageId) => _act(() => _repo.deleteChat(_id, messageId));
+
+  // host and moderators
+  Future<void> start() => _act(() => _repo.start(_id));
+  Future<void> end() async {
+    await stop();
+    await _act(() => _repo.end(_id));
+  }
+
+  Future<void> setRecitation(bool active) => _act(() => _repo.setRecitation(_id, active: active));
+  Future<void> decide(Speaker s, String action) => _act(() => _repo.decideSpeaker(_id, s.id, action));
+  Future<void> invite(String userId) => _act(() => _repo.inviteSpeaker(_id, userId));
+  Future<void> ban(String userId) => _act(() => _repo.ban(_id, userId));
+  Future<void> makeModerator(String userId) => _act(() => _repo.addModerator(_id, userId));
+  Future<void> settings(Map<String, dynamic> changes) => _act(() => _repo.settings(_id, changes));
+  Future<void> newInviteCode() => _act(() => _repo.newInviteCode(_id));
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _heartbeat?.cancel();
+    unawaited(_errors?.cancel());
+    unawaited(_player.stop());
+    super.dispose();
+  }
+}
+
+final recitalControllerProvider =
+    StateNotifierProvider.autoDispose.family<RecitalController, RecitalViewState, String>(
+  (ref, id) => RecitalController(id, ref.watch(watchRepositoryProvider), ref.watch(livePlayerProvider)),
+);

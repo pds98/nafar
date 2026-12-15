@@ -29,6 +29,13 @@ import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
 import '../../features/talents/presentation/apply_talent_screen.dart';
 import '../../features/talents/presentation/talents_screen.dart';
+import '../../features/watch/presentation/create_recital_screen.dart';
+import '../../features/watch/presentation/creator_screen.dart';
+import '../../features/watch/presentation/feed_screen.dart';
+import '../../features/watch/presentation/live_hub_screen.dart';
+import '../../features/watch/presentation/post_clip_screen.dart';
+import '../../features/watch/presentation/recital_screen.dart';
+import '../../features/watch/presentation/regie_screen.dart';
 import 'routes.dart';
 
 export 'routes.dart';
@@ -54,7 +61,7 @@ String? authRedirect({
   }
   final loggedIn = auth.valueOrNull ?? false;
   if (!loggedIn) return isPublic ? null : Routes.login;
-  if (isPublic || location == Routes.splash) return Routes.events;
+  if (isPublic || location == Routes.splash) return Routes.home;
   return null;
 }
 
@@ -65,7 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   final router = GoRouter(
     navigatorKey: rootKey,
-    initialLocation: Routes.events,
+    initialLocation: Routes.home,
     refreshListenable: refresh,
     debugLogDiagnostics: false,
     redirect: (context, state) => authRedirect(
@@ -96,6 +103,60 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => HomeShell(navigationShell: shell),
         branches: <StatefulShellBranch>[
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.feed,
+                builder: (_, __) => const FeedScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'post',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const PostClipScreen(),
+                  ),
+                  GoRoute(
+                    path: 'creators/:userId',
+                    builder: (_, state) =>
+                        CreatorScreen(userId: state.pathParameters['userId']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: Routes.live,
+                builder: (_, __) => const LiveHubScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'stage',
+                    parentNavigatorKey: rootKey, // full-screen
+                    builder: (_, __) => const LiveScreen(),
+                  ),
+                  GoRoute(
+                    path: 'new',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const CreateRecitalScreen(),
+                  ),
+                  GoRoute(
+                    path: 'r/:recitalId',
+                    parentNavigatorKey: rootKey, // full-screen
+                    builder: (_, state) =>
+                        RecitalScreen(recitalId: state.pathParameters['recitalId']!),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'regie',
+                        parentNavigatorKey: rootKey,
+                        builder: (_, state) =>
+                            RegieScreen(recitalId: state.pathParameters['recitalId']!),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
@@ -140,14 +201,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ],
                   ),
                 ],
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: Routes.live,
-                builder: (_, __) => const LiveScreen(),
               ),
             ],
           ),

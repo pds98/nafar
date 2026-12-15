@@ -1398,3 +1398,275 @@ class Pledge(Base):
     simulated: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ====================================================================== Nafar Watch: videos and recitals
+class ClipStatus(str, enum.Enum):
+    UPLOADING = "uploading"
+    PROCESSING = "processing"
+    PENDING_REVIEW = "pending_review"  # a reviewer listens before anyone else sees it
+    PUBLISHED = "published"
+    REJECTED = "rejected"  # unreadable file, or refused by a reviewer (reason given)
+    REMOVED = "removed"  # taken down later by its author or a moderator
+
+
+class Follow(Base):
+    """Someone follows a creator (talent, daara, host). Counts only: no ranking anywhere."""
+
+    __tablename__ = "follows"
+    __table_args__ = (CheckConstraint("follower_id <> creator_id", name="follow_not_self"),)
+
+    follower_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    creator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                                  index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CreatorProfile(Base):
+    """What the committee adds to a community profile: the 'verified talent' badge and where the
+    talent was discovered (e.g. a tour stop). Never a score."""
+
+    __tablename__ = "creator_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    bio: Mapped[str] = mapped_column(Text, default="")
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    discovered_note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Clip(Base):
+    """A recitation video posted in the app. Reviewed by a person before it is published.
+
+    When a child appears, the poster is their parent, guardian or teacher with the guardian's
+    consent, and the clip is kept as sound only (no face, no picture)."""
+
+    __tablename__ = "clips"
+    __table_args__ = (
+        CheckConstraint("NOT features_minor OR consent_text_version IS NOT NULL", name="clip_minor_consent"),
+        CheckConstraint("surah IS NULL OR surah BETWEEN 1 AND 114", name="clip_surah_range"),
+        CheckConstraint("ayah_from IS NULL OR ayah_to IS NULL OR ayah_from <= ayah_to", name="clip_ayah_order"),
+        CheckConstraint("upload_offset >= 0 AND upload_offset <= upload_length", name="clip_upload_offset"),
+        Index("ix_clips_published", "status", "published_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    riwaya: Mapped[Riwaya] = mapped_column(_enum(Riwaya, "riwaya"))
+    surah: Mapped[int | None] = mapped_column(Integer)
+    ayah_from: Mapped[int | None] = mapped_column(Integer)
+    ayah_to: Mapped[int | None] = mapped_column(Integer)
+    region: Mapped[str] = mapped_column(String(100), default="")
+    features_minor: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    status: Mapped[ClipStatus] = mapped_column(_enum(ClipStatus, "clip_status"), default=ClipStatus.UPLOADING)
+    status_reason: Mapped[str] = mapped_column(Text, default="")
+    # upload (tus) and processing
+    upload_length: Mapped[int] = mapped_column(Integer)
+    upload_offset: Mapped[int] = mapped_column(Integer, default=0)
+    raw_path: Mapped[str | None] = mapped_column(String(300))
+    video_key: Mapped[str | None] = mapped_column(String(300))  # mp4 (or m4a when sound only)
+    poster_key: Mapped[str | None] = mapped_column(String(300))  # jpg; never for a clip with a child
+    audio_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    duration_s: Mapped[float | None] = mapped_column(Float)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # review
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipLike(Base):
+    __tablename__ = "clip_likes"
+
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipSave(Base):
+    __tablename__ = "clip_saves"
+
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                               index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipView(Base):
+    """One view per person and clip (counted after a few seconds of watching)."""
+
+    __tablename__ = "clip_views"
+
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipComment(Base):
+    __tablename__ = "clip_comments"
+    __table_args__ = (Index("ix_clip_comments_clip_created", "clip_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    body: Mapped[str] = mapped_column(String(500))
+    removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipReport(Base):
+    """A report on a published clip. Three open reports hide it until a reviewer looks."""
+
+    __tablename__ = "clip_reports"
+
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), primary_key=True)
+    reporter_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    reason: Mapped[ReportReason] = mapped_column(_enum(ReportReason, "report_reason"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecitalAudience(str, enum.Enum):
+    PUBLIC = "public"
+    FOLLOWERS = "followers"
+    INVITE = "invite"
+
+
+class SpeakPolicy(str, enum.Enum):
+    NONE = "none"  # everyone listens
+    REQUEST = "request"  # anyone seated may ask; the host or a moderator decides each time
+    INVITED = "invited"  # only people the host invites go on stage
+
+
+class RecitalStatus(str, enum.Enum):
+    SCHEDULED = "scheduled"
+    LIVE = "live"
+    ENDED = "ended"
+    CANCELLED = "cancelled"
+
+
+class SeatState(str, enum.Enum):
+    SEATED = "seated"
+    WAITING = "waiting"
+
+
+class SpeakStatus(str, enum.Enum):
+    PENDING = "pending"  # asked, waiting for the host
+    INVITED = "invited"  # the host invited, waiting for the person
+    ON_STAGE = "on_stage"
+    REFUSED = "refused"
+    DONE = "done"  # left or was taken off the stage
+    CANCELLED = "cancelled"
+
+
+class Recital(Base):
+    """A live recital anyone in the community can host, with a fixed number of places.
+
+    `seats_taken` is only changed by conditional UPDATEs, and the CHECK keeps it within the
+    capacity whatever the concurrency: a full recital sends newcomers to the waiting list."""
+
+    __tablename__ = "recitals"
+    __table_args__ = (
+        CheckConstraint("capacity BETWEEN 1 AND 50000", name="recital_capacity_range"),
+        CheckConstraint("seats_taken >= 0 AND seats_taken <= capacity", name="recital_seats_within_capacity"),
+        CheckConstraint("audience <> 'invite' OR invite_code IS NOT NULL", name="recital_invite_has_code"),
+        CheckConstraint("slow_mode_s BETWEEN 0 AND 600", name="recital_slow_mode_range"),
+        Index("uq_recital_host_one_live", "host_id", unique=True, postgresql_where=text("status = 'live'")),
+        Index("ix_recitals_status_time", "status", "scheduled_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    host_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    riwaya: Mapped[Riwaya] = mapped_column(_enum(Riwaya, "riwaya"))  # one reading per recital, never mixed
+    audience: Mapped[RecitalAudience] = mapped_column(_enum(RecitalAudience, "recital_audience"))
+    invite_code: Mapped[str | None] = mapped_column(String(16), unique=True)
+    capacity: Mapped[int] = mapped_column(Integer)
+    seats_taken: Mapped[int] = mapped_column(Integer, default=0)
+    speak_policy: Mapped[SpeakPolicy] = mapped_column(_enum(SpeakPolicy, "speak_policy"))
+    status: Mapped[RecitalStatus] = mapped_column(_enum(RecitalStatus, "recital_status"),
+                                                  default=RecitalStatus.SCHEDULED)
+    recitation_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    entries_closed: Mapped[bool] = mapped_column(Boolean, default=False)
+    slow_mode_s: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_words: Mapped[list] = mapped_column(JSON, default=list)
+    provider: Mapped[str] = mapped_column(String(40), default="pending")
+    provider_ref: Mapped[str] = mapped_column(String(120), default="")
+    provider_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by_moderator: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecitalSeat(Base):
+    __tablename__ = "recital_seats"
+    __table_args__ = (Index("ix_recital_seats_waiting", "recital_id", "state", "joined_at"),)
+
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                               index=True)
+    state: Mapped[SeatState] = mapped_column(_enum(SeatState, "seat_state"))
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecitalModerator(Base):
+    __tablename__ = "recital_moderators"
+
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecitalBan(Base):
+    __tablename__ = "recital_bans"
+
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    banned_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SpeakRequest(Base):
+    """Asking for (or being invited to) the stage. When a child speaks, the request comes from their
+    parent or guardian with consent, and the child is heard with the camera off."""
+
+    __tablename__ = "speak_requests"
+    __table_args__ = (
+        Index("uq_speak_open", "recital_id", "user_id", unique=True,
+              postgresql_where=text("status IN ('pending', 'invited', 'on_stage')")),
+        CheckConstraint("NOT for_minor OR consent_text_version IS NOT NULL", name="speak_minor_consent"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    note: Mapped[str] = mapped_column(String(200), default="")
+    for_minor: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    status: Mapped[SpeakStatus] = mapped_column(_enum(SpeakStatus, "speak_status"))
+    muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecitalMessage(Base):
+    __tablename__ = "recital_messages"
+    __table_args__ = (Index("ix_recital_messages_time", "recital_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    body: Mapped[str] = mapped_column(String(300))
+    removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

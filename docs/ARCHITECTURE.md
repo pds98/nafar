@@ -435,3 +435,43 @@ API : `app/api/impact.py` (préfixe `/impact`), tests : `tests/test_impact.py`.
 - **Limites de cette version** : pas de vrais paiements (Wave, Orange Money, carte viendront avec un
   prestataire et un cadre légal) ; pas de photos (même sans enfant) ; pas de parrainage individuel
   d'apprenant, par choix, pour protéger les enfants.
+
+## 15. Nafar Watch — vidéos de récitation et récitals en direct
+
+L'accueil de l'appli devient un fil de vidéos de récitation, et l'onglet Live liste les récitals que
+chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/recitals.py` (préfixe
+`/recitals`), migration `0015`, tests : `tests/test_watch.py`, `tests/test_recitals.py`.
+
+- **Vidéos** (`clips`) : envoyées en morceaux (tus, reprise après coupure), 3 s à 10 min, 400 Mo au plus,
+  avec la riwaya (Hafs ou Warsh, jamais mélangées) et, si on veut, la sourate et les versets (vérifiés).
+  Le worker (`clips`) fait la copie regardable avec ffmpeg (H.264 720p, `+faststart`, toutes les
+  métadonnées retirées, image d'aperçu) puis supprime l'original. **Une personne** vérifie chaque vidéo
+  (`clip:review` : équipe média, comité, administration) avant qu'elle n'apparaisse ; refuser demande une
+  note que l'auteur lit. Trois signalements renvoient une vidéo publiée en vérification.
+- **Enfants protégés** : si un enfant récite, le parent ou tuteur coche le consentement ; la vidéo devient
+  **son seul**, aucune image n'est conservée, pas même l'aperçu.
+- **Fil** : par date uniquement (« Pour toi » ou « Abonnements »), jamais par popularité. Vues, j'aime,
+  commentaires et « garder » sont permis : une vidéo est une rediffusion, pas une récitation en cours.
+  Liens vidéo signés et courts.
+- **Talents** : page publique (présentation, vidéos, récitals à venir, abonnés). Le comité peut marquer un
+  talent « vérifié » avec une note « comment il a été découvert » (tournée, concours…). Aucun classement.
+- **Récitals** (`recitals`) : un hôte (profil Communauté, adulte) fixe le titre, la date, la riwaya, le
+  **nombre de places** (1 à 50 000), qui peut venir (tout le monde, ses abonnés, sur code) et qui peut
+  parler (personne, sur demande, sur invitation). Les places ne dépassent jamais la capacité (ligne
+  verrouillée + contrainte) ; quand c'est plein, les suivants attendent dans une file et entrent dès
+  qu'une place se libère.
+- **Régie** (hôte et modérateurs) : passer en direct, terminer, mode « récitation » (chat en pause,
+  compteur caché, seules les Lumières silencieuses), accepter ou refuser les demandes de parole (micro
+  seul pour un enfant), couper un micro, faire descendre, inviter quelqu'un du public, bloquer, nommer un
+  modérateur, fermer les entrées, mode lent du chat, mots interdits, ajouter des places, nouveau code.
+  Au plus 8 personnes sur scène.
+- **Interfaces** : appli mobile, menu Accueil (vidéos) · Live · + (publier une vidéo, lancer un récital) ·
+  Événements · Moi (Communauté et Coran s'ouvrent depuis Moi) ; fr/en/ar/wo. Console admin, page
+  « Vidéos (vérification) ».
+- **Démo** : `python -m tools.seed_watch_demo` ajoute quatre talents fictifs (personne ne peut se
+  connecter avec), huit vidéos de couleurs avec un léger bruit de fond (aucune voix, aucun texte
+  coranique), dont une « enfant » en son seul, et trois récitals (un en direct simulé, un demain, un sur
+  code `DEMO2027`).
+- **Limites de cette version** : le son d'un récital en direct est simulé (tonalité de test) tant que
+  la diffusion réelle n'est pas branchée ; la publication depuis la caméra du téléphone (WHIP) viendra
+  ensuite ; pas de sous-titres ni de traduction des versets.

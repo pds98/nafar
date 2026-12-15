@@ -212,7 +212,7 @@ void main() {
     test('authenticated users skip login', () {
       expect(
         authRedirect(auth: const AsyncData<bool>(true), location: '/login'),
-        '/events',
+        '/feed',
       );
       expect(
         authRedirect(
@@ -235,7 +235,7 @@ void main() {
         );
         expect(
           authRedirect(auth: const AsyncData<bool>(true), location: path),
-          Routes.events,
+          Routes.home,
         );
       }
     });
