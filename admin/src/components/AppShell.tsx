@@ -18,6 +18,7 @@ const NAV: { href: string; label: string; roles?: string[] }[] = [
   { href: "/academy", label: "Academy (comité)", roles: ["committee", "platform_admin"] },
   { href: "/teaching", label: "Enseigner (Academy)" },
   { href: "/community", label: "Communauté (modération)", roles: ["committee", "platform_admin", "regional_coord"] },
+  { href: "/impact", label: "Impact (daaras)", roles: ["committee", "platform_admin"] },
 ];
 
 /** Authenticated layout: sidebar + auth guard. The login page renders without it. */

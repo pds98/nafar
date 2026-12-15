@@ -401,3 +401,37 @@ API : `app/api/connect.py` (préfixe `/connect`), tests : `tests/test_connect.py
   RTMPS/SRT de `GET /connect/lives/{id}/ingest` ; la diffusion directement depuis la caméra du téléphone
   viendra ensuite. Pas de photos ni de vidéos dans les messages. Pas de « Surprise » (inviter un talent
   d'un salon sur la grande scène) pour l'instant.
+
+## 14. Nafar Impact — soutien aux daaras et aux apprenants
+
+Daaras vérifiés par le comité, leurs besoins, promesses de soutien **simulées**.
+API : `app/api/impact.py` (préfixe `/impact`), tests : `tests/test_impact.py`.
+
+- **Daaras** (`daaras`) : proposés par un adulte qui les représente (déclaration « 18 ans ou plus » et
+  charte Impact acceptée, `CHARTER_VERSION`). Invisibles tant que le comité ou l'administration
+  (`impact_project:verify`) ne les a pas validés, idéalement après une visite. Refus et suspension
+  demandent une note. Personne ne valide un daara qu'il représente. La validation donne le rôle
+  `school_rep` limité à ce daara (portée `school`), retiré en cas de suspension. Changer le nom ou le lieu
+  d'un daara validé le renvoie au comité. Au plus 3 daaras par représentant.
+- **Besoins** (`daara_needs`) : un titre, une catégorie (nourriture, Corans et fournitures, éclairage,
+  eau, santé, abri, soutien aux enseignants, autre), un montant en FCFA et le **nombre** d'apprenants
+  aidés. Chaque besoin est validé par le comité avant d'apparaître ; modifiable seulement avant. Au plus
+  10 besoins en cours par daara. Un besoin sans promesse peut être retiré ; sinon le daara le clôture
+  avec un **compte rendu** (ce qui a été fait), que les donateurs lisent. Le comité peut clôturer un
+  besoin qui pose problème (note obligatoire) : les promesses sont alors annulées.
+- **Promesses** (`pledges`) : **simulées**, aucun argent ne circule (`simulated = true`, refusées si les
+  paiements ne sont plus simulés tant qu'un vrai prestataire n'est pas branché). Jamais au-delà de ce qui
+  manque (ligne verrouillée + contrainte en base) ; l'objectif atteint ferme les promesses, une
+  annulation rouvre le besoin. `Idempotency-Key` accepté. Le daara ne voit que le total, jamais qui a
+  promis.
+- **Enfants protégés** : aucune fiche d'élève, aucun nom ni photo d'enfant, nulle part dans le modèle.
+- **Jamais de classement** : daaras par nom, besoins par date ; aucune liste triée par montant reçu. Le
+  résumé (`/impact/summary`) ne donne que des totaux de la plateforme.
+- **Interfaces** : appli mobile, « Mon espace » → « Nafar Impact » (besoins, daaras, mes promesses, mon
+  daara : proposer, ajouter un besoin, compte rendu) ; fr/en/ar/wo. Console admin, page
+  « Impact (daaras) » pour le comité.
+- **Démo** : `seed.py` ajoute deux daaras fictifs validés avec des besoins ouverts, un daara et un besoin
+  en attente du comité (comptes `daara@` et `daara2@demo.nafar.test`).
+- **Limites de cette version** : pas de vrais paiements (Wave, Orange Money, carte viendront avec un
+  prestataire et un cadre légal) ; pas de photos (même sans enfant) ; pas de parrainage individuel
+  d'apprenant, par choix, pour protéger les enfants.

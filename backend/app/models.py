@@ -1286,3 +1286,115 @@ class Report(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     review_note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------------------------
+# Nafar Impact: support for daaras and their learners
+#
+#   daaras (proposed by an adult who represents it, validated by the committee or an admin
+#           before anyone sees it) -> daara_needs (validated too) -> pledges (SIMULATED promises)
+#
+# Children are protected: there is no learner profile, no child's name and no photo here. A need
+# says how many learners it helps, never who. No ranking: daaras are listed by name, needs by
+# date, never by money raised. Payments are simulated: a pledge is a promise, no money moves.
+# ---------------------------------------------------------------------------------------------
+class DaaraStatus(str, enum.Enum):
+    PENDING = "pending"  # waiting for the committee
+    APPROVED = "approved"  # visible to everyone
+    REJECTED = "rejected"  # with a note; the representative may correct and resubmit
+    SUSPENDED = "suspended"  # hidden at once, with its needs
+
+
+class NeedCategory(str, enum.Enum):
+    FOOD = "food"
+    BOOKS = "books"  # mushafs, slates, notebooks
+    LIGHTING = "lighting"
+    WATER = "water"
+    HEALTH = "health"
+    SHELTER = "shelter"  # roof, mats, rent, repairs
+    TEACHER_SUPPORT = "teacher_support"
+    OTHER = "other"
+
+
+class NeedStatus(str, enum.Enum):
+    PENDING = "pending"  # waiting for the committee
+    OPEN = "open"  # visible, accepts pledges
+    FUNDED = "funded"  # pledges reached the target
+    CLOSED = "closed"  # the daara reported what was done
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"  # by the daara, before any pledge
+
+
+class PledgeStatus(str, enum.Enum):
+    PROMISED = "promised"
+    CANCELLED = "cancelled"
+
+
+class Daara(Base):
+    __tablename__ = "daaras"
+    __table_args__ = (
+        CheckConstraint("learners_count BETWEEN 0 AND 5000", name="daara_learners_range"),
+        CheckConstraint("teachers_count BETWEEN 0 AND 500", name="daara_teachers_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    rep_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    region: Mapped[str] = mapped_column(String(100))
+    city: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, default="")
+    riwayat: Mapped[list] = mapped_column(JSON)  # riwaya values taught (informative)
+    languages: Mapped[list] = mapped_column(JSON)
+    learners_count: Mapped[int] = mapped_column(Integer, default=0)  # approximate, never a list of names
+    teachers_count: Mapped[int] = mapped_column(Integer, default=0)
+    # The representative declared being an adult and accepted this version of the Impact charter.
+    charter_version: Mapped[str] = mapped_column(String(20))
+    status: Mapped[DaaraStatus] = mapped_column(_enum(DaaraStatus, "daara_status"), default=DaaraStatus.PENDING,
+                                                index=True)
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DaaraNeed(Base):
+    __tablename__ = "daara_needs"
+    __table_args__ = (
+        CheckConstraint("target_xof BETWEEN 1000 AND 50000000", name="need_target_range"),
+        CheckConstraint("pledged_xof >= 0 AND pledged_xof <= target_xof", name="need_pledged_range"),
+        CheckConstraint("learners_helped BETWEEN 0 AND 5000", name="need_learners_range"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    daara_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("daaras.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[NeedCategory] = mapped_column(_enum(NeedCategory, "need_category"))
+    target_xof: Mapped[int] = mapped_column(Integer)
+    pledged_xof: Mapped[int] = mapped_column(Integer, default=0)  # sum of active promises (simulated)
+    learners_helped: Mapped[int] = mapped_column(Integer, default=0)  # how many, never who
+    status: Mapped[NeedStatus] = mapped_column(_enum(NeedStatus, "need_status"), default=NeedStatus.PENDING,
+                                               index=True)
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    report: Mapped[str] = mapped_column(Text, default="")  # what the daara did with the support
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Pledge(Base):
+    """A SIMULATED promise of support. No money moves; the daara only sees totals, never who."""
+
+    __tablename__ = "pledges"
+    __table_args__ = (CheckConstraint("amount_xof BETWEEN 500 AND 5000000", name="pledge_amount_range"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    need_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("daara_needs.id", ondelete="CASCADE"), index=True)
+    donor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    amount_xof: Mapped[int] = mapped_column(Integer)
+    status: Mapped[PledgeStatus] = mapped_column(_enum(PledgeStatus, "pledge_status"), default=PledgeStatus.PROMISED)
+    simulated: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

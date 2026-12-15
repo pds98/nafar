@@ -52,8 +52,8 @@ class P(str, Enum):
     TEACHER_APPROVE = "teacher:approve"  # validate a teacher's profile and ijaza before they teach
     CERTIFICATE_ISSUE = "certificate:issue"
     SCHOOL_MANAGE = "school:manage"
-    IMPACT_CREATE = "impact_project:create"
-    IMPACT_VERIFY = "impact_project:verify"
+    IMPACT_CREATE = "impact_project:create"  # a validated daara representative publishes needs
+    IMPACT_VERIFY = "impact_project:verify"  # validate daaras and their needs before they appear
     ANALYTICS_AGGREGATE = "analytics:aggregate"
     USER_MANAGE = "user:manage"
     AUDIT_READ = "audit_log:read"
@@ -107,7 +107,7 @@ _grant(P.TEACHER_APPROVE, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.CERTIFICATE_ISSUE, R.TEACHER, R.COMMITTEE)
 _grant(P.SCHOOL_MANAGE, R.SCHOOL_REP)
 _grant(P.IMPACT_CREATE, R.SCHOOL_REP)
-_grant(P.IMPACT_VERIFY, R.COMMITTEE)
+_grant(P.IMPACT_VERIFY, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.ANALYTICS_AGGREGATE, R.REGIONAL_COORD, R.ORGANIZER, R.VENUE_MANAGER, R.SPONSOR, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.USER_MANAGE, R.PLATFORM_ADMIN)
 _grant(P.AUDIT_READ, R.ORGANIZER, R.COMMITTEE, R.PLATFORM_ADMIN)
@@ -125,6 +125,7 @@ class Target:
     venue_id: str | None = None
     region: str | None = None
     competition_id: str | None = None
+    school_id: str | None = None  # a daara or school
 
 
 def scope_covers(assignment: RoleAssignment, target: Target) -> bool:
@@ -139,7 +140,9 @@ def scope_covers(assignment: RoleAssignment, target: Target) -> bool:
         return target.region is not None and sid is not None and sid.lower() == target.region.lower()
     if st == ScopeType.COMPETITION:
         return target.competition_id is not None and sid == target.competition_id
-    return False  # school / family scopes are not used yet
+    if st == ScopeType.SCHOOL:
+        return target.school_id is not None and sid == target.school_id
+    return False  # family scopes are not used yet
 
 
 def has_permission(assignments: list[RoleAssignment], perm: P, target: Target | None = None) -> bool:

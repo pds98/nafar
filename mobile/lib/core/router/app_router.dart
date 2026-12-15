@@ -15,6 +15,10 @@ import '../../features/connect/presentation/room_screen.dart';
 import '../../features/events/presentation/event_detail_screen.dart';
 import '../../features/events/presentation/events_list_screen.dart';
 import '../../features/home/presentation/home_shell.dart';
+import '../../features/impact/presentation/daara_screen.dart';
+import '../../features/impact/presentation/impact_screen.dart';
+import '../../features/impact/presentation/my_daaras_screen.dart';
+import '../../features/impact/presentation/need_screen.dart';
 import '../../features/live/presentation/live_screen.dart';
 import '../../features/my_applications/presentation/my_applications_screen.dart';
 import '../../features/my_space/presentation/my_space_screen.dart';
@@ -200,6 +204,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: 'apply',
                         builder: (_, __) => const ApplyTalentScreen(),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'impact',
+                    builder: (_, __) => const ImpactScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'mine',
+                        builder: (_, __) => const MyDaarasScreen(),
+                      ),
+                      GoRoute(
+                        path: 'needs/:needId',
+                        builder: (_, state) => NeedScreen(
+                          needId: state.pathParameters['needId']!,
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'daaras/:daaraId',
+                        builder: (_, state) => DaaraScreen(
+                          daaraId: state.pathParameters['daaraId']!,
+                        ),
                       ),
                     ],
                   ),

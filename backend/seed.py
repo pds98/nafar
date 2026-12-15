@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.api.connect import RULES_VERSION
+from app.api.impact import CHARTER_VERSION
 from app.api.venues import CHECKLIST
 from app.db import SessionLocal
 from app.models import (
@@ -21,11 +22,16 @@ from app.models import (
     CourseLevel,
     CourseStatus,
     CourseStep,
+    Daara,
+    DaaraNeed,
+    DaaraStatus,
     Event,
     EventStatus,
     EventVenue,
     LiveSession,
     MemberRole,
+    NeedCategory,
+    NeedStatus,
     RelaySegment,
     Riwaya,
     Role,
@@ -141,15 +147,56 @@ def seed_connect(db) -> bool:
     return True
 
 
+def seed_impact(db, committee) -> bool:
+    """Nafar Impact demo: two FICTIONAL validated daaras with needs, one waiting for the committee.
+    No child's name or photo; pledges are left to testers (simulated)."""
+    if db.scalars(select(Daara).where(Daara.name.like("[DÉMO]%"))).first():
+        return False
+    now = datetime.now(timezone.utc)
+    rep = user(db, "Représentant Daara Démo", "daara@demo.nafar.test", Role.LISTENER)
+    rep2 = user(db, "Représentante Daara Démo", "daara2@demo.nafar.test", Role.LISTENER)
+    common = dict(riwayat=["hafs"], languages=["wo", "ar"], charter_version=CHARTER_VERSION)
+    ndiag = Daara(rep_user_id=rep.id, name="[DÉMO] Daara fictif de Ndiaganiao", region="Thiès", city="Ndiaganiao",
+                  description="Daara de démonstration : cours le matin et le soir.", learners_count=60,
+                  teachers_count=3, status=DaaraStatus.APPROVED, reviewed_by=committee.id, reviewed_at=now, **common)
+    pire = Daara(rep_user_id=rep2.id, name="[DÉMO] Daara fictif de Pire", region="Thiès", city="Pire",
+                 description="Daara de démonstration.", learners_count=120, teachers_count=5,
+                 status=DaaraStatus.APPROVED, reviewed_by=committee.id, reviewed_at=now, **common)
+    waiting = Daara(rep_user_id=rep2.id, name="[DÉMO] Daara fictif de Kaolack", region="Kaolack", city="Kaolack",
+                    description="Demande fictive en attente du comité.", learners_count=40, teachers_count=2,
+                    **common)
+    db.add_all([ndiag, pire, waiting])
+    db.flush()
+    for d, u in ((ndiag, rep), (pire, rep2)):
+        db.add(RoleAssignment(user_id=u.id, role=Role.SCHOOL_REP, scope_type=ScopeType.SCHOOL, scope_id=str(d.id),
+                              granted_by=committee.id))
+    opened = dict(status=NeedStatus.OPEN, reviewed_by=committee.id, reviewed_at=now, opened_at=now)
+    db.add_all([
+        DaaraNeed(daara_id=ndiag.id, title="[DÉMO] Lampes solaires pour les cours du soir",
+                  category=NeedCategory.LIGHTING, target_xof=150000, learners_helped=60,
+                  description="Dix lampes solaires (besoin fictif).", **opened),
+        DaaraNeed(daara_id=ndiag.id, title="[DÉMO] Nattes neuves", category=NeedCategory.SHELTER,
+                  target_xof=60000, learners_helped=60, description="Besoin fictif.", **opened),
+        DaaraNeed(daara_id=pire.id, title="[DÉMO] Corans et ardoises", category=NeedCategory.BOOKS,
+                  target_xof=200000, learners_helped=40, description="Besoin fictif.", **opened),
+        DaaraNeed(daara_id=pire.id, title="[DÉMO] Réservoir d'eau", category=NeedCategory.WATER,
+                  target_xof=250000, learners_helped=120, description="Besoin fictif en attente du comité."),
+    ])
+    db.flush()
+    return True
+
+
 def main():
     with SessionLocal() as db:
         if db.scalars(select(Event).where(Event.title.like("[DÉMO]%"))).first():
             committee = user(db, "Comité Démo", "comite@demo.nafar.test", Role.COMMITTEE)
             seeded = seed_academy(db, committee)
             connect = seed_connect(db)
+            impact = seed_impact(db, committee)
             db.commit()
             print("Demo data already present." + (" Added the Academy demo." if seeded else "")
-                  + (" Added the Connect demo." if connect else ""))
+                  + (" Added the Connect demo." if connect else "")
+                  + (" Added the Impact demo." if impact else ""))
             return
         org = user(db, "Organisatrice Démo", "organisatrice@demo.nafar.test", Role.ORGANIZER)
         user(db, "Organisateur Démo 2", "organisateur2@demo.nafar.test", Role.ORGANIZER)
@@ -220,6 +267,7 @@ def main():
             user(db, f"Juré Démo {n}", f"jure{n}@demo.nafar.test", Role.JUROR, ScopeType.COMPETITION, str(comp.id))
         seed_academy(db, committee)
         seed_connect(db)
+        seed_impact(db, committee)
         db.commit()
         print(f"Seeded demo event {event.id}. Accounts *@demo.nafar.test, password {PASSWORD}")
 

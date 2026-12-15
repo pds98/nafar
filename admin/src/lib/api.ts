@@ -568,6 +568,8 @@ export class ApiError extends Error {
 const ERROR_MESSAGES_FR: Record<string, string> = {
   invalid_credentials: "Identifiants incorrects.",
   invalid_token: "Session expirée. Veuillez vous reconnecter.",
+  daara_not_approved: "Validez d'abord le daara.",
+  note_required: "Écrivez une note pour expliquer la décision.",
   committee_cannot_judge: "Un membre du comité ne peut pas être juré du même concours.",
   conflicts_pending: "Examinez d'abord toutes les déclarations de conflit d'intérêts.",
   processing_pending: "Des enregistrements complets sont encore en préparation : réessayez dans un instant.",
@@ -1078,6 +1080,71 @@ export interface TeachingCourseOut {
 }
 
 // ---------------------------------------------------------------------------
+// Nafar Impact (daaras, needs, simulated pledges)
+// ---------------------------------------------------------------------------
+
+export type DaaraStatus = "pending" | "approved" | "rejected" | "suspended";
+export type NeedCategory =
+  | "food"
+  | "books"
+  | "lighting"
+  | "water"
+  | "health"
+  | "shelter"
+  | "teacher_support"
+  | "other";
+export type NeedStatus = "pending" | "open" | "funded" | "closed" | "rejected" | "withdrawn";
+
+/** DaaraOut — no child's name or photo; learners_count is an approximate total. */
+export interface DaaraOut {
+  id: string;
+  name: string;
+  region: string;
+  city: string;
+  description: string;
+  riwayat: Riwaya[];
+  languages: string[];
+  learners_count: number;
+  teachers_count: number;
+  status: DaaraStatus;
+  review_note: string;
+  open_needs: number;
+  is_mine: boolean;
+  created_at: string;
+  reviewed_at: string | null;
+}
+
+/** NeedOut — amounts in FCFA (XOF); pledged_xof sums SIMULATED promises. */
+export interface NeedOut {
+  id: string;
+  daara_id: string;
+  daara_name: string;
+  region: string;
+  city: string;
+  title: string;
+  description: string;
+  category: NeedCategory;
+  target_xof: number;
+  pledged_xof: number;
+  learners_helped: number;
+  status: NeedStatus;
+  review_note: string;
+  report: string;
+  is_mine: boolean;
+  created_at: string;
+  opened_at: string | null;
+  closed_at: string | null;
+}
+
+export interface ImpactSummaryOut {
+  daaras: number;
+  open_needs: number;
+  closed_needs: number;
+  pledged_xof: number;
+  simulated: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // Endpoints (backend/openapi.json → paths)
 // ---------------------------------------------------------------------------
 
@@ -1343,4 +1410,16 @@ export const api = {
       method: "POST",
       body: { note },
     }),
+  // impact: committee (impact_project:verify)
+  impactSummary: () => request<ImpactSummaryOut>("/impact/summary"),
+  reviewDaaras: (status?: DaaraStatus) =>
+    request<DaaraOut[]>(`/impact/review/daaras${status ? `?status=${enc(status)}` : ""}`),
+  /** A note is required to reject or suspend. Suspension hides the daara and its needs at once. */
+  reviewDaara: (id: string, status: "approved" | "rejected" | "suspended", note: string) =>
+    request<DaaraOut>(`/impact/review/daaras/${enc(id)}`, { method: "PUT", body: { status, note } }),
+  reviewNeeds: (status?: NeedStatus) =>
+    request<NeedOut[]>(`/impact/review/needs${status ? `?status=${enc(status)}` : ""}`),
+  /** open = validate; rejected and closed need a note; closing cancels the simulated promises. */
+  reviewNeed: (id: string, status: "open" | "rejected" | "closed", note: string) =>
+    request<NeedOut>(`/impact/review/needs/${enc(id)}`, { method: "PUT", body: { status, note } }),
 };
