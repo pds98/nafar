@@ -19,7 +19,8 @@ emplacements réservés à un contenu fourni par une source validée.
 
 ## Premier lancement
 
-Les dossiers plateformes (`android/`, `ios/`) ne sont pas versionnés ici ;
+Les dossiers plateformes (`android/`, `ios/`) ne sont pas versionnés ici (seul `web/` l'est,
+pour le nom, les couleurs et les icônes de l'écran d'accueil) ;
 générez-les une fois :
 
 ```bash
@@ -40,6 +41,12 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8000
 
 flutter analyze
 flutter test
+```
+
+Version web (même code, servie en production par `Dockerfile.web`, voir `../deploy/README.md`) :
+
+```bash
+flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://api.<domaine>
 ```
 
 Notes plateforme :

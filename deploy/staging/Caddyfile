@@ -26,3 +26,9 @@ admin.{$NAFAR_DOMAIN} {
 	header X-Frame-Options DENY
 	reverse_proxy admin:3001
 }
+
+app.{$NAFAR_DOMAIN} {
+	import common
+	header X-Frame-Options DENY
+	reverse_proxy app:8080
+}

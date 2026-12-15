@@ -1,0 +1,31 @@
+# Web version of the NAFAR app (same Flutter code as Android/iPhone), served as static files.
+# Lets testers open the app in Safari/Chrome and add it to the home screen, without an app store.
+# Build args: API_BASE_URL (required, e.g. https://api.pilote.example.org), TICKET_KEY_ID (optional).
+FROM debian:bookworm-slim AS build
+ARG FLUTTER_VERSION=3.50.3
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" \
+  | tar -xJ -C /opt \
+ && git config --global --add safe.directory /opt/flutter
+ENV PATH=/opt/flutter/bin:$PATH
+RUN flutter config --no-analytics --no-cli-animations >/dev/null && flutter precache --web
+
+WORKDIR /app
+COPY pubspec.yaml ./
+RUN flutter pub get
+COPY . .
+ARG API_BASE_URL
+ARG TICKET_KEY_ID=""
+RUN test -n "$API_BASE_URL" || (echo "Set the API_BASE_URL build arg" >&2; exit 1)
+# --no-web-resources-cdn: the rendering engine is served from this server, not from a Google CDN.
+RUN flutter gen-l10n \
+ && flutter build web --release --no-web-resources-cdn \
+      --dart-define=API_BASE_URL="$API_BASE_URL" \
+      --dart-define=TICKET_KEY_ID="$TICKET_KEY_ID"
+
+FROM caddy:2-alpine
+COPY web.Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/build/web /srv
+EXPOSE 8080

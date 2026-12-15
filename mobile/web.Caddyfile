@@ -1,0 +1,9 @@
+# Static server for the web build (inside the container; HTTPS is done by the front proxy).
+:8080 {
+	root * /srv
+	encode zstd gzip
+	# File names are not hashed: always revalidate, so a new build reaches testers at once.
+	header Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
