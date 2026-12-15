@@ -69,6 +69,21 @@ la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux
   clé dans OBS (son + image fixe NAFAR), lancer, puis écouter depuis l'appli ;
 - une audition de test : elle passe « prête » et le fichier apparaît dans le bucket R2 sous `anon/`.
 
+## 3 bis. Tester l'appli sur un téléphone sans magasin d'applis
+
+Le service `app` sert la version web de l'appli mobile (même code Flutter) sur `https://app.<domaine>`.
+Sur iPhone : l'ouvrir dans Safari, puis Partager → « Sur l'écran d'accueil ». Sur Android : Chrome →
+« Ajouter à l'écran d'accueil ».
+
+- `app.<domaine>` doit figurer dans `NAFAR_CORS_ORIGINS`, sinon l'appli n'atteint pas l'API ;
+- connexion : « E-mail et mot de passe » (aucun SMS nécessaire), ou « S'inscrire » pour un compte de test ;
+- le premier `docker compose up -d --build app` télécharge Flutter (environ 1 Go) : compter 5 à 10 minutes ;
+- limites du web : pas de notifications, pas de caméra pour le contrôle d'entrée ; l'audio d'une
+  audition est envoyé depuis la mémoire du navigateur (fichiers modestes).
+
+Pour une vraie appli iPhone (TestFlight), il faut un compte Apple Developer (99 $ par an) et un Mac
+ou un service de compilation en ligne.
+
 ## 4. Exploitation
 
 - **Mise à jour** : `git pull && docker compose up -d --build` (les migrations passent au démarrage de l'API).
@@ -97,5 +112,5 @@ la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux
 
 - Un seul serveur : pas de haute disponibilité (acceptable pour un pilote régional).
 - Le direct Cloudflare Stream attend une piste vidéo : l'encodeur envoie une image fixe avec le son.
-- Les applis mobiles de test pointent vers `https://api.<domaine>` :
+- Les applis mobiles de test pointent vers `https://api.<domaine>` (la version web est construite par le service `app`) :
   `flutter build apk --dart-define=API_BASE_URL=https://api.<domaine> --dart-define=TICKET_KEY_ID=<id>`.

@@ -54,6 +54,17 @@ services:
     restart: unless-stopped
     depends_on: [api]
 
+  # Web version of the mobile app (testers open app.<domain> in Safari/Chrome, no app store needed).
+  app:
+    build:
+      context: ../../mobile
+      dockerfile: Dockerfile.web
+      args:
+        API_BASE_URL: https://api.${NAFAR_DOMAIN:?set NAFAR_DOMAIN in .env}
+        TICKET_KEY_ID: ${NAFAR_TICKET_KEY_ID:-}
+    restart: unless-stopped
+    depends_on: [api]
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -65,7 +76,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
-    depends_on: [api, admin]
+    depends_on: [api, admin, app]
 
 volumes:
   pgdata:
