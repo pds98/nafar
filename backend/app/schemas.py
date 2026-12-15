@@ -1561,3 +1561,23 @@ class ChatPageOut(BaseModel):
     paused: bool  # during a recitation: the chat waits, only the Lights remain
     slow_mode_s: int
     messages: list[ChatOut]
+
+
+class CollectionIn(BaseModel):
+    title: str = Field(min_length=3, max_length=120)
+    description: str = Field(default="", max_length=500)
+    position: int = Field(default=0, ge=0, le=1000)
+    active: bool = True
+    clip_ids: list[uuid.UUID] = Field(default_factory=list, max_length=60)
+
+
+class CollectionOut(BaseModel):
+    """A team selection; `preview` = its first published clips, in the team's order."""
+
+    id: uuid.UUID
+    title: str
+    description: str
+    position: int
+    active: bool
+    clips: int
+    preview: list[ClipOut]

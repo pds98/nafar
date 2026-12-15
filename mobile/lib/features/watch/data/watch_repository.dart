@@ -34,14 +34,46 @@ class WatchRepository {
 
   // ---------------------------------------------------------------- videos
   /// Newest first. [following]: only people I follow. [before]: older page.
-  Future<List<WatchClip>> feed({bool following = false, String? riwaya, DateTime? before}) =>
+  Future<List<WatchClip>> feed(
+          {bool following = false, String? riwaya, DateTime? before, FeedFilter filter = const FeedFilter()}) =>
       _call(() async {
         final res = await _dio.get<Object?>('/watch/feed', queryParameters: <String, dynamic>{
           'scope': following ? 'following' : 'all',
-          if (riwaya != null) 'riwaya': riwaya,
+          if ((riwaya ?? filter.riwaya) != null) 'riwaya': riwaya ?? filter.riwaya,
+          if (filter.surah != null) 'surah': filter.surah,
+          if (filter.young) 'young': true,
           if (before != null) 'before': before.toUtc().toIso8601String(),
         });
         return asJsonList(res.data).map(WatchClip.fromJson).toList();
+      });
+
+  /// Verified text of the verses a clip recites (Hafs only), with the translation for [lang].
+  Future<VersePassage> verses({required int surah, required int first, required int last, required String riwaya,
+          required String lang}) =>
+      _call(() async {
+        final res = await _dio.get<Object?>('/quran/verses', queryParameters: <String, dynamic>{
+          'surah': surah,
+          'first': first,
+          'last': last,
+          'riwaya': riwaya,
+          'lang': lang,
+        });
+        return VersePassage.fromJson(asJson(res.data));
+      });
+
+  Future<List<ClipCollection>> collections() => _call(() async {
+        final res = await _dio.get<Object?>('/watch/collections');
+        return asJsonList(res.data).map(ClipCollection.fromJson).toList();
+      });
+
+  Future<List<WatchClip>> collectionClips(String id) => _call(() async {
+        final res = await _dio.get<Object?>('/watch/collections/${Uri.encodeComponent(id)}/clips');
+        return asJsonList(res.data).map(WatchClip.fromJson).toList();
+      });
+
+  Future<List<Creator>> verifiedCreators() => _call(() async {
+        final res = await _dio.get<Object?>('/watch/creators');
+        return asJsonList(res.data).map(Creator.fromJson).toList();
       });
 
   Future<List<WatchClip>> myClips() => _call(() async {

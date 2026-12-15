@@ -1148,5 +1148,51 @@
   "creatorRecitals": "Récitals",
   "creatorVideos": "Récitations",
   "creatorNoVideos": "Pas encore de récitation publiée.",
-  "regieRecitation": "Mode récitation"
+  "regieRecitation": "Mode récitation",
+  "versesWarshSoon": "Texte Warsh bientôt",
+  "versesAll": "Lire les {count} versets",
+  "@versesAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "versesSource": "Source : {source}",
+  "@versesSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "feedFilters": "Filtres",
+  "filterAll": "Toutes",
+  "filterAllSurahs": "Toutes les sourates",
+  "filterYoung": "Jeunes talents",
+  "filterYoungHint": "Les enfants qui récitent, en son seul.",
+  "filterReset": "Tout effacer",
+  "filterApply": "Voir",
+  "exploreTitle": "Explorer",
+  "exploreTalents": "Talents vérifiés",
+  "exploreNoSelections": "Les sélections de l'équipe arrivent bientôt.",
+  "feedLiveBanner": "{name} est en direct",
+  "@feedLiveBanner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedLiveBannerMore": "{name} et {count} autres en direct",
+  "@feedLiveBannerMore": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

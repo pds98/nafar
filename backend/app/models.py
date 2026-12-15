@@ -1531,6 +1531,30 @@ class ClipReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ClipCollection(Base):
+    """A selection made by the team ("Talents découverts cette semaine", "Sourate Al-Mulk par 10 voix").
+    Shown in the order the team chose, never by popularity."""
+
+    __tablename__ = "clip_collections"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str] = mapped_column(Text, default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ClipCollectionItem(Base):
+    __tablename__ = "clip_collection_items"
+
+    collection_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clip_collections.id", ondelete="CASCADE"),
+                                                     primary_key=True)
+    clip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clips.id", ondelete="CASCADE"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class RecitalAudience(str, enum.Enum):
     PUBLIC = "public"
     FOLLOWERS = "followers"

@@ -680,5 +680,20 @@
   "creatorRecitals": "Recitals",
   "creatorVideos": "Recitations",
   "creatorNoVideos": "No recitation published yet.",
-  "regieRecitation": "Recitation mode"
+  "regieRecitation": "Recitation mode",
+  "versesWarshSoon": "Warsh text coming soon",
+  "versesAll": "Read the {count} verses",
+  "versesSource": "Source: {source}",
+  "feedFilters": "Filters",
+  "filterAll": "All",
+  "filterAllSurahs": "All surahs",
+  "filterYoung": "Young talents",
+  "filterYoungHint": "Children reciting, sound only.",
+  "filterReset": "Clear all",
+  "filterApply": "Show",
+  "exploreTitle": "Explore",
+  "exploreTalents": "Verified talents",
+  "exploreNoSelections": "Team selections are coming soon.",
+  "feedLiveBanner": "{name} is live",
+  "feedLiveBannerMore": "{name} and {count} more live"
 }

@@ -35,7 +35,7 @@ addopts = "-q"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["static/sim_stream/*.ts", "data/*.json"]
+app = ["static/sim_stream/*.ts", "data/*.json", "data/*.json.gz"]
 
 [tool.ruff]
 line-length = 120

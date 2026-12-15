@@ -34,6 +34,8 @@ from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
     Clip,
+    ClipCollection,
+    ClipCollectionItem,
     ClipComment,
     ClipLike,
     ClipReport,
@@ -54,6 +56,8 @@ from app.schemas import (
     ClipOut,
     ClipReportIn,
     ClipReviewIn,
+    CollectionIn,
+    CollectionOut,
     CommentIn,
     CommentOut,
     CountOut,
@@ -276,9 +280,12 @@ def delete_clip(clip_id: uuid.UUID, p: Principal = Depends(current_principal), d
 def feed(request: Request, scope: str = Query(default="all", pattern="^(all|following)$"),
          riwaya: Riwaya | None = None, region: str | None = Query(default=None, max_length=100),
          surah: int | None = Query(default=None, ge=1, le=114), before: datetime | None = None,
-         p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Published videos, newest first (never by popularity). `before` pages backwards."""
+         young: bool = False, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Published videos, newest first (never by popularity). `before` pages backwards.
+    `young` = recitations by children (sound only), to discover young talents."""
     q = select(Clip).where(Clip.status == ClipStatus.PUBLISHED)
+    if young:
+        q = q.where(Clip.features_minor.is_(True))
     if scope == "following":
         q = q.where(Clip.author_id.in_(select(Follow.creator_id).where(Follow.follower_id == p.id)))
     if riwaya:
@@ -606,3 +613,101 @@ def following(p: Principal = Depends(current_principal), db: Session = Depends(g
     ids = db.scalars(select(Follow.creator_id).join(ConnectProfile, ConnectProfile.user_id == Follow.creator_id)
                      .where(Follow.follower_id == p.id).order_by(ConnectProfile.display_name).limit(500)).all()
     return [_creator_out(db, i, p) for i in ids]
+
+
+# ------------------------------------------------------------------ team selections
+def _collection_clips(db: Session, collection_id: uuid.UUID, limit: int | None = None) -> list[Clip]:
+    q = (select(Clip).join(ClipCollectionItem, ClipCollectionItem.clip_id == Clip.id)
+         .where(ClipCollectionItem.collection_id == collection_id, Clip.status == ClipStatus.PUBLISHED)
+         .order_by(ClipCollectionItem.position, Clip.published_at.desc()))
+    return list(db.scalars(q.limit(limit) if limit else q).all())
+
+
+def _collection_out(db: Session, c: ClipCollection, p: Principal, request: Request) -> CollectionOut:
+    total = db.scalar(select(func.count()).select_from(ClipCollectionItem).join(Clip, Clip.id == ClipCollectionItem.clip_id)
+                      .where(ClipCollectionItem.collection_id == c.id, Clip.status == ClipStatus.PUBLISHED)) or 0
+    return CollectionOut(id=c.id, title=c.title, description=c.description, position=c.position, active=c.active,
+                         clips=total, preview=_clips_out(db, _collection_clips(db, c.id, 6), p, request))
+
+
+@router.get("/collections", response_model=list[CollectionOut])
+def list_collections(request: Request, all: bool = False, p: Principal = Depends(current_principal),
+                     db: Session = Depends(get_db)):
+    """Selections in the team's order. Reviewers may ask for inactive ones too (`all`)."""
+    q = select(ClipCollection)
+    if not (all and _reviewer(p)):
+        q = q.where(ClipCollection.active.is_(True))
+    cols = db.scalars(q.order_by(ClipCollection.position, ClipCollection.created_at.desc()).limit(30)).all()
+    out = [_collection_out(db, c, p, request) for c in cols]
+    return out if all and _reviewer(p) else [c for c in out if c.clips > 0]
+
+
+@router.get("/collections/{collection_id}/clips", response_model=list[ClipOut])
+def collection_clips(collection_id: uuid.UUID, request: Request, p: Principal = Depends(current_principal),
+                     db: Session = Depends(get_db)):
+    c = db.get(ClipCollection, collection_id)
+    if c is None or (not c.active and not _reviewer(p)):
+        raise not_found("collection")
+    return _clips_out(db, _collection_clips(db, c.id), p, request)
+
+
+def _set_items(db: Session, c: ClipCollection, clip_ids: list[uuid.UUID]) -> None:
+    ids = list(dict.fromkeys(clip_ids))
+    if ids:
+        found = set(db.scalars(select(Clip.id).where(Clip.id.in_(ids), Clip.status == ClipStatus.PUBLISHED)).all())
+        missing = [str(i) for i in ids if i not in found]
+        if missing:
+            raise DomainError(422, "clip_not_published", "Only published videos can be selected")
+    db.execute(delete(ClipCollectionItem).where(ClipCollectionItem.collection_id == c.id))
+    db.add_all([ClipCollectionItem(collection_id=c.id, clip_id=cid, position=i) for i, cid in enumerate(ids)])
+
+
+@router.post("/collections", response_model=CollectionOut, status_code=201)
+def create_collection(data: CollectionIn, request: Request, p: Principal = Depends(current_principal),
+                      db: Session = Depends(get_db)):
+    p.require(P.CLIP_REVIEW)
+    c = ClipCollection(title=data.title.strip(), description=data.description.strip(), position=data.position,
+                       active=data.active, created_by=p.id)
+    db.add(c)
+    db.flush()
+    _set_items(db, c, data.clip_ids)
+    audit(db, p.id, "collection.created", "clip_collection", c.id)
+    db.commit()
+    return _collection_out(db, c, p, request)
+
+
+@router.put("/collections/{collection_id}", response_model=CollectionOut)
+def update_collection(collection_id: uuid.UUID, data: CollectionIn, request: Request,
+                      p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    p.require(P.CLIP_REVIEW)
+    c = db.get(ClipCollection, collection_id, with_for_update=True)
+    if c is None:
+        raise not_found("collection")
+    c.title, c.description, c.position, c.active = data.title.strip(), data.description.strip(), data.position, data.active
+    _set_items(db, c, data.clip_ids)
+    audit(db, p.id, "collection.updated", "clip_collection", c.id)
+    db.commit()
+    return _collection_out(db, c, p, request)
+
+
+@router.delete("/collections/{collection_id}", status_code=204)
+def delete_collection(collection_id: uuid.UUID, p: Principal = Depends(current_principal),
+                      db: Session = Depends(get_db)):
+    p.require(P.CLIP_REVIEW)
+    c = db.get(ClipCollection, collection_id)
+    if c is None:
+        raise not_found("collection")
+    db.delete(c)
+    audit(db, p.id, "collection.deleted", "clip_collection", collection_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/creators", response_model=list[CreatorOut])
+def list_creators(verified: bool = True, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Verified talents, by name (never by followers: no ranking)."""
+    q = select(CreatorProfile.user_id).join(ConnectProfile, ConnectProfile.user_id == CreatorProfile.user_id)
+    if verified:
+        q = q.where(CreatorProfile.verified_at.is_not(None))
+    ids = db.scalars(q.order_by(func.lower(ConnectProfile.display_name)).limit(100)).all()
+    return [_creator_out(db, uid, p) for uid in ids]

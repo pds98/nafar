@@ -2,18 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/l10n.dart';
-import '../../../core/models/academy.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
-import '../../academy/data/academy_repository.dart';
 import '../../talents/data/tus_uploader.dart';
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
 import 'watch_widgets.dart';
 
-final _surahsProvider = FutureProvider.autoDispose.family<List<Surah>, String>(
-  (ref, riwaya) => ref.watch(academyRepositoryProvider).surahs(riwaya),
-);
 
 /// Posting a recitation video: pick it, say which verses, send it in
 /// resumable pieces. A reviewer checks it before it appears in the feed.
@@ -114,7 +109,7 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final surahs = ref.watch(_surahsProvider(_riwaya));
+    final surahs = ref.watch(surahListProvider(_riwaya));
     final mine = ref.watch(myClipsProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.createVideo)),

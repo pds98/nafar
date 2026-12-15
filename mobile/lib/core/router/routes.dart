@@ -17,6 +17,10 @@ abstract final class Routes {
 
   /// Publish a recitation video (and "Mes vidéos").
   static const watchPost = '/feed/post';
+  static const watchExplore = '/feed/explore';
+  static String watchClip(String id) => '/feed/clips/${Uri.encodeComponent(id)}';
+  static String watchCollection(String id, {int start = 0}) =>
+      '/feed/collections/${Uri.encodeComponent(id)}${start > 0 ? '?start=$start' : ''}';
   static String watchCreator(String userId) => '/feed/creators/${Uri.encodeComponent(userId)}';
 
   /// Événements (Grand Théâtre, Arena… with free reservation and live gauge).

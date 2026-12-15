@@ -5,6 +5,7 @@ import { api, type ClipOut, type CreatorOut } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { riwayaLabel } from "@/lib/academy";
 import { ErrorAlert } from "@/components/ErrorAlert";
+import { Selections } from "./Selections";
 
 /** Every recitation video is watched and heard by a person before it reaches the feed. */
 export default function VideoReviewPage() {
@@ -33,6 +34,8 @@ export default function VideoReviewPage() {
         popularité.
       </p>
       <ErrorAlert error={error} />
+      <Selections />
+      <h2>À vérifier</h2>
       {clips === null ? (
         <p className="muted">Chargement…</p>
       ) : clips.length === 0 ? (

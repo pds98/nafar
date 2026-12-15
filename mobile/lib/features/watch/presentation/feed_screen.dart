@@ -4,14 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/config/app_config.dart';
+
 import '../../../core/l10n/l10n.dart';
+import '../../../core/models/academy.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
+import 'verse_panel.dart';
 import 'watch_widgets.dart';
 
 /// Builds the player of one clip. Overridden in tests (no platform player there).
@@ -45,7 +51,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final l10n = context.l10n;
     final s = ref.watch(feedControllerProvider);
     final ctrl = ref.read(feedControllerProvider.notifier);
-    final live = ref.watch(openRecitalsProvider).valueOrNull?.where((r) => r.onAir).length ?? 0;
+    final onAir = ref.watch(openRecitalsProvider).valueOrNull?.where((r) => r.onAir).toList() ?? const <Recital>[];
+    final live = onAir.length;
     return Scaffold(
       backgroundColor: NafarColors.stage,
       body: Stack(children: <Widget>[
@@ -71,24 +78,197 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           end: 0,
           child: SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.gutter, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.sm, 0),
               child: Row(children: <Widget>[
                 _Tab(l10n.feedForYou, selected: !s.following, onTap: () => ctrl.load(following: false)),
                 const SizedBox(width: NafarSpacing.lg),
                 _Tab(l10n.feedFollowing, selected: s.following, onTap: () => ctrl.load(following: true)),
                 const Spacer(),
-                if (live > 0)
-                  InkWell(
-                    key: const Key('feed-live-badge'),
-                    onTap: () => context.go(Routes.live),
-                    child: LiveBadge(label: l10n.feedLiveCount(live)),
-                  ),
+                _TopIcon(
+                  key: const Key('feed-filter'),
+                  icon: Icons.tune,
+                  tooltip: l10n.feedFilters,
+                  dot: s.filter.active,
+                  onTap: () => showFeedFilters(context, s.filter, (f) => ctrl.load(filter: f)),
+                ),
+                _TopIcon(
+                  key: const Key('feed-explore'),
+                  icon: Icons.explore_outlined,
+                  tooltip: l10n.exploreTitle,
+                  onTap: () => context.push(Routes.watchExplore),
+                ),
               ]),
             ),
+            if (live > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.sm, NafarSpacing.gutter, 0),
+                child: _LiveBanner(
+                  key: const Key('feed-live-badge'),
+                  recital: onAir.first,
+                  others: live - 1,
+                  onTap: () => live == 1 ? context.push(Routes.watchRecital(onAir.first.id)) : context.go(Routes.live),
+                ),
+              ),
+            ]),
           ),
         ),
       ]),
+    );
+  }
+}
+
+class _TopIcon extends StatelessWidget {
+  const _TopIcon({super.key, required this.icon, required this.tooltip, required this.onTap, this.dot = false});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        icon: Badge(
+          isLabelVisible: dot,
+          backgroundColor: NafarBrand.gold,
+          smallSize: 8,
+          child: Icon(icon, color: NafarBrand.ivory, shadows: const <Shadow>[Shadow(blurRadius: 8)]),
+        ),
+      );
+}
+
+/// "Live now" banner: the first recital on air, by name, and how many others.
+class _LiveBanner extends StatelessWidget {
+  const _LiveBanner({super.key, required this.recital, required this.others, required this.onTap});
+
+  final Recital recital;
+  final int others;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Material(
+      color: const Color(0xB3081A24),
+      shape: const StadiumBorder(side: BorderSide(color: Color(0x66E0574A))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            const LiveBadge(),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                others > 0
+                    ? l10n.feedLiveBannerMore(recital.hostName, others)
+                    : l10n.feedLiveBanner(recital.hostName),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right, color: NafarBrand.ivory, size: 18),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Filters: reading (Hafs or Warsh), a surah, young talents.
+Future<void> showFeedFilters(BuildContext context, FeedFilter current, ValueChanged<FeedFilter> apply) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _FiltersSheet(current: current, apply: apply),
+    );
+
+class _FiltersSheet extends ConsumerStatefulWidget {
+  const _FiltersSheet({required this.current, required this.apply});
+
+  final FeedFilter current;
+  final ValueChanged<FeedFilter> apply;
+
+  @override
+  ConsumerState<_FiltersSheet> createState() => _FiltersSheetState();
+}
+
+class _FiltersSheetState extends ConsumerState<_FiltersSheet> {
+  late String? _riwaya = widget.current.riwaya;
+  late int? _surah = widget.current.surah;
+  late bool _young = widget.current.young;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final surahs = ref.watch(surahListProvider(_riwaya ?? 'hafs')).valueOrNull;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, 0, NafarSpacing.gutter, NafarSpacing.lg),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+          Text(l10n.feedFilters, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: NafarSpacing.md),
+          SegmentedButton<String>(
+            key: const Key('filter-riwaya'),
+            segments: <ButtonSegment<String>>[
+              ButtonSegment<String>(value: '', label: Text(l10n.filterAll)),
+              const ButtonSegment<String>(value: 'hafs', label: Text('Hafs')),
+              const ButtonSegment<String>(value: 'warsh', label: Text('Warsh')),
+            ],
+            selected: <String>{_riwaya ?? ''},
+            onSelectionChanged: (v) => setState(() {
+              _riwaya = v.first.isEmpty ? null : v.first;
+              _surah = null;
+            }),
+          ),
+          const SizedBox(height: NafarSpacing.md),
+          DropdownButtonFormField<int?>(
+            key: const Key('filter-surah'),
+            isExpanded: true,
+            value: _surah,
+            decoration: InputDecoration(labelText: l10n.postSurah),
+            items: <DropdownMenuItem<int?>>[
+              DropdownMenuItem<int?>(value: null, child: Text(l10n.filterAllSurahs)),
+              for (final su in surahs ?? const <Surah>[])
+                DropdownMenuItem<int?>(value: su.number, child: Text('${su.number}. ${su.nameTranslit} · ${su.nameAr}')),
+            ],
+            onChanged: (v) => setState(() => _surah = v),
+          ),
+          SwitchListTile(
+            key: const Key('filter-young'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.filterYoung),
+            subtitle: Text(l10n.filterYoungHint),
+            value: _young,
+            onChanged: (v) => setState(() => _young = v),
+          ),
+          const SizedBox(height: NafarSpacing.sm),
+          Row(children: <Widget>[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                widget.apply(const FeedFilter());
+              },
+              child: Text(l10n.filterReset),
+            ),
+            const Spacer(),
+            FilledButton(
+              key: const Key('filter-apply'),
+              onPressed: () {
+                Navigator.pop(context);
+                widget.apply(FeedFilter(riwaya: _riwaya, surah: _surah, young: _young));
+              },
+              child: Text(l10n.filterApply),
+            ),
+          ]),
+        ]),
+      ),
     );
   }
 }
@@ -335,12 +515,7 @@ class _ClipPageState extends ConsumerState<ClipPage> {
                 flip: true,
                 label: l10n.watchShare,
                 tooltip: l10n.watchShare,
-                onTap: () async {
-                  await Clipboard.setData(ClipboardData(text: '${c.title} · ${c.authorName} — NAFAR'));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.watchLinkCopied)));
-                  }
-                }),
+                onTap: () => shareClip(context, c)),
           ]),
         ),
         // Bottom: who, what, which reading
@@ -349,6 +524,7 @@ class _ClipPageState extends ConsumerState<ClipPage> {
           right: 86,
           bottom: 28,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+            VerseStrip(clip: c),
             Row(children: <Widget>[
               Flexible(
                 child: InkWell(
@@ -415,6 +591,34 @@ class _ClipPageState extends ConsumerState<ClipPage> {
       ]),
     );
   }
+}
+
+/// Link to a clip: the browser's own address on the web, the configured public address on phones.
+String? clipLink(String id) {
+  final base = kIsWeb ? Uri.base.origin : AppConfig.publicAppUrl;
+  if (base.isEmpty) return null;
+  return '$base/#${Routes.watchClip(id)}';
+}
+
+/// Share to WhatsApp or anywhere: title, reference, author and link. Falls back to the clipboard.
+Future<void> shareClip(BuildContext context, WatchClip c) async {
+  final link = clipLink(c.id);
+  final text = <String>[
+    '${c.title} · ${c.authorName}',
+    if (c.reference != null) c.reference!,
+    if (link != null) link,
+    'NAFAR',
+  ].join('\n');
+  final messenger = ScaffoldMessenger.of(context);
+  final copied = context.l10n.watchLinkCopied;
+  try {
+    final r = await SharePlus.instance.share(ShareParams(text: text, subject: c.title));
+    if (r.status != ShareResultStatus.unavailable) return;
+  } on Object {
+    // no share sheet here (some desktop browsers): copy instead
+  }
+  await Clipboard.setData(ClipboardData(text: text));
+  messenger.showSnackBar(SnackBar(content: Text(copied)));
 }
 
 String _compact(int n) => n >= 1000000

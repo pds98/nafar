@@ -6,7 +6,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
-import 'feed_screen.dart';
+import 'explore_screen.dart';
 import 'live_hub_screen.dart';
 import 'watch_widgets.dart';
 
@@ -162,99 +162,16 @@ class CreatorScreen extends ConsumerWidget {
                   mainAxisSpacing: 6,
                 ),
                 itemCount: clips.clips.length,
-                itemBuilder: (_, i) => _ClipThumb(
+                itemBuilder: (_, i) => ClipThumb(
                   clip: clips.clips[i],
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => _CreatorPlayer(userId: userId, initial: i),
+                    builder: (_) => ClipsPlayer(source: creatorFeedProvider(userId), initial: i),
                   )),
                 ),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: NafarSpacing.xxl)),
         ]),
-      ),
-    );
-  }
-}
-
-class _ClipThumb extends StatelessWidget {
-  const _ClipThumb({required this.clip, required this.onTap});
-
-  final WatchClip clip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final poster = clip.posterUrl;
-    return InkWell(
-      key: Key('creator-clip-${clip.id}'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(NafarRadius.sm),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(NafarRadius.sm),
-        child: Stack(fit: StackFit.expand, children: <Widget>[
-          if (poster != null)
-            Image.network(poster, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const _ThumbFallback())
-          else
-            const _ThumbFallback(),
-          if (clip.audioOnly) const Center(child: Icon(Icons.graphic_eq, color: NafarBrand.goldLight, size: 30)),
-          PositionedDirectional(
-            start: 6,
-            end: 6,
-            bottom: 6,
-            child: Text(clip.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: NafarBrand.ivory, fontSize: 11, fontWeight: FontWeight.w700)),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _ThumbFallback extends StatelessWidget {
-  const _ThumbFallback();
-
-  @override
-  Widget build(BuildContext context) => const DecoratedBox(decoration: BoxDecoration(gradient: recitalGradient));
-}
-
-/// The creator's videos, full screen, swiped like the feed.
-class _CreatorPlayer extends ConsumerStatefulWidget {
-  const _CreatorPlayer({required this.userId, required this.initial});
-
-  final String userId;
-  final int initial;
-
-  @override
-  ConsumerState<_CreatorPlayer> createState() => _CreatorPlayerState();
-}
-
-class _CreatorPlayerState extends ConsumerState<_CreatorPlayer> {
-  late final PageController _pages = PageController(initialPage: widget.initial);
-  late int _current = widget.initial;
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final source = creatorFeedProvider(widget.userId);
-    final s = ref.watch(source);
-    return Scaffold(
-      backgroundColor: NafarColors.stage,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: NafarBrand.ivory),
-      body: PageView.builder(
-        controller: _pages,
-        scrollDirection: Axis.vertical,
-        itemCount: s.clips.length,
-        onPageChanged: (i) => setState(() => _current = i),
-        itemBuilder: (_, i) => ClipPage(clip: s.clips[i], active: i == _current, source: source),
       ),
     );
   }

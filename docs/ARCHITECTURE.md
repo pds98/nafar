@@ -472,6 +472,18 @@ chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/rec
   connecter avec), huit vidéos de couleurs avec un léger bruit de fond (aucune voix, aucun texte
   coranique), dont une « enfant » en son seul, et trois récitals (un en direct simulé, un demain, un sur
   code `DEMO2027`).
+- **Texte du Coran sous les vidéos** (`app/api/quran.py`, `GET /quran/verses`) : texte arabe uthmani
+  (lecture Hafs) et traductions publiées (français : Hamidullah ; anglais : Saheeh International), tirés du
+  paquet npm `quran-json` 3.1.2 (CC BY-SA 4.0, sources quranenc.com et tanzil.net) par
+  `tools/gen_quran_text.py`, qui vérifie 114 sourates, 6 236 versets et le nombre de versets de chaque
+  sourate. Rien n'est généré. Le wolof retombe sur le français, l'arabe n'a pas de traduction. **Aucun
+  texte Warsh** dans cette source : sous une vidéo Warsh, l'appli montre seulement la référence, jamais le
+  texte Hafs. À vérifier avant une sortie publique : les conditions d'usage des traductions de tanzil.net.
+- **Fil plus vivant** : filtres (riwaya, sourate, jeunes talents), bandeau « en direct maintenant »,
+  partage (WhatsApp et autres, lien `/#/feed/clips/<id>` ; `PUBLIC_APP_URL` pour l'appli installée),
+  page Explorer (talents vérifiés par ordre alphabétique, sélections de l'équipe). Les **sélections**
+  (`clip_collections`, migration `0016`) sont faites par `clip:review` dans la console (page Vidéos),
+  dans l'ordre choisi par l'équipe, jamais par popularité.
 - **Limites de cette version** : le son d'un récital en direct est simulé (tonalité de test) tant que
   la diffusion réelle n'est pas branchée ; la publication depuis la caméra du téléphone (WHIP) viendra
-  ensuite ; pas de sous-titres ni de traduction des versets.
+  ensuite ; les versets ne défilent pas encore au rythme de la voix (aucun minutage par verset).
