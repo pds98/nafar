@@ -765,5 +765,142 @@
   "connectErrBusy": "Un autre direct est déjà en cours dans ce salon.",
   "connectErrTooMany": "Vous avez atteint le nombre maximum de salons.",
   "connectErrBanned": "Votre accès à la communauté est suspendu.",
-  "connectErrHost": "Les modérateurs du salon choisissent qui anime les directs."
+  "connectErrHost": "Les modérateurs du salon choisissent qui anime les directs.",
+  "impactTitle": "Nafar Impact",
+  "impactMySpaceSubtitle": "Soutenir les daaras et leurs apprenants",
+  "impactHeadline": "Soutenir les daaras",
+  "impactIntro": "Chaque daara est vérifié par le comité avant d'apparaître. Aucune photo ni aucun nom d'enfant : un besoin dit combien d'apprenants il aide, jamais qui.",
+  "impactSimulated": "Promesses simulées : aucun argent ne circule",
+  "impactSimulatedShort": "Simulé",
+  "impactStatDaaras": "daaras vérifiés",
+  "impactStatOpen": "besoins ouverts",
+  "impactStatClosed": "besoins réalisés",
+  "impactNeedsTitle": "Besoins à soutenir",
+  "impactNoNeed": "Aucun besoin ouvert pour le moment.",
+  "impactMyPledges": "Mes promesses",
+  "impactDaarasTitle": "Daaras",
+  "impactNoDaara": "Aucun daara vérifié pour le moment.",
+  "impactRepresentCta": "Vous représentez un daara ?",
+  "impactMyDaaras": "Mon daara",
+  "impactRepresentHint": "Proposez-le au comité, puis publiez ses besoins.",
+  "impactPledgePromised": "Promis",
+  "impactPledgeCancelled": "Annulé",
+  "impactReportTitle": "Compte rendu du daara",
+  "impactCancelPledge": "Retirer ma promesse",
+  "impactCatFood": "Nourriture",
+  "impactCatBooks": "Corans et fournitures",
+  "impactCatLighting": "Éclairage",
+  "impactCatWater": "Eau",
+  "impactCatHealth": "Santé",
+  "impactCatShelter": "Abri et réparations",
+  "impactCatTeachers": "Soutien aux enseignants",
+  "impactCatOther": "Autre",
+  "impactNeedPending": "En attente du comité",
+  "impactNeedOpen": "Ouvert",
+  "impactNeedFunded": "Objectif atteint",
+  "impactNeedClosed": "Réalisé",
+  "impactNeedRejected": "Refusé",
+  "impactNeedWithdrawn": "Retiré",
+  "impactDaaraApproved": "Vérifié",
+  "impactDaaraRejected": "Refusé",
+  "impactDaaraSuspended": "Suspendu",
+  "impactDaaraPending": "En attente du comité",
+  "impactErrAboveRemaining": "Ce montant dépasse ce qui manque encore.",
+  "impactErrNotOpen": "Ce besoin n'accepte plus de promesses.",
+  "impactErrOwnDaara": "Vous ne pouvez pas soutenir votre propre daara.",
+  "impactErrTooManyDaaras": "Vous représentez déjà le nombre maximum de daaras.",
+  "impactErrTooManyNeeds": "Ce daara a déjà trop de besoins en cours.",
+  "impactErrHasPledges": "Des personnes ont déjà promis : clôturez avec un compte rendu.",
+  "impactErrPayments": "Les dons réels ne sont pas encore disponibles.",
+  "impactProgress": "{pledged} promis sur {target}",
+  "@impactProgress": {
+    "placeholders": {
+      "pledged": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "impactLearnersHelped": "Apprenants aidés : {count}",
+  "@impactLearnersHelped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "impactNeedTitle": "Besoin",
+  "impactPledgeThanks": "Merci ! Promesse de {amount} enregistrée (simulée).",
+  "@impactPledgeThanks": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "impactPledgeTitle": "Promettre un soutien",
+  "impactPledgeExplain": "Dans cette version, c'est une promesse : aucun paiement n'est demandé. Le daara voit seulement le total, jamais votre nom.",
+  "impactRemaining": "Il manque encore {amount}",
+  "@impactRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "impactOtherAmount": "Autre montant",
+  "impactPledgeCta": "Promettre (simulé)",
+  "impactDaaraTitle": "Daara",
+  "impactAboutLearners": "Environ {count} apprenants",
+  "@impactAboutLearners": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "impactTeachers": "Enseignants : {count}",
+  "@impactTeachers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "impactVerifiedByCommittee": "Vérifié par le comité NAFAR",
+  "impactNeedsOfDaara": "Ses besoins",
+  "impactProposeDaara": "Proposer un daara",
+  "impactRepIntro": "Le comité vérifie votre daara (souvent par une visite) avant qu'il apparaisse. Ensuite, chaque besoin est vérifié aussi. Ne publiez jamais de photo ni de nom d'enfant.",
+  "impactNoDaaraYet": "Vous n'avez pas encore proposé de daara.",
+  "impactCommitteeNote": "Note du comité : {note}",
+  "@impactCommitteeNote": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "impactWaitingCommittee": "Le comité va examiner votre demande.",
+  "impactAddNeed": "Ajouter un besoin",
+  "impactCloseNeed": "Clôturer avec un compte rendu",
+  "impactWithdrawNeed": "Retirer",
+  "impactFieldName": "Nom du daara",
+  "impactFieldCity": "Ville ou village",
+  "impactFieldRegion": "Région",
+  "impactFieldLearners": "Apprenants (environ)",
+  "impactFieldTeachers": "Enseignants",
+  "impactFieldDescription": "Description",
+  "impactCharterText": "Charte Impact : aucune photo ni aucun nom d'enfant ; des besoins honnêtes et vérifiables ; un compte rendu après chaque besoin ; le comité peut visiter le daara.",
+  "impactAdultConfirm": "J'ai 18 ans ou plus et je représente ce daara.",
+  "impactCharterAccept": "J'accepte la charte Impact.",
+  "impactSendToCommittee": "Envoyer au comité",
+  "impactNeedFormHint": "Un besoin précis et vérifiable. Le comité le vérifie avant qu'il apparaisse.",
+  "impactFieldNeedTitle": "Quel besoin ?",
+  "impactFieldCategory": "Catégorie",
+  "impactFieldTarget": "Montant nécessaire",
+  "impactFieldLearnersHelped": "Apprenants aidés",
+  "impactReportHint": "Dites simplement ce qui a été fait grâce au soutien. Les donateurs le liront. Pas de photo ni de nom d'enfant.",
+  "impactPublishReport": "Publier le compte rendu"
 }

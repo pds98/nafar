@@ -31,6 +31,10 @@ abstract final class Routes {
   static const talents = '/me/talents';
   static const talentsApply = '/me/talents/apply';
 
+  /// Nafar Impact: support daaras (simulated promises), represent a daara.
+  static const impact = '/me/impact';
+  static const impactMine = '/me/impact/mine';
+
   /// Entrance control (event staff).
   static const gates = '/me/gates';
 
@@ -46,6 +50,10 @@ abstract final class Routes {
       '$discover/rooms/${Uri.encodeComponent(id)}';
   static String connectLive(String roomId, String liveId) =>
       '${connectRoom(roomId)}/lives/${Uri.encodeComponent(liveId)}';
+  static String impactNeed(String id) =>
+      '$impact/needs/${Uri.encodeComponent(id)}';
+  static String impactDaara(String id) =>
+      '$impact/daaras/${Uri.encodeComponent(id)}';
   static String academyCourse(String id) =>
       '$quran/courses/${Uri.encodeComponent(id)}';
   static String academyEnrollment(String id) =>

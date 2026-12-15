@@ -14,11 +14,15 @@ from app.models import (
     ConnectStatus,
     CourseLevel,
     CourseStatus,
+    DaaraStatus,
     Decision,
     EnrollmentStatus,
     EventStatus,
     LiveStatus,
     MemberRole,
+    NeedCategory,
+    NeedStatus,
+    PledgeStatus,
     PostStatus,
     RelayStatus,
     ReportReason,
@@ -1206,3 +1210,109 @@ class RoomStatusIn(BaseModel):
 class ConnectBanIn(BaseModel):
     banned: bool
     reason: str = Field(default="", max_length=500)
+
+
+# ---------------------------------------------------------------- Nafar Impact
+class DaaraIn(BaseModel):
+    """Proposed by an adult who represents the daara. No child's name or photo, ever."""
+
+    name: str = Field(min_length=3, max_length=160)
+    region: str = Field(min_length=2, max_length=100)
+    city: str = Field(min_length=2, max_length=100)
+    description: str = Field(default="", max_length=3000)
+    riwayat: list[Riwaya] = Field(default_factory=list, max_length=2)
+    languages: list[Language] = Field(default_factory=list, max_length=4)
+    learners_count: int = Field(default=0, ge=0, le=5000)
+    teachers_count: int = Field(default=0, ge=0, le=500)
+    adult_confirmed: bool
+    charter_version: str = Field(max_length=20)
+
+
+class DaaraOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    region: str
+    city: str
+    description: str
+    riwayat: list[Riwaya]
+    languages: list[str]
+    learners_count: int
+    teachers_count: int
+    status: DaaraStatus
+    review_note: str  # empty for the public
+    open_needs: int
+    is_mine: bool
+    created_at: datetime
+    reviewed_at: datetime | None
+
+
+class DaaraReviewIn(BaseModel):
+    status: Literal["approved", "rejected", "suspended"]
+    note: str = Field(default="", max_length=1000)
+
+
+class NeedIn(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(default="", max_length=3000)
+    category: NeedCategory
+    target_xof: int = Field(ge=1000, le=50_000_000)
+    learners_helped: int = Field(default=0, ge=0, le=5000)
+
+
+class NeedOut(BaseModel):
+    id: uuid.UUID
+    daara_id: uuid.UUID
+    daara_name: str
+    region: str
+    city: str
+    title: str
+    description: str
+    category: NeedCategory
+    target_xof: int
+    pledged_xof: int  # simulated promises
+    learners_helped: int
+    status: NeedStatus
+    review_note: str  # empty for the public
+    report: str
+    is_mine: bool  # the caller represents this daara
+    created_at: datetime
+    opened_at: datetime | None
+    closed_at: datetime | None
+
+
+class DaaraDetailOut(BaseModel):
+    daara: DaaraOut
+    needs: list[NeedOut]
+
+
+class NeedReviewIn(BaseModel):
+    status: Literal["open", "rejected", "closed"]
+    note: str = Field(default="", max_length=1000)
+
+
+class NeedCloseIn(BaseModel):
+    report: str = Field(min_length=20, max_length=3000)
+
+
+class PledgeIn(BaseModel):
+    amount_xof: int = Field(ge=500, le=5_000_000)
+
+
+class PledgeOut(BaseModel):
+    id: uuid.UUID
+    amount_xof: int
+    status: PledgeStatus
+    simulated: bool
+    need: NeedOut
+    created_at: datetime
+    cancelled_at: datetime | None
+
+
+class ImpactSummaryOut(BaseModel):
+    """Platform-wide totals only (no per-daara comparison)."""
+
+    daaras: int
+    open_needs: int
+    closed_needs: int
+    pledged_xof: int
+    simulated: bool

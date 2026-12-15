@@ -87,6 +87,14 @@ class MySpaceScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.talents),
           ),
+          ListTile(
+            key: const Key('my-space-impact'),
+            leading: const Icon(Icons.volunteer_activism_outlined),
+            title: Text(l10n.impactTitle),
+            subtitle: Text(l10n.impactMySpaceSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.impact),
+          ),
           if (me != null &&
               (me.hasRole('event_staff') || me.hasRole('platform_admin')))
             ListTile(
