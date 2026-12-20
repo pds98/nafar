@@ -10,6 +10,10 @@ abstract final class Routes {
   static const passwordLogin = '/login/password';
   static const register = '/register';
 
+  /// First launch: welcome pages (before sign-in), then "what touches you" (after).
+  static const welcome = '/welcome';
+  static const interests = '/interests';
+
   // Tabs
   /// Accueil: the recitation video feed (Nafar Watch).
   static const feed = '/feed';
@@ -57,7 +61,7 @@ abstract final class Routes {
   static const gates = '/me/gates';
 
   /// Routes reachable without a session.
-  static const Set<String> public = <String>{login, passwordLogin, register};
+  static const Set<String> public = <String>{login, passwordLogin, register, welcome};
 
   static String ticket(String id) => '$tickets/${Uri.encodeComponent(id)}';
   static String gate(String eventVenueId) =>

@@ -487,3 +487,21 @@ chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/rec
 - **Limites de cette version** : le son d'un récital en direct est simulé (tonalité de test) tant que
   la diffusion réelle n'est pas branchée ; la publication depuis la caméra du téléphone (WHIP) viendra
   ensuite ; les versets ne défilent pas encore au rythme de la voix (aucun minutage par verset).
+
+## 16. Premier lancement et design en mouvement
+
+- **Pages d'accueil** (`/welcome`, appli) : quatre pages avant la connexion, sur des images d'ambiance qui
+  bougent lentement (illustrations faites pour le prototype, personne reconnaissable, aucun enfant de
+  face), avec un ciel étoilé discret. « Commencer » mène à l'inscription, « J'ai déjà un compte » à la
+  connexion. Vues une seule fois par téléphone.
+- **« Qu'est-ce qui vous touche ? »** (`/interests`) : après la première connexion, la lecture préférée
+  (Hafs, Warsh ou les deux, qui devient le filtre de départ du fil) et des centres d'intérêt (récitations,
+  jeunes talents, récitals en direct, apprendre, daaras, grandes soirées). Gardé sur le téléphone
+  seulement (`shared_preferences`, `lib/core/prefs/app_prefs.dart`), modifiable dans Réglages ; les
+  centres d'intérêt serviront aux notifications.
+- **Mouvement** : écran de démarrage animé, transitions de pages douces (zoom-fondu ; iOS garde le
+  glissement natif). Toute animation passe par `NafarMotion.of` : coupée si le téléphone demande moins
+  d'animations.
+- **Constellation des Lumières** : dans un récital, chaque Lumière devient une étoile reliée aux autres ;
+  la vôtre brille en or. Silencieuse, et immobile pendant la récitation.
+

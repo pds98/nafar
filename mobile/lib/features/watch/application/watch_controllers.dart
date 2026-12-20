@@ -8,6 +8,7 @@ import '../../../core/models/live.dart';
 import '../../../core/models/watch.dart';
 import '../../academy/data/academy_repository.dart';
 import '../../live/data/live_player.dart';
+import '../../../core/prefs/app_prefs.dart';
 import '../data/watch_repository.dart';
 
 // ====================================================================== feed
@@ -43,9 +44,9 @@ class FeedState {
 /// The home feed: published recitations, newest first (never by popularity).
 class FeedController extends StateNotifier<FeedState> {
   /// The main feed; with [source], a fixed list (a creator's videos).
-  FeedController(this._repo, {Future<List<WatchClip>> Function()? source})
+  FeedController(this._repo, {Future<List<WatchClip>> Function()? source, FeedFilter filter = const FeedFilter()})
       : _source = source,
-        super(const FeedState()) {
+        super(FeedState(filter: filter)) {
     unawaited(load());
   }
 
@@ -135,7 +136,11 @@ class FeedController extends StateNotifier<FeedState> {
 }
 
 final feedControllerProvider =
-    StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(ref.watch(watchRepositoryProvider)));
+    StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(
+          ref.watch(watchRepositoryProvider),
+          // The reading chosen on first launch (Hafs, Warsh or both) is the feed's starting filter.
+          filter: FeedFilter(riwaya: ref.read(appPrefsProvider).riwaya),
+        ));
 
 /// A team selection, played like the feed.
 final collectionFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, id) {

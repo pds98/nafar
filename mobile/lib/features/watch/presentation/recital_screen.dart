@@ -7,6 +7,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../application/watch_controllers.dart';
 import 'watch_widgets.dart';
@@ -151,11 +152,15 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         ])
       else
         _speakButton(context, ctrl, r),
-      if (r.lights != null)
-        Padding(
-          padding: const EdgeInsets.only(top: NafarSpacing.sm),
-          child: Text(l10n.recitalLights(r.lights!), style: const TextStyle(color: NafarColors.onStageMuted)),
+      if (r.lights != null && r.lights! > 0) ...<Widget>[
+        const SizedBox(height: NafarSpacing.md),
+        // Silent: no sound, no counter race; still while the recitation is on.
+        LightsConstellation(count: r.lights!, mine: r.litByMe, still: r.recitationActive, height: 120),
+        Text(
+          r.litByMe ? '${l10n.lightsConstellation(r.lights!)} · ${l10n.lightsYours}' : l10n.lightsConstellation(r.lights!),
+          style: const TextStyle(color: NafarColors.onStageMuted),
         ),
+      ],
       const SizedBox(height: NafarSpacing.xl),
       Text(l10n.recitalChat, style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
       const SizedBox(height: NafarSpacing.sm),

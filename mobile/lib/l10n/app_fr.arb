@@ -1194,5 +1194,40 @@
         "type": "int"
       }
     }
-  }
+  },
+  "welcomeSkip": "Passer",
+  "welcome1Title": "Des voix qui touchent le cœur",
+  "welcome1Body": "Écoutez des récitations de talents, des daaras de Touba jusqu'à Montréal.",
+  "welcome2Title": "Chaque talent a sa place",
+  "welcome2Body": "Publiez votre récitation, suivez ceux qui vous inspirent. Ici, personne n'est classé.",
+  "welcome3Title": "En famille, où que vous soyez",
+  "welcome3Body": "Rejoignez un récital en direct depuis le salon, à Dakar, Paris ou Tokyo.",
+  "welcome4Title": "Les grandes soirées, sans bousculade",
+  "welcome4Body": "Réservez votre place gratuitement, ou regardez d'ici quand la salle est pleine.",
+  "welcomeStart": "Commencer",
+  "welcomeHaveAccount": "J'ai déjà un compte",
+  "interestsTitle": "Qu'est-ce qui vous touche ?",
+  "interestsSubtitle": "Deux choix rapides pour que l'accueil vous ressemble. Vous pourrez changer plus tard.",
+  "interestsRiwaya": "Votre lecture",
+  "interestsRiwayaBoth": "Les deux",
+  "interestsLike": "Ce que vous aimez",
+  "interestRecitations": "Récitations",
+  "interestYoung": "Jeunes talents",
+  "interestLive": "Récitals en direct",
+  "interestLearn": "Apprendre le Coran",
+  "interestDaaras": "Soutenir les daaras",
+  "interestNights": "Grandes soirées",
+  "interestsContinue": "C'est parti",
+  "interestsSaved": "Préférences enregistrées",
+  "settingsPreferences": "Mes préférences",
+  "lightsConstellation": "{count} lumières allumées en silence",
+  "@lightsConstellation": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lightsYours": "La vôtre brille en or",
+  "welcomeNext": "Suivant"
 }
