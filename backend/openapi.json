@@ -14728,6 +14728,52 @@
     }
    }
   },
+  "/assistant/ask": {
+   "post": {
+    "tags": [
+     "assistant"
+    ],
+    "summary": "Ask",
+    "operationId": "ask_assistant_ask_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AskIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AskOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -15183,6 +15229,66 @@
      "cancelled"
     ],
     "title": "ApplicationStatus"
+   },
+   "AskIn": {
+    "properties": {
+     "question": {
+      "type": "string",
+      "maxLength": 600,
+      "minLength": 2,
+      "title": "Question"
+     },
+     "lang": {
+      "type": "string",
+      "maxLength": 5,
+      "title": "Lang",
+      "default": "fr"
+     }
+    },
+    "type": "object",
+    "required": [
+     "question"
+    ],
+    "title": "AskIn"
+   },
+   "AskOut": {
+    "properties": {
+     "answer": {
+      "type": "string",
+      "title": "Answer"
+     },
+     "open": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "pillars",
+        "faith",
+        "wudu",
+        "salat",
+        "farata",
+        "times",
+        "makkah",
+        "waxtaan",
+        "quran",
+        "academy",
+        "feed",
+        "live",
+        "events",
+        "community",
+        "impact",
+        "talents"
+       ]
+      },
+      "type": "array",
+      "title": "Open"
+     }
+    },
+    "type": "object",
+    "required": [
+     "answer",
+     "open"
+    ],
+    "title": "AskOut"
    },
    "AssistedApplicationIn": {
     "properties": {

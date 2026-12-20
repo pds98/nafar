@@ -5,6 +5,7 @@ from app.api import (
     academy,
     allocation,
     applications,
+    assistant,
     auth,
     connect,
     dashboard,
@@ -41,7 +42,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
-          connect, impact, watch, recitals, quran, night, notifications, tours, media_gate):
+          connect, impact, watch, recitals, quran, night, notifications, tours, media_gate,
+          assistant):
     app.include_router(r.router)
 
 

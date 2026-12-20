@@ -1,0 +1,221 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/api/api_exception.dart';
+import 'package:nafar/features/learn/application/learn_controllers.dart';
+import 'package:nafar/features/learn/data/assistant_repository.dart';
+import 'package:nafar/features/learn/data/learn_content.dart';
+import 'package:nafar/features/learn/data/prayer_times.dart';
+import 'package:nafar/features/learn/data/voice.dart';
+import 'package:nafar/features/learn/data/waxtaan.dart';
+import 'package:nafar/features/learn/presentation/assistant_screen.dart';
+import 'package:nafar/features/learn/presentation/learn_screen.dart';
+import 'package:nafar/features/learn/presentation/learn_topic_screen.dart';
+import 'package:nafar/features/learn/presentation/prayer_times_screen.dart';
+import 'package:nafar/features/learn/presentation/waxtaan_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers.dart';
+
+class _FakeAssistant extends AssistantRepository {
+  _FakeAssistant({this.answer, this.error}) : super(Dio());
+
+  final AssistantAnswer? answer;
+  final ApiException? error;
+  final questions = <String>[];
+
+  @override
+  Future<AssistantAnswer> ask(String question, String lang) async {
+    questions.add('$lang:$question');
+    if (error != null) throw error!;
+    return answer!;
+  }
+}
+
+class _FakeVoice implements VoiceIO {
+  final spoken = <String>[];
+
+  @override
+  Future<bool> listen(String lang, {required void Function(String) onText, required void Function() onDone}) async {
+    onText('comment faire les ablutions');
+    return true;
+  }
+
+  @override
+  Future<void> stopListening() async {}
+
+  @override
+  Future<void> speak(String text, String lang) async => spoken.add('$lang:$text');
+
+  @override
+  Future<void> stopSpeaking() async {}
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  group('prayer times', () {
+    String at(PrayerCity c, DateTime t) {
+      final l = c.local(t);
+      return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+    }
+
+    test('Dakar, 20 December: close to published timetables', () {
+      final dakar = prayerCityById('dakar');
+      final d = prayerTimes(dakar, DateTime(2026, 12, 20));
+      // Published Dakar times for that day are about 06:13, 13:08, 16:20, 18:45, 19:57.
+      expect(at(dakar, d.times[Prayer.subh]!), '06:13');
+      expect(at(dakar, d.times[Prayer.dhuhr]!), '13:09');
+      expect(at(dakar, d.times[Prayer.maghrib]!), '18:46');
+      final order = Prayer.values.map((p) => d.times[p]!).toList();
+      for (var i = 1; i < order.length; i++) {
+        expect(order[i].isAfter(order[i - 1]), isTrue);
+      }
+    });
+
+    test('Paris in June still has a dawn and a night time (high latitude rule)', () {
+      final paris = prayerCityById('paris');
+      final d = prayerTimes(paris, DateTime(2026, 6, 21));
+      expect(d.times.values.every((t) => t.year == 2026), isTrue);
+      expect(d.times[Prayer.subh]!.isBefore(d.sunrise), isTrue);
+    });
+
+    test('daylight saving: Paris +1 in winter, +2 in summer; Montréal -5 / -4', () {
+      final paris = prayerCityById('paris'), mtl = prayerCityById('montreal');
+      expect(paris.offsetAt(DateTime.utc(2026, 12, 20)), 1);
+      expect(paris.offsetAt(DateTime.utc(2026, 7, 1)), 2);
+      expect(paris.offsetAt(DateTime.utc(2026, 3, 29, 0, 59)), 1);
+      expect(paris.offsetAt(DateTime.utc(2026, 3, 29, 1)), 2);
+      expect(mtl.offsetAt(DateTime.utc(2026, 12, 20)), -5);
+      expect(mtl.offsetAt(DateTime.utc(2026, 7, 1)), -4);
+      expect(mtl.offsetAt(DateTime.utc(2026, 3, 8, 7)), -4);
+      expect(mtl.offsetAt(DateTime.utc(2026, 11, 1, 6)), -5);
+    });
+
+    test('next prayer', () {
+      final s = prayerSchedule(prayerCityById('dakar'), DateTime.utc(2026, 12, 20, 15));
+      expect(s.next, Prayer.asr);
+      expect(s.untilNext!.inMinutes, inInclusiveRange(70, 90));
+      expect(prayerSchedule(prayerCityById('dakar'), DateTime.utc(2026, 12, 20, 23)).next, isNull);
+    });
+  });
+
+  group('content', () {
+    test('every language has the same guides, steps and actions', () {
+      final fr = learnTopics('fr');
+      for (final lang in <String>['en', 'ar', 'wo']) {
+        final other = learnTopics(lang);
+        expect(other.map((t) => t.id), fr.map((t) => t.id), reason: lang);
+        for (var i = 0; i < fr.length; i++) {
+          expect(other[i].sections.length, fr[i].sections.length, reason: '$lang ${fr[i].id}');
+          for (var j = 0; j < fr[i].sections.length; j++) {
+            final a = fr[i].sections[j].steps, b = other[i].sections[j].steps;
+            expect(b.length, a.length, reason: '$lang ${fr[i].id} section $j');
+            expect(b.map((s) => s.action), a.map((s) => s.action), reason: '$lang ${fr[i].id} section $j');
+            expect(b.map((s) => s.arabic), a.map((s) => s.arabic), reason: '$lang ${fr[i].id} section $j');
+          }
+        }
+      }
+      expect(fr.map((t) => t.id), LearnIds.guides);
+    });
+
+    test('offline assistant finds the right guide in every language', () {
+      expect(matchLearnPlaces('Comment faire les ablutions ?').first, LearnIds.wudu);
+      expect(matchLearnPlaces('How do I pray Maghrib?').first, LearnIds.salat);
+      expect(matchLearnPlaces('Naka laa war a jàpp ?').first, LearnIds.wudu);
+      expect(matchLearnPlaces('كيف أتوضأ للصلاة').contains(LearnIds.salat), isTrue);
+      expect(matchLearnPlaces('Je veux faire la Omra à La Mecque').first, LearnIds.makkah);
+      expect(matchLearnPlaces('waxtaan Serigne Sam Mbaye').first, LearnIds.waxtaan);
+      expect(matchLearnPlaces('bonjour'), isEmpty);
+    });
+
+    test('Waxtaan opens public YouTube searches', () {
+      expect(waxtaanSpeakers.first.url.toString(),
+          'https://www.youtube.com/results?search_query=Serigne+Sam+Mbaye+waxtaan');
+    });
+  });
+
+  group('screens', () {
+    testWidgets('menu: next prayer, guides, talks and assistant', (tester) async {
+      await tester.pumpWidget(testApp(const LearnScreen(), overrides: [
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 20, 15)),
+      ]));
+      await tester.pump();
+      expect(find.text("Apprendre l'islam"), findsWidgets);
+      expect(find.textContaining('Prochaine prière : Asr'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text("Les 5 piliers de l'islam"), 200);
+      expect(find.text("Les 5 piliers de l'islam"), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('learn-assistant')), 200);
+      expect(find.text('Waxtaan'), findsOneWidget);
+    });
+
+    testWidgets('ablutions guide in Wolof, numbered steps and Bismillah', (tester) async {
+      await tester.pumpWidget(testApp(const LearnTopicScreen(topicId: LearnIds.wudu), locale: const Locale('wo')));
+      await tester.pump();
+      expect(find.text('Jàpp (woudou)'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text(Formula.bismillah), findsOneWidget);
+    });
+
+    testWidgets('prayer guide offers Al-Fatiha in the reader, never its text', (tester) async {
+      await tester.pumpWidget(testApp(const LearnTopicScreen(topicId: LearnIds.salat)));
+      await tester.pump();
+      await tester.scrollUntilVisible(find.byKey(const Key('learn-action-fatiha')), 200);
+      expect(find.byKey(const Key('learn-action-fatiha')), findsOneWidget);
+    });
+
+    testWidgets('prayer times for Dakar, next one highlighted', (tester) async {
+      await tester.pumpWidget(testApp(const PrayerTimesScreen(), overrides: [
+        clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 20, 15)),
+      ]));
+      await tester.pump();
+      expect(find.text('Dakar'), findsWidgets);
+      expect(find.byKey(const Key('prayer-asr')), findsOneWidget);
+      expect(find.text('06:13'), findsOneWidget);
+    });
+
+    testWidgets('Waxtaan opens the speaker page', (tester) async {
+      final opened = <Uri>[];
+      await tester.pumpWidget(testApp(WaxtaanScreen(open: (u) async {
+        opened.add(u);
+        return true;
+      })));
+      await tester.tap(find.text('Oustaz Alioune Sall'));
+      expect(opened.single.queryParameters['search_query'], 'Oustaz Alioune Sall');
+    });
+
+    testWidgets('assistant: server answer, read aloud, suggested guide', (tester) async {
+      final voice = _FakeVoice();
+      final repo = _FakeAssistant(
+          answer: const AssistantAnswer(answer: 'On commence par l’intention.', open: <String>['wudu']));
+      await tester.pumpWidget(testApp(const AssistantScreen(), overrides: [
+        assistantRepositoryProvider.overrideWithValue(repo),
+        voiceProvider.overrideWithValue(voice),
+      ]));
+      await tester.enterText(find.byKey(const Key('assistant-question')), 'Comment faire les ablutions ?');
+      await tester.tap(find.byKey(const Key('assistant-ask')));
+      await tester.pumpAndSettle();
+      expect(repo.questions.single, 'fr:Comment faire les ablutions ?');
+      expect(find.text('On commence par l’intention.'), findsOneWidget);
+      expect(find.byKey(const Key('assistant-open-wudu')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('assistant-speak')));
+      await tester.pumpAndSettle();
+      expect(voice.spoken.single, 'fr:On commence par l’intention.');
+    });
+
+    testWidgets('assistant offline: answers from the guides', (tester) async {
+      final repo = _FakeAssistant(error: const ApiException(message: 'offline', code: 'assistant_offline'));
+      await tester.pumpWidget(testApp(const AssistantScreen(), overrides: [
+        assistantRepositoryProvider.overrideWithValue(repo),
+        voiceProvider.overrideWithValue(_FakeVoice()),
+      ]));
+      await tester.tap(find.byKey(const Key('assistant-mic')));
+      await tester.pump();
+      expect(find.text('comment faire les ablutions'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('assistant-mic'))); // stop: asks
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant-offline')), findsOneWidget);
+      expect(find.byKey(const Key('assistant-open-wudu')), findsOneWidget);
+    });
+  });
+}

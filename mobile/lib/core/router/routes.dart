@@ -57,6 +57,14 @@ abstract final class Routes {
   /// The Quran as a 3D book (Madani mushaf, Hafs), optionally open on [page].
   static const quranBook = '/quran/book';
   static String quranBookAt(int page) => '$quranBook?page=$page';
+
+  /// "Apprendre l'islam": pillars, ablutions, prayer, farata and sunna, Mecca guide, prayer
+  /// times, Waxtaan talks and the voice assistant.
+  static const learn = '/quran/islam';
+  static const learnTimes = '/quran/islam/times';
+  static const learnWaxtaan = '/quran/islam/waxtaan';
+  static const learnAsk = '/quran/islam/ask';
+  static String learnTopic(String id) => '$learn/guide/${Uri.encodeComponent(id)}';
   static const mySpace = '/me';
 
   // Under "Mon espace"

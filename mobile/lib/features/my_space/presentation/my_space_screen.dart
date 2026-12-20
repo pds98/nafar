@@ -91,6 +91,14 @@ class MySpaceScreen extends ConsumerWidget {
             onTap: () => context.go(Routes.discover),
           ),
           ListTile(
+            key: const Key('my-space-learn'),
+            leading: const Icon(Icons.mosque_outlined),
+            title: Text(l10n.learnTitle),
+            subtitle: Text(l10n.learnSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.go(Routes.learn),
+          ),
+          ListTile(
             key: const Key('my-space-mushaf'),
             leading: const Icon(Icons.auto_stories_outlined),
             title: Text(l10n.mushafOpen),
