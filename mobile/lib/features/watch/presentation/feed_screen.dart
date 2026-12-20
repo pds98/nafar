@@ -571,6 +571,7 @@ class _ClipPageState extends ConsumerState<ClipPage> {
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: <Widget>[
+              if (c.isReplay) GlassChip(l10n.replayBadge, icon: Icons.replay),
               GlassChip(riwayaLabel(c.riwaya)),
               if (c.reference != null) GlassChip(c.reference!),
               if (c.region.isNotEmpty) GlassChip(c.region, icon: Icons.place_outlined),

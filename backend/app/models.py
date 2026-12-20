@@ -19,6 +19,7 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -1461,11 +1462,13 @@ class Clip(Base):
     region: Mapped[str] = mapped_column(String(100), default="")
     features_minor: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    # Set for the replay of a recital (imported by the worker, reviewed like any video).
+    recital_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recitals.id", ondelete="SET NULL"), index=True)
     status: Mapped[ClipStatus] = mapped_column(_enum(ClipStatus, "clip_status"), default=ClipStatus.UPLOADING)
     status_reason: Mapped[str] = mapped_column(Text, default="")
     # upload (tus) and processing
-    upload_length: Mapped[int] = mapped_column(Integer)
-    upload_offset: Mapped[int] = mapped_column(Integer, default=0)
+    upload_length: Mapped[int] = mapped_column(BigInteger)
+    upload_offset: Mapped[int] = mapped_column(BigInteger, default=0)
     raw_path: Mapped[str | None] = mapped_column(String(300))
     video_key: Mapped[str | None] = mapped_column(String(300))  # mp4 (or m4a when sound only)
     poster_key: Mapped[str | None] = mapped_column(String(300))  # jpg; never for a clip with a child
@@ -1588,6 +1591,14 @@ class SpeakStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
+class RecitalBroadcast(str, enum.Enum):
+    """How the host sends the recital: from the app on their phone (WebRTC, not recordable),
+    or from an encoder such as OBS (RTMPS/SRT, can keep a replay)."""
+
+    PHONE = "phone"
+    ENCODER = "encoder"
+
+
 class Recital(Base):
     """A live recital anyone in the community can host, with a fixed number of places.
 
@@ -1600,6 +1611,7 @@ class Recital(Base):
         CheckConstraint("seats_taken >= 0 AND seats_taken <= capacity", name="recital_seats_within_capacity"),
         CheckConstraint("audience <> 'invite' OR invite_code IS NOT NULL", name="recital_invite_has_code"),
         CheckConstraint("slow_mode_s BETWEEN 0 AND 600", name="recital_slow_mode_range"),
+        CheckConstraint("broadcast = 'encoder' OR NOT keep_replay", name="recital_replay_needs_encoder"),
         Index("uq_recital_host_one_live", "host_id", unique=True, postgresql_where=text("status = 'live'")),
         Index("ix_recitals_status_time", "status", "scheduled_at"),
     )
@@ -1624,6 +1636,12 @@ class Recital(Base):
     provider: Mapped[str] = mapped_column(String(40), default="pending")
     provider_ref: Mapped[str] = mapped_column(String(120), default="")
     provider_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    broadcast: Mapped[RecitalBroadcast] = mapped_column(_enum(RecitalBroadcast, "recital_broadcast"),
+                                                        default=RecitalBroadcast.PHONE)
+    # Replay: recorded by the provider, imported as a video that a person reviews before anyone sees it.
+    keep_replay: Mapped[bool] = mapped_column(Boolean, default=False)
+    replay_state: Mapped[str] = mapped_column(String(20), default="")  # waiting|downloading|imported|none|failed
+    replay_ref: Mapped[str] = mapped_column(String(120), default="")  # provider recording id
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_by_moderator: Mapped[bool] = mapped_column(Boolean, default=False)

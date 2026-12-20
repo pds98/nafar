@@ -13,7 +13,10 @@ Rules
 - The host and the moderators they name can mute, take off stage, block someone (who loses their
   place), close the entries, slow the chat and block words. Platform moderators can end any recital.
 - No ranking anywhere: recitals are listed by time, never by audience.
-- Not recorded yet: the provider input is deleted after the end (worker).
+- Sent from the host's phone (WebRTC, played with WebRTC) or from an encoder such as OBS
+  (RTMPS/SRT, played with signed HLS). Only an encoder recital can keep a replay: the worker imports
+  the recording as a video that a person reviews before anyone sees it (sound only if a child spoke),
+  then the provider input and its recordings are deleted.
 """
 
 import logging
@@ -35,11 +38,14 @@ from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
+    Clip,
+    ClipStatus,
     ConnectProfile,
     Follow,
     Recital,
     RecitalAudience,
     RecitalBan,
+    RecitalBroadcast,
     RecitalMessage,
     RecitalModerator,
     RecitalSeat,
@@ -61,6 +67,7 @@ from app.schemas import (
     ChatPageOut,
     ConsentIn,
     HeartbeatIn,
+    IngestOut,
     InviteSpeakerIn,
     LightOut,
     ModerationNoteIn,
@@ -170,7 +177,10 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         lights=live_counters.lights(r.id) if on_air or r.status == RecitalStatus.ENDED else None,
         lit_by_me=on_air and live_counters.has_lit(r.id, p.id), my_seat=seat.state if seat else None,
         my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff, started_at=r.started_at,
-        ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"))
+        ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"),
+        broadcast=r.broadcast, keep_replay=r.keep_replay, replay_state=r.replay_state if staff else None,
+        replay_clip_id=db.scalar(select(Clip.id).where(Clip.recital_id == r.id, Clip.status == ClipStatus.PUBLISHED)
+                                 .limit(1)) if r.status == RecitalStatus.ENDED else None)
 
 
 def _consent(c: ConsentIn | None) -> str:
@@ -218,8 +228,10 @@ def create_recital(data: RecitalIn, p: Principal = Depends(current_principal), d
     if db.scalar(select(func.count()).select_from(Recital).where(
             Recital.host_id == p.id, Recital.status.in_(OPEN))) >= MAX_OPEN_RECITALS:
         raise conflict("too_many_recitals", f"At most {MAX_OPEN_RECITALS} planned recitals at a time")
+    if data.keep_replay and data.broadcast != RecitalBroadcast.ENCODER:
+        raise conflict("replay_needs_encoder", "A replay can only be kept when sending from an encoder (OBS)")
     ratelimit.hit("recital_create", str(p.id), limit=10, window_s=3600)
-    r = Recital(host_id=p.id, title=data.title.strip(), description=data.description.strip(),
+    r = Recital(broadcast=data.broadcast, keep_replay=data.keep_replay, host_id=p.id, title=data.title.strip(), description=data.description.strip(),
                 scheduled_at=data.scheduled_at, riwaya=data.riwaya, audience=data.audience, capacity=data.capacity,
                 speak_policy=data.speak_policy, invite_code=_code() if data.audience == RecitalAudience.INVITE else None,
                 blocked_words=[])
@@ -370,7 +382,7 @@ def start(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
     else:
         db.rollback()  # no row lock held during the provider call
         try:
-            ref = live_stream().create_live_input(f"NAFAR recital {r.id}", record=False)
+            ref = live_stream().create_live_input(f"NAFAR recital {r.id}", record=r.keep_replay)
         except StreamError:
             raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
         r = db.scalars(select(Recital).where(Recital.id == recital_id).with_for_update()).one()
@@ -404,12 +416,43 @@ def end(recital_id: uuid.UUID, data: ModerationNoteIn | None = None, p: Principa
     r.status = RecitalStatus.ENDED if r.status == RecitalStatus.LIVE else RecitalStatus.CANCELLED
     r.ended_at, r.recitation_active = utcnow(), False
     r.ended_by_moderator = not host
+    if r.keep_replay and r.status == RecitalStatus.ENDED and r.provider == "cloudflare":
+        r.replay_state = "waiting"  # the worker imports the recording for review
     db.execute(update(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.status.in_(OPEN_SPEAK))
                .values(status=SpeakStatus.DONE, decided_at=utcnow()))
     audit(db, p.id, "recital.ended", "recital", r.id, by_moderator=not host,
           reason=(data.reason if data else "").strip())
     db.commit()
     return _out(db, r, p)
+
+
+@router.get("/{recital_id}/ingest", response_model=IngestOut)
+def ingest(recital_id: uuid.UUID, request: Request, response: Response, p: Principal = Depends(current_principal),
+           db: Session = Depends(get_db)):
+    """Where the host sends the recital: the WHIP address for the phone, or encoder settings.
+    Host only, read from the provider each time (never stored), audited. Secret: like a password."""
+    r = _host(db, recital_id, p)
+    if r.status != RecitalStatus.LIVE:
+        raise conflict("not_live", "Start the recital first")
+    if r.provider != "cloudflare":
+        raise conflict("simulated", "This recital uses the simulated provider: there is nothing to send")
+    if get_settings().streaming_simulated:
+        raise DomainError(503, "stream_unavailable", "The live provider is switched off")
+    ratelimit.hit("recital_ingest", client_ip(request), limit=20, window_s=60)
+    ref, phone = r.provider_ref, r.broadcast == RecitalBroadcast.PHONE
+    db.rollback()
+    try:
+        i = live_stream().ingest(ref)
+    except StreamError:
+        raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
+    audit(db, p.id, "recital.ingest_viewed", "recital", recital_id)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    if phone:
+        return IngestOut(rtmps_url="", rtmps_key="", srt_url="", srt_stream_id="", srt_passphrase="",
+                         webrtc_url=i.webrtc_url)
+    return IngestOut(rtmps_url=i.rtmps_url, rtmps_key=i.rtmps_key, srt_url=i.srt_url,
+                     srt_stream_id=i.srt_stream_id, srt_passphrase=i.srt_passphrase)
 
 
 @router.put("/{recital_id}/recitation", response_model=RecitalOut)
@@ -441,6 +484,12 @@ def playback(recital_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
     else:
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(r.id, uuid.uuid4())
+    if r.provider == "cloudflare" and r.broadcast == RecitalBroadcast.PHONE:
+        if get_settings().streaming_simulated:
+            raise DomainError(503, "stream_unavailable", "The live provider is switched off")
+        url = live_stream().whep_url(r.provider_ref)
+        return PlaybackOut(token=token, expires_at=exp, master_url=url, webrtc_url=url,
+                           renditions=[RenditionOut(name="webrtc", kind="webrtc", kbps=0, url=url)], simulated=False)
     if r.provider == "cloudflare":
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")

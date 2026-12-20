@@ -128,14 +128,19 @@ class Playback {
     required this.expiresAt,
     required this.renditions,
     required this.simulated,
+    this.webrtcUrl,
   });
 
   factory Playback.fromJson(Json j) => Playback(
         token: jString(j, 'token'),
         expiresAt: jDate(j, 'expires_at') ?? DateTime.now(),
-        renditions: jList(j, 'renditions').map(Rendition.fromJson).toList(),
+        renditions: jList(j, 'renditions').where((r) => r['kind'] != 'webrtc').map(Rendition.fromJson).toList(),
         simulated: j['simulated'] != false,
+        webrtcUrl: jStringOrNull(j, 'webrtc_url'),
       );
+
+  /// WHEP address when the host sends from their phone: play it with WebRTC.
+  final String? webrtcUrl;
 
   final String token;
   final DateTime expiresAt;

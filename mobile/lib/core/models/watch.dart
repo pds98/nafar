@@ -45,6 +45,7 @@ class WatchClip {
     required this.followingAuthor,
     required this.canManage,
     required this.publishedAt,
+    this.recitalId,
   });
 
   factory WatchClip.fromJson(Json j) => WatchClip(
@@ -75,6 +76,7 @@ class WatchClip {
         followingAuthor: j['following_author'] == true,
         canManage: j['can_manage'] == true,
         publishedAt: jDate(j, 'published_at'),
+        recitalId: jStringOrNull(j, 'recital_id'),
       );
 
   final String id;
@@ -104,6 +106,10 @@ class WatchClip {
   final bool followingAuthor;
   final bool canManage;
   final DateTime? publishedAt;
+
+  /// The replay of this recital (reviewed by the team like any video).
+  final String? recitalId;
+  bool get isReplay => recitalId != null;
 
   /// "Al-Mulk · 1–5".
   String? get reference {
@@ -150,6 +156,7 @@ class WatchClip {
         followingAuthor: followingAuthor ?? this.followingAuthor,
         canManage: canManage,
         publishedAt: publishedAt,
+        recitalId: recitalId,
       );
 }
 
@@ -314,6 +321,10 @@ class Recital {
     required this.canHost,
     required this.canModerate,
     required this.simulated,
+    this.broadcast = 'phone',
+    this.keepReplay = false,
+    this.replayState,
+    this.replayClipId,
   });
 
   factory Recital.fromJson(Json j) {
@@ -347,8 +358,24 @@ class Recital {
       canHost: j['can_host'] == true,
       canModerate: j['can_moderate'] == true,
       simulated: j['simulated'] != false,
+      broadcast: jString(j, 'broadcast', 'phone'),
+      keepReplay: j['keep_replay'] == true,
+      replayState: jStringOrNull(j, 'replay_state'),
+      replayClipId: jStringOrNull(j, 'replay_clip_id'),
     );
   }
+
+  /// 'phone' (sent from the app, WebRTC) or 'encoder' (OBS, RTMPS/SRT).
+  final String broadcast;
+  final bool keepReplay;
+
+  /// Host and moderators: '', waiting, downloading, imported, none, failed.
+  final String? replayState;
+
+  /// Set once the team has published the replay.
+  final String? replayClipId;
+
+  bool get fromPhone => broadcast != 'encoder';
 
   final String id;
   final String hostId;
@@ -570,4 +597,26 @@ class ClipCollection {
   final String description;
   final int clips;
   final List<WatchClip> preview;
+}
+
+/// Where the host sends the recital (a secret, like a password). Read each time, never stored.
+class RecitalIngest {
+  const RecitalIngest({required this.webrtcUrl, required this.rtmpsUrl, required this.rtmpsKey,
+      required this.srtUrl, required this.srtStreamId, required this.srtPassphrase});
+
+  factory RecitalIngest.fromJson(Json j) => RecitalIngest(
+        webrtcUrl: jString(j, 'webrtc_url'),
+        rtmpsUrl: jString(j, 'rtmps_url'),
+        rtmpsKey: jString(j, 'rtmps_key'),
+        srtUrl: jString(j, 'srt_url'),
+        srtStreamId: jString(j, 'srt_stream_id'),
+        srtPassphrase: jString(j, 'srt_passphrase'),
+      );
+
+  final String webrtcUrl;
+  final String rtmpsUrl;
+  final String rtmpsKey;
+  final String srtUrl;
+  final String srtStreamId;
+  final String srtPassphrase;
 }

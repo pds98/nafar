@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/formatters.dart';
@@ -10,6 +11,7 @@ import '../../../core/theme/tokens.dart';
 import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../application/watch_controllers.dart';
+import 'rtc_view.dart';
 import 'watch_widgets.dart';
 
 /// A live recital for the audience, like a calm Twitch: the stage, the silent
@@ -63,8 +65,14 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           : ListView(
               padding: const EdgeInsets.only(bottom: NafarSpacing.xxl),
               children: <Widget>[
-                _Stage(recital: r, playing: s.playing, starting: s.starting, onPlay: ctrl.play, onStop: ctrl.stop,
-                    onStage: s.onStage),
+                _Stage(
+                    recital: r,
+                    playing: s.playing,
+                    starting: s.starting,
+                    onPlay: ctrl.play,
+                    onStop: ctrl.stop,
+                    onStage: s.onStage,
+                    video: s.playing && s.webrtc ? ctrl.remote : null),
                 Padding(
                   padding: const EdgeInsets.all(NafarSpacing.gutter),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
@@ -98,7 +106,19 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
   List<Widget> _body(BuildContext context, RecitalViewState s, RecitalController ctrl, Recital r) {
     final l10n = context.l10n;
     if (!r.open) {
-      return <Widget>[Text(l10n.recitalEnded, style: const TextStyle(color: NafarColors.onStageMuted))];
+      return <Widget>[
+        Text(l10n.recitalEnded, style: const TextStyle(color: NafarColors.onStageMuted)),
+        if (r.replayClipId != null) ...<Widget>[
+          const SizedBox(height: NafarSpacing.md),
+          FilledButton.icon(
+            key: const Key('recital-replay'),
+            style: _gold,
+            icon: const Icon(Icons.replay),
+            label: Text(l10n.replayWatch),
+            onPressed: () => context.push(Routes.watchClip(r.replayClipId!)),
+          ),
+        ],
+      ];
     }
     if (!r.canModerate && r.mySeat == null) {
       return <Widget>[
@@ -129,10 +149,13 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
             const Icon(Icons.wb_sunny_outlined, color: NafarBrand.gold),
             const SizedBox(width: NafarSpacing.md),
             Expanded(
-              child: Text.rich(TextSpan(children: <InlineSpan>[
-                TextSpan(text: '${l10n.recitalRecitationOn}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
-                TextSpan(text: l10n.recitalRecitationHint),
-              ]), style: const TextStyle(color: NafarBrand.ivory, height: 1.4)),
+              child: Text.rich(
+                  TextSpan(children: <InlineSpan>[
+                    TextSpan(
+                        text: '${l10n.recitalRecitationOn}. ', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    TextSpan(text: l10n.recitalRecitationHint),
+                  ]),
+                  style: const TextStyle(color: NafarBrand.ivory, height: 1.4)),
             ),
           ]),
         ),
@@ -157,7 +180,9 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         // Silent: no sound, no counter race; still while the recitation is on.
         LightsConstellation(count: r.lights!, mine: r.litByMe, still: r.recitationActive, height: 120),
         Text(
-          r.litByMe ? '${l10n.lightsConstellation(r.lights!)} · ${l10n.lightsYours}' : l10n.lightsConstellation(r.lights!),
+          r.litByMe
+              ? '${l10n.lightsConstellation(r.lights!)} · ${l10n.lightsYours}'
+              : l10n.lightsConstellation(r.lights!),
           style: const TextStyle(color: NafarColors.onStageMuted),
         ),
       ],
@@ -203,9 +228,8 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
                   maxLength: 300,
                   style: const TextStyle(color: NafarBrand.ivory),
                   decoration: InputDecoration(
-                    hintText: (s.chat?.slowModeS ?? 0) > 0
-                        ? l10n.recitalSlowMode(s.chat!.slowModeS)
-                        : l10n.recitalChatHint,
+                    hintText:
+                        (s.chat?.slowModeS ?? 0) > 0 ? l10n.recitalSlowMode(s.chat!.slowModeS) : l10n.recitalChatHint,
                     hintStyle: const TextStyle(color: NafarColors.onStageMuted),
                     counterText: '',
                     filled: true,
@@ -240,13 +264,19 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         minimumSize: const Size(0, 48));
     return switch (r.mySpeakStatus) {
       SpeakStatus.onStage => OutlinedButton(
-          key: const Key('recital-leave-stage'), style: outline, onPressed: ctrl.stopSpeaking,
+          key: const Key('recital-leave-stage'),
+          style: outline,
+          onPressed: ctrl.stopSpeaking,
           child: Text(l10n.recitalLeaveStage)),
       SpeakStatus.pending => OutlinedButton(
-          key: const Key('recital-cancel-ask'), style: outline, onPressed: ctrl.stopSpeaking,
+          key: const Key('recital-cancel-ask'),
+          style: outline,
+          onPressed: ctrl.stopSpeaking,
           child: Text(l10n.recitalAskSent)),
       SpeakStatus.invited => FilledButton(
-          key: const Key('recital-accept-invite'), style: _gold, onPressed: ctrl.acceptInvitation,
+          key: const Key('recital-accept-invite'),
+          style: _gold,
+          onPressed: ctrl.acceptInvitation,
           child: Text(l10n.recitalAcceptInvite)),
       _ => r.speakPolicy == SpeakPolicy.request && !r.canHost
           ? OutlinedButton(
@@ -269,7 +299,8 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         builder: (ctx, set) => Padding(
           padding: EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xl, NafarSpacing.gutter,
               MediaQuery.of(ctx).viewInsets.bottom + NafarSpacing.xl),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+          child:
+              Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
             Text(l10n.recitalAskSpeak, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: NafarSpacing.md),
             TextField(
@@ -299,7 +330,9 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
 }
 
 final _gold = FilledButton.styleFrom(
-    backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy, minimumSize: const Size(0, 48),
+    backgroundColor: NafarBrand.gold,
+    foregroundColor: NafarBrand.navy,
+    minimumSize: const Size(0, 48),
     textStyle: const TextStyle(fontWeight: FontWeight.w800));
 
 class _Card extends StatelessWidget {
@@ -328,8 +361,11 @@ class _Stage extends StatelessWidget {
     required this.onPlay,
     required this.onStop,
     required this.onStage,
+    this.video,
   });
 
+  /// The host's camera (sent from their phone), when playing.
+  final MediaStream? video;
   final Recital recital;
   final bool playing;
   final bool starting;
@@ -341,50 +377,70 @@ class _Stage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final r = recital;
+    final video = this.video;
     return Container(
-      height: 230,
+      height: video != null ? 300 : 230,
       decoration: const BoxDecoration(gradient: recitalGradient),
-      padding: const EdgeInsets.all(NafarSpacing.md),
+      padding: EdgeInsets.all(video != null ? 0 : NafarSpacing.md),
       child: Stack(children: <Widget>[
-        Row(children: <Widget>[
-          if (r.onAir) const LiveBadge(),
-          const SizedBox(width: 6),
-          if (r.recitationActive) GlassChip(l10n.recitalRecitationOn),
-          const Spacer(),
-          GlassChip(riwayaLabel(r.riwaya)),
-        ]),
-        Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-            Wrap(spacing: 10, alignment: WrapAlignment.center, children: <Widget>[
-              InitialsAvatar(r.hostName, size: 64),
-              for (final sp in onStage.take(4))
-                Stack(clipBehavior: Clip.none, children: <Widget>[
-                  InitialsAvatar(sp.displayName, size: 64, ring: false),
-                  if (sp.muted || sp.forMinor)
-                    Positioned(
-                      right: -4,
-                      bottom: -4,
-                      child: CircleAvatar(
-                        radius: 12,
-                        backgroundColor: NafarColors.stage,
-                        child: Icon(sp.muted ? Icons.mic_off : Icons.videocam_off,
-                            size: 14, color: NafarBrand.goldLight),
-                      ),
-                    ),
-                ]),
-            ]),
-            const SizedBox(height: NafarSpacing.md),
-            if (r.onAir && r.inside)
-              FilledButton.icon(
+        if (video != null) Positioned.fill(child: RtcStreamView(video, key: const Key('recital-video'))),
+        if (video != null)
+          Positioned(
+            left: NafarSpacing.md,
+            right: NafarSpacing.md,
+            bottom: NafarSpacing.md,
+            child: Row(children: <Widget>[
+              if (r.onAir) const LiveBadge(),
+              const Spacer(),
+              IconButton.filledTonal(
                 key: const Key('recital-listen'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0x33FAF8F1), foregroundColor: NafarBrand.ivory),
-                icon: Icon(playing ? Icons.stop : Icons.play_arrow),
-                label: Text(playing ? l10n.recitalStop : l10n.recitalListen),
-                onPressed: starting ? null : (playing ? onStop : onPlay),
+                onPressed: onStop,
+                icon: const Icon(Icons.stop),
               ),
+            ]),
+          )
+        else ...<Widget>[
+          Row(children: <Widget>[
+            if (r.onAir) const LiveBadge(),
+            const SizedBox(width: 6),
+            if (r.recitationActive) GlassChip(l10n.recitalRecitationOn),
+            const Spacer(),
+            GlassChip(riwayaLabel(r.riwaya)),
           ]),
-        ),
-        if (r.simulated && r.onAir) const Align(alignment: Alignment.bottomLeft, child: SimulatedBadge()),
+          Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+              Wrap(spacing: 10, alignment: WrapAlignment.center, children: <Widget>[
+                InitialsAvatar(r.hostName, size: 64),
+                for (final sp in onStage.take(4))
+                  Stack(clipBehavior: Clip.none, children: <Widget>[
+                    InitialsAvatar(sp.displayName, size: 64, ring: false),
+                    if (sp.muted || sp.forMinor)
+                      Positioned(
+                        right: -4,
+                        bottom: -4,
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: NafarColors.stage,
+                          child: Icon(sp.muted ? Icons.mic_off : Icons.videocam_off,
+                              size: 14, color: NafarBrand.goldLight),
+                        ),
+                      ),
+                  ]),
+              ]),
+              const SizedBox(height: NafarSpacing.md),
+              if (r.onAir && r.inside)
+                FilledButton.icon(
+                  key: const Key('recital-listen'),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0x33FAF8F1), foregroundColor: NafarBrand.ivory),
+                  icon: Icon(playing ? Icons.stop : Icons.play_arrow),
+                  label: Text(playing ? l10n.recitalStop : l10n.recitalListen),
+                  onPressed: starting ? null : (playing ? onStop : onPlay),
+                ),
+            ]),
+          ),
+          if (r.simulated && r.onAir) const Align(alignment: Alignment.bottomLeft, child: SimulatedBadge()),
+        ],
       ]),
     );
   }

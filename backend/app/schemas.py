@@ -26,6 +26,7 @@ from app.models import (
     PledgeStatus,
     PostStatus,
     RecitalAudience,
+    RecitalBroadcast,
     RecitalStatus,
     RelayStatus,
     ReportReason,
@@ -565,11 +566,12 @@ class IngestOut(BaseModel):
     srt_url: str
     srt_stream_id: str
     srt_passphrase: str
+    webrtc_url: str = ""  # WHIP: the host's phone publishes here (recitals sent from the app)
 
 
 class RenditionOut(BaseModel):
     name: str
-    kind: Literal["audio", "video"]
+    kind: Literal["audio", "video", "webrtc"]
     kbps: int
     url: str
 
@@ -582,6 +584,7 @@ class PlaybackOut(BaseModel):
     master_url: str
     renditions: list[RenditionOut]
     simulated: bool
+    webrtc_url: str | None = None  # WHEP: set when the host sends from their phone (play with WebRTC)
 
 
 class PlaybackIn(BaseModel):
@@ -1378,6 +1381,7 @@ class ClipOut(BaseModel):
     can_manage: bool
     published_at: datetime | None
     created_at: datetime
+    recital_id: uuid.UUID | None = None  # the replay of this recital
 
 
 class ClipCreatedOut(BaseModel):
@@ -1444,6 +1448,8 @@ class RecitalIn(BaseModel):
     audience: RecitalAudience = RecitalAudience.PUBLIC
     capacity: int = Field(ge=1, le=50000)
     speak_policy: SpeakPolicy = SpeakPolicy.REQUEST
+    broadcast: RecitalBroadcast = RecitalBroadcast.PHONE
+    keep_replay: bool = False  # encoder only: recorded, then reviewed by the team before publication
 
 
 class RecitalSettingsIn(BaseModel):
@@ -1488,6 +1494,10 @@ class RecitalOut(BaseModel):
     started_at: datetime | None
     ended_at: datetime | None
     simulated: bool
+    broadcast: RecitalBroadcast = RecitalBroadcast.PHONE
+    keep_replay: bool = False
+    replay_state: str | None = None  # host and moderators only
+    replay_clip_id: uuid.UUID | None = None  # once the team published the replay
 
 
 class RecitalJoinIn(BaseModel):

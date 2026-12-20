@@ -32,9 +32,13 @@ log = logging.getLogger("nafar.clips")
 
 MAX_UPLOAD_BYTES = 400 * 1024 * 1024  # a 10-minute phone video
 MAX_DURATION_S = 10 * 60
+MAX_REPLAY_DURATION_S = 3 * 3600  # the replay of a recital (imported by the worker, never uploaded)
+MAX_REPLAY_BYTES = 6 * 1024 * 1024 * 1024
 MIN_DURATION_S = 3
 FFMPEG_TIMEOUT_S = 900
 CLAIM_LEASE = timedelta(minutes=30)
+REPLAY_FFMPEG_TIMEOUT_S = 4 * 3600
+REPLAY_CLAIM_LEASE = timedelta(hours=5)
 
 
 class ClipError(Exception):
@@ -51,20 +55,25 @@ def _key(clip_id: uuid.UUID, ext: str) -> str:
     return f"clips/{digest.hexdigest()[:32]}.{ext}"
 
 
-def _run(args: list[str], stdout=subprocess.DEVNULL) -> subprocess.CompletedProcess:
+def _run(args: list[str], stdout=subprocess.DEVNULL, timeout: int = FFMPEG_TIMEOUT_S) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(args, stdout=stdout, stderr=subprocess.PIPE, timeout=FFMPEG_TIMEOUT_S, check=False)
+        return subprocess.run(args, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
         raise ClipError("unreadable") from e
 
 
-def _duration(path: Path) -> float:
+def _duration(path: Path, max_s: int = MAX_DURATION_S) -> float:
     """Duration of the decoded sound (never the uploader-controlled header)."""
     r = _run(["ffmpeg", "-nostdin", "-v", "error", *_SAFE_INPUT, "-i", str(path), "-map", "0:a:0",
-              "-t", str(MAX_DURATION_S + 1), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], stdout=subprocess.PIPE)
+              "-t", str(max_s + 1), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], stdout=subprocess.PIPE,
+             timeout=_timeout(max_s))
     if r.returncode != 0 or not r.stdout:
         raise ClipError("no_audio")
     return len(r.stdout) / 2 / 8000
+
+
+def _timeout(max_s: int) -> int:
+    return FFMPEG_TIMEOUT_S if max_s <= MAX_DURATION_S else REPLAY_FFMPEG_TIMEOUT_S
 
 
 def _has_video(path: Path) -> bool:
@@ -73,17 +82,18 @@ def _has_video(path: Path) -> bool:
     return r.returncode == 0
 
 
-def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool) -> tuple[str, str | None, float, bool]:
+def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool,
+              max_s: int = MAX_DURATION_S) -> tuple[str, str | None, float, bool]:
     """Write the watchable copy (and poster); return (video key, poster key, duration, audio_only)."""
     if shutil.which("ffmpeg") is None:
         raise RuntimeError("ffmpeg is required to process videos")
-    duration = _duration(raw)
+    duration = _duration(raw, max_s)
     if duration < MIN_DURATION_S:
         raise ClipError("too_short")
-    if duration > MAX_DURATION_S:
+    if duration > max_s:
         raise ClipError("too_long")
     audio_only = sound_only or not _has_video(raw)
-    limit = ["-t", str(MAX_DURATION_S + 1)]
+    limit = ["-t", str(max_s + 1)]
     clean = ["-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn", "-fflags", "+bitexact",
              "-movflags", "+faststart"]
     video_key = _key(clip_id, "m4a" if audio_only else "mp4")
@@ -96,7 +106,7 @@ def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool) ->
                 "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
                 "-ac", "2", "-f", "mp4"]
     r = _run(["ffmpeg", "-nostdin", "-v", "error", "-y", *_SAFE_INPUT, "-i", str(raw), *limit, *args, *clean,
-              str(out)])
+              str(out)], timeout=_timeout(max_s))
     if r.returncode != 0:
         out.unlink(missing_ok=True)
         raise ClipError("unreadable")
@@ -114,18 +124,20 @@ def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool) ->
     return video_key, poster_key, round(duration, 2), audio_only
 
 
-def _claim(db: Session) -> tuple[uuid.UUID, str, bool] | None:
+def _claim(db: Session) -> tuple[uuid.UUID, str, bool, bool] | None:
     now = utcnow()
     clip = db.scalars(select(Clip).where(
         Clip.status == ClipStatus.PROCESSING,
-        (Clip.claimed_at.is_(None)) | (Clip.claimed_at < now - CLAIM_LEASE))
+        (Clip.claimed_at.is_(None))
+        | ((Clip.recital_id.is_(None)) & (Clip.claimed_at < now - CLAIM_LEASE))
+        | ((Clip.recital_id.is_not(None)) & (Clip.claimed_at < now - REPLAY_CLAIM_LEASE)))
         .order_by(Clip.completed_at).limit(1).with_for_update(skip_locked=True)).first()
     if clip is None:
         return None
     clip.claimed_at = now
     raw = clip.raw_path or raw_relpath(clip.id)
     db.commit()
-    return clip.id, raw, clip.features_minor
+    return clip.id, raw, clip.features_minor, clip.recital_id is not None
 
 
 def _finish(db: Session, clip_id: uuid.UUID, outcome: tuple[str, str | None, float, bool] | ClipError) -> None:
@@ -156,11 +168,12 @@ def process_pending_clips(db: Session, limit: int = 5) -> int:
         claim = _claim(db)
         if claim is None:
             break
-        clip_id, raw_rel, minor = claim
+        clip_id, raw_rel, minor, replay = claim
         work = abs_path(f"work/{clip_id}")
         try:
-            outcome: tuple[str, str | None, float, bool] | ClipError = transcode(abs_path(raw_rel), work, clip_id,
-                                                                                 sound_only=minor)
+            outcome: tuple[str, str | None, float, bool] | ClipError = transcode(
+                abs_path(raw_rel), work, clip_id, sound_only=minor,
+                max_s=MAX_REPLAY_DURATION_S if replay else MAX_DURATION_S)
         except ClipError as e:
             outcome = e
         except OSError:

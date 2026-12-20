@@ -11666,6 +11666,55 @@
     }
    }
   },
+  "/recitals/{recital_id}/ingest": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Ingest",
+    "description": "Where the host sends the recital: the WHIP address for the phone, or encoder settings.\nHost only, read from the provider each time (never stored), audited. Secret: like a password.",
+    "operationId": "ingest_recitals__recital_id__ingest_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/recitals/{recital_id}/recitation": {
    "put": {
     "tags": [
@@ -14134,6 +14183,18 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "recital_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recital Id"
      }
     },
     "type": "object",
@@ -16653,6 +16714,11 @@
      "srt_passphrase": {
       "type": "string",
       "title": "Srt Passphrase"
+     },
+     "webrtc_url": {
+      "type": "string",
+      "title": "Webrtc Url",
+      "default": ""
      }
     },
     "type": "object",
@@ -17949,6 +18015,17 @@
      "simulated": {
       "type": "boolean",
       "title": "Simulated"
+     },
+     "webrtc_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Webrtc Url"
      }
     },
     "type": "object",
@@ -18233,6 +18310,15 @@
     ],
     "title": "RecitalAudience"
    },
+   "RecitalBroadcast": {
+    "type": "string",
+    "enum": [
+     "phone",
+     "encoder"
+    ],
+    "title": "RecitalBroadcast",
+    "description": "How the host sends the recital: from the app on their phone (WebRTC, not recordable),\nor from an encoder such as OBS (RTMPS/SRT, can keep a replay)."
+   },
    "RecitalIn": {
     "properties": {
      "title": {
@@ -18268,6 +18354,15 @@
      "speak_policy": {
       "$ref": "#/components/schemas/SpeakPolicy",
       "default": "request"
+     },
+     "broadcast": {
+      "$ref": "#/components/schemas/RecitalBroadcast",
+      "default": "phone"
+     },
+     "keep_replay": {
+      "type": "boolean",
+      "title": "Keep Replay",
+      "default": false
      }
     },
     "type": "object",
@@ -18471,6 +18566,38 @@
      "simulated": {
       "type": "boolean",
       "title": "Simulated"
+     },
+     "broadcast": {
+      "$ref": "#/components/schemas/RecitalBroadcast",
+      "default": "phone"
+     },
+     "keep_replay": {
+      "type": "boolean",
+      "title": "Keep Replay",
+      "default": false
+     },
+     "replay_state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replay State"
+     },
+     "replay_clip_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replay Clip Id"
      }
     },
     "type": "object",
@@ -18855,7 +18982,8 @@
       "type": "string",
       "enum": [
        "audio",
-       "video"
+       "video",
+       "webrtc"
       ],
       "title": "Kind"
      },

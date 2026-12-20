@@ -192,6 +192,8 @@ class WatchRepository {
     required int capacity,
     required SpeakPolicy speakPolicy,
     String description = '',
+    String broadcast = 'phone',
+    bool keepReplay = false,
   }) =>
       _call(() async {
         final res = await _dio.post<Object?>('/recitals', data: <String, dynamic>{
@@ -202,8 +204,16 @@ class WatchRepository {
           'audience': audience.wire,
           'capacity': capacity,
           'speak_policy': speakPolicy.wire,
+          'broadcast': broadcast,
+          'keep_replay': keepReplay,
         });
         return Recital.fromJson(asJson(res.data));
+      });
+
+  /// Where the host sends the recital (secret). Not cached.
+  Future<RecitalIngest> ingest(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/ingest');
+        return RecitalIngest.fromJson(asJson(res.data));
       });
 
   Future<Recital> settings(String id, Map<String, dynamic> changes) => _call(() async {

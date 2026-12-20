@@ -505,3 +505,30 @@ chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/rec
 - **Constellation des Lumières** : dans un récital, chaque Lumière devient une étoile reliée aux autres ;
   la vôtre brille en or. Silencieuse, et immobile pendant la récitation.
 
+## 17. Vrai direct : téléphone, OBS et replays
+
+Migration `0017`, tests `tests/test_replays.py` (serveur) et `test/watch_test.dart` (appli).
+
+- **Deux façons de diffuser** (choisies à la création du récital) :
+  - **depuis le téléphone** de l'hôte (`broadcast = phone`) : WebRTC, norme WHIP pour envoyer et WHEP
+    pour regarder (Cloudflare Stream). Caméra et micro, ou le son seul. Le fournisseur ne peut ni
+    enregistrer ni servir en HLS ce type d'entrée : pas de replay.
+  - **depuis un logiciel** comme OBS (`broadcast = encoder`) : RTMPS ou SRT, lecture HLS signée.
+    Seul ce mode peut **garder un replay** (`keep_replay`).
+- **Adresse d'envoi** (`GET /recitals/{id}/ingest`) : réservée à l'hôte, lue chez le fournisseur à chaque
+  fois, jamais gardée ni mise en cache, inscrite au journal. Elle vaut un mot de passe.
+- **Lecture** : `POST /recitals/{id}/playback` donne `webrtc_url` (WHEP) pour un récital envoyé du
+  téléphone, sinon le lien HLS signé. Seules les personnes qui ont une place la reçoivent. Limite : le
+  fournisseur ne signe pas les adresses WHEP ; elles ne contiennent aucune donnée personnelle.
+- **Replay** (`app/services/replays.py`, tâche `replays` du worker) : après la fin, attendre
+  l'enregistrement, prendre le plus long, demander son MP4, le télécharger une fois (lien signé
+  `downloadable`, 6 Go au plus), puis en faire une vidéo de l'hôte (`clips.recital_id`) qui suit le
+  chemin normal : métadonnées retirées, **son seul si un enfant a été sur scène**, puis **vérification
+  par une personne** avant publication. Ensuite l'entrée et ses enregistrements sont supprimés chez le
+  fournisseur. États : `waiting`, `downloading`, `imported`, `none`, `failed`.
+- **Appli** : `lib/features/watch/data/webrtc_live.dart` (`flutter_webrtc`), panneau « Diffusion » dans
+  la régie, lecture image et son dans le récital, bouton « Voir le replay », badge « Replay » dans le fil.
+  En simulation (staging), la caméra s'allume chez l'hôte mais rien n'est envoyé.
+- **À faire avant le vrai direct** : compte Cloudflare Stream (environ 5 $ par mois plus la diffusion),
+  et sur iPhone et Android les autorisations caméra et micro quand les dossiers natifs seront générés.
+

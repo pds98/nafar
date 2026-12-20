@@ -6,6 +6,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
+import 'broadcast_panel.dart';
 import 'watch_widgets.dart';
 
 /// The host's control room (régie): start and end, the recitation switch,
@@ -84,6 +85,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         onEnd: () => _confirmEnd(ctrl),
                         onRecitation: ctrl.setRecitation,
                       ),
+                      if (r.onAir && r.canHost) BroadcastPanel(key: ValueKey<String>('bp-${r.id}'), recital: r),
                       _Section(title: l10n.regieRequests, count: s.requests.length),
                       if (s.requests.isEmpty)
                         _Empty(l10n.regieNoRequests)
@@ -317,7 +319,19 @@ class _Controls extends StatelessWidget {
     final l10n = context.l10n;
     final r = recital;
     if (r.status == RecitalStatus.ended || r.status == RecitalStatus.cancelled) {
-      return Text(l10n.recitalEnded, style: Theme.of(context).textTheme.titleMedium);
+      final replay = switch (r.replayState) {
+        'waiting' || 'downloading' => l10n.replayPreparing,
+        'imported' => l10n.replayInReview,
+        'none' || 'failed' => l10n.replayNone,
+        _ => null,
+      };
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+        Text(l10n.recitalEnded, style: Theme.of(context).textTheme.titleMedium),
+        if (r.keepReplay && r.replayClipId != null)
+          Text(l10n.replayPublished, key: const Key('regie-replay'))
+        else if (r.keepReplay && replay != null)
+          Text(replay, key: const Key('regie-replay')),
+      ]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
       Row(children: <Widget>[

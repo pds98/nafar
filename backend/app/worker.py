@@ -16,6 +16,7 @@ from app.services.clips import process_pending_clips
 from app.services.live import purge_live_inputs, purge_recital_inputs, purge_room_live_inputs, snapshot_lights
 from app.services.media import process_pending, purge_deletions
 from app.services.notifications import dispatch_outbox
+from app.services.replays import import_replays
 from app.services.reservations import release_expired
 
 log = logging.getLogger("nafar.worker")
@@ -23,7 +24,7 @@ log = logging.getLogger("nafar.worker")
 
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
-    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "clips": 0, "deleted": 0, "live_purged": 0}
+    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "clips": 0, "replays": 0, "deleted": 0, "live_purged": 0}
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)
@@ -52,6 +53,12 @@ def run_once() -> dict[str, int]:
             log.exception("process_pending failed")
     with SessionLocal() as db:
         try:
+            out["replays"] = import_replays(db)  # recordings of encoder recitals, imported for review
+        except Exception:
+            db.rollback()
+            log.exception("import_replays failed")
+    with SessionLocal() as db:
+        try:
             out["clips"] = process_pending_clips(db)  # recitation videos: watchable copy, then review
         except Exception:
             db.rollback()
@@ -76,7 +83,7 @@ def run_once() -> dict[str, int]:
             log.exception("purge_room_live_inputs failed")
     with SessionLocal() as db:
         try:
-            out["live_purged"] += purge_recital_inputs(db)  # community recitals: not recorded yet
+            out["live_purged"] += purge_recital_inputs(db)  # community recitals: after the replay, if any
         except Exception:
             db.rollback()
             log.exception("purge_recital_inputs failed")
@@ -92,7 +99,7 @@ def main() -> None:
     while True:
         try:
             out = run_once()
-            if out["expired"] or out["sent"] or out["media"] or out["clips"]:
+            if out["expired"] or out["sent"] or out["media"] or out["clips"] or out["replays"]:
                 log.info("pass done: %s", out)
         except Exception:  # e.g. the database is unreachable: log, wait, try again
             log.exception("worker pass failed")
