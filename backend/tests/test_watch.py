@@ -219,7 +219,7 @@ def test_verified_quran_text_under_recitations(client):
     ar = client.get("/quran/verses", params={"surah": 2, "first": 255, "lang": "ar"}).json()
     assert ar["translation_lang"] is None and ar["verses"][0]["translation"] is None
     wo = client.get("/quran/verses", params={"surah": 2, "first": 255, "lang": "wo"}).json()
-    assert wo["translation_lang"] == "fr"  # no verified Wolof translation yet
+    assert wo["translation_lang"] == "wo" and wo["verses"][0]["translation"].startswith("Yàlla")
     # Warsh: never Hafs text under a Warsh recitation
     w = client.get("/quran/verses", params={"surah": 1, "first": 1, "last": 7, "riwaya": "warsh"}).json()
     assert not w["available"] and w["verses"] == []
@@ -313,3 +313,41 @@ def test_free_human_recitations_never_mix_hafs_and_warsh(client):
         assert r["source"] in ("EveryAyah.com", "MP3Quran.net")
     alafasy = next(r for r in hafs if r["id"] == "alafasy")
     assert alafasy["url"].format(sss="067", aaa="001") == "https://everyayah.com/data/Alafasy_128kbps/067001.mp3"
+
+
+def test_the_mushaf_page_by_page(client):
+    index = client.get("/quran/pages").json()
+    assert index["pages"] == 604 and len(index["starts"]) == 604
+    assert index["starts"][:3] == [[1, 1], [2, 1], [2, 6]] and index["starts"][-1] == [112, 1]
+    assert "fr" in index["langs"] and "en" in index["langs"]
+    first = client.get("/quran/page/1").json()
+    assert [v["number"] for v in first["verses"]] == list(range(1, 8)) and first["juz"] == 1
+    assert first["surahs"] == [{"number": 1, "name_ar": first["surahs"][0]["name_ar"], "name_translit": "Al-Faatiha",
+                                "ayahs": 7, "starts": True, "basmala": None}]
+    v1 = first["verses"][0]
+    assert v1["text"].startswith("بِسۡمِ") and v1["translations"]["fr"].startswith("Au nom d'Allah")
+    assert v1["translations"]["en"].startswith("In the name of Allah")
+    assert v1["translations"]["wo"].startswith("Ci turu Yàlla")
+    assert index["langs"] == ["fr", "en", "wo"]
+    # Every verse is on exactly one page, in order.
+    seen = []
+    for p in (2, 3, 50, 582, 603, 604):
+        seen.append(client.get(f"/quran/page/{p}").json())
+    assert seen[0]["verses"][0] == {**seen[0]["verses"][0], "surah": 2, "number": 1}
+    assert seen[0]["verses"][-1]["number"] == 5 and seen[1]["verses"][0]["number"] == 6
+    assert seen[2]["surahs"][0]["number"] == 3 and seen[2]["surahs"][0]["starts"] and seen[2]["juz"] == 3
+    assert seen[2]["surahs"][0]["basmala"] == v1["text"]
+    assert seen[3]["verses"][0]["surah"] == 78 and seen[3]["juz"] == 30
+    last = seen[5]
+    assert [s["number"] for s in last["surahs"]] == [112, 113, 114] and all(s["starts"] for s in last["surahs"])
+    assert last["verses"][-1] == {**last["verses"][-1], "surah": 114, "number": 6}
+    from app.services import academy
+    assert sum(len(academy.page_verses(p)) for p in range(1, 605)) == 6236
+    assert client.get("/quran/page/605").status_code == 422
+
+
+def test_meanings_read_by_a_human_voice(client):
+    voices = client.get("/quran/meaning-voices").json()
+    assert voices and all(v["url"].startswith("https://") and "{aaa}" in v["url"] for v in voices)
+    en = next(v for v in voices if v["lang"] == "en")
+    assert en["name"] == "Ibrahim Walk" and en["translation"] == "Saheeh International"

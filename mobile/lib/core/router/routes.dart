@@ -53,6 +53,10 @@ abstract final class Routes {
   /// Read and listen to the Quran (the 114 surahs, Hafs or Warsh).
   static const mushaf = '/quran/read';
   static String mushafSurah(int surah, String riwaya) => '$mushaf/$surah?riwaya=$riwaya';
+
+  /// The Quran as a 3D book (Madani mushaf, Hafs), optionally open on [page].
+  static const quranBook = '/quran/book';
+  static String quranBookAt(int page) => '$quranBook?page=$page';
   static const mySpace = '/me';
 
   // Under "Mon espace"

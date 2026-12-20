@@ -18,8 +18,43 @@ class SurahMeta:
 
 
 @lru_cache
+def _raw() -> dict:
+    return json.loads(resources.files("app.data").joinpath("quran_surahs.json").read_text(encoding="utf-8"))
+
+
+@lru_cache
+def hafs_pages() -> tuple[tuple[int, int], ...]:
+    """The first verse (surah, verse) of each of the 604 pages of the Madani mushaf (Hafs)."""
+    return tuple((s, v) for s, v in _raw()["hafs_pages"])
+
+
+@lru_cache
+def hafs_juz() -> tuple[tuple[int, int], ...]:
+    """The first verse (surah, verse) of each of the 30 juz (Hafs)."""
+    return tuple((s, v) for s, v in _raw()["hafs_juz"])
+
+
+def juz_of(ref: tuple[int, int]) -> int:
+    return max(i + 1 for i, start in enumerate(hafs_juz()) if start <= ref)
+
+
+def page_verses(page: int) -> list[tuple[int, int]]:
+    """Every (surah, verse) printed on one page of the Madani mushaf, in reading order."""
+    pages = hafs_pages()
+    s, v = pages[page - 1]
+    end = pages[page] if page < len(pages) else (115, 1)
+    out = []
+    while (s, v) < end:
+        out.append((s, v))
+        v += 1
+        if v > surahs()[s - 1].ayahs[Riwaya.HAFS]:
+            s, v = s + 1, 1
+    return out
+
+
+@lru_cache
 def surahs() -> tuple[SurahMeta, ...]:
-    raw = json.loads(resources.files("app.data").joinpath("quran_surahs.json").read_text(encoding="utf-8"))
+    raw = _raw()
     return tuple(SurahMeta(n, ar, tr, {Riwaya.HAFS: hafs, Riwaya.WARSH: warsh})
                  for n, ar, tr, hafs, warsh in raw["surahs"])
 

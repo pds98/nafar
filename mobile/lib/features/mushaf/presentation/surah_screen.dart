@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/academy.dart';
 import '../../../core/models/mushaf.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../watch/presentation/verse_panel.dart' show verseMark;
 import '../../watch/presentation/watch_widgets.dart';
+import '../application/book_controllers.dart';
 import '../application/mushaf_controllers.dart';
 
 /// One surah: the verified text (Hafs) with its meaning, and a human reciter. With a per-verse
@@ -51,6 +54,18 @@ class _SurahBody extends ConsumerWidget {
       appBar: AppBar(
         title: Text('${meta.number}. ${meta.nameTranslit}'),
         actions: <Widget>[
+          if (riwaya == 'hafs')
+            IconButton(
+              key: const Key('mushaf-see-in-book'),
+              tooltip: l10n.bookSeeInBook,
+              icon: const Icon(Icons.auto_stories_outlined),
+              onPressed: () async {
+                final index = await ref.read(mushafIndexProvider.future);
+                if (context.mounted) {
+                  await context.push(Routes.quranBookAt(index.pageOf((surah: meta.number, verse: 1))));
+                }
+              },
+            ),
           Padding(
             padding: const EdgeInsets.only(right: NafarSpacing.gutter),
             child: Center(child: Text(meta.nameAr, textDirection: TextDirection.rtl, style: const TextStyle(

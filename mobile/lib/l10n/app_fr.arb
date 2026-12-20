@@ -1557,5 +1557,80 @@
   "mushafOpenHint": "114 sourates, grands récitateurs, Hafs et Warsh",
   "mushafAudioError": "La récitation ne se lance pas. Vérifiez votre connexion, puis réessayez.",
   "watchErrQuota": "Vous avez atteint la place prévue pour vos vidéos. Supprimez-en une pour en publier une autre.",
-  "watchErrServerFull": "Le serveur manque de place pour le moment. Réessayez un peu plus tard."
+  "watchErrServerFull": "Le serveur manque de place pour le moment. Réessayez un peu plus tard.",
+  "bookTitle": "Le Coran",
+  "bookSubtitle": "Mushaf de Médine · Hafs",
+  "bookTapToOpen": "Touchez le livre pour l'ouvrir",
+  "bookPage": "Page {page} sur {pages}",
+  "@bookPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "pages": {
+        "type": "int"
+      }
+    }
+  },
+  "bookPageShort": "Page {page}",
+  "@bookPageShort": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "bookJuz": "Juz' {juz}",
+  "@bookJuz": {
+    "placeholders": {
+      "juz": {
+        "type": "int"
+      }
+    }
+  },
+  "bookContents": "Sommaire",
+  "bookListenPage": "Écouter cette page",
+  "bookListenVerse": "Écouter",
+  "bookRepeat": "Répéter ×{count}",
+  "@bookRepeat": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bookMeaningVoice": "Écouter le sens",
+  "bookNoVoice": "Pas encore de voix humaine pour le sens dans cette langue.",
+  "bookNoWolof": "La traduction wolof vérifiée arrive bientôt.",
+  "bookNoTranslation": "Pas de traduction vérifiée dans cette langue.",
+  "bookVerseRef": "{surah}, verset {verse}",
+  "@bookVerseRef": {
+    "placeholders": {
+      "surah": {
+        "type": "String"
+      },
+      "verse": {
+        "type": "int"
+      }
+    }
+  },
+  "bookHint": "Touchez un verset pour le mettre en lumière · glissez pour tourner la page",
+  "bookClose": "Fermer",
+  "bookVoiceBy": "Lu par {name} ({translation}), diffusé gratuitement par {source}",
+  "@bookVoiceBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "translation": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "bookOpenHero": "Ouvrir le Coran",
+  "bookOpenHeroHint": "Le livre en 3D : feuilletez les 604 pages, touchez un verset pour sa traduction et sa récitation",
+  "bookSeeInBook": "Voir dans le livre"
 }

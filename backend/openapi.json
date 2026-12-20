@@ -13461,6 +13461,98 @@
     }
    }
   },
+  "/quran/pages": {
+   "get": {
+    "tags": [
+     "quran"
+    ],
+    "summary": "Page Index",
+    "description": "The 604 pages of the Madani mushaf (Hafs only: there is no verified Warsh text yet).",
+    "operationId": "page_index_quran_pages_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PageIndexOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/quran/page/{page}": {
+   "get": {
+    "tags": [
+     "quran"
+    ],
+    "summary": "Page",
+    "description": "One page of the mushaf: the verified Hafs text with every verified translation of its meaning.",
+    "operationId": "page_quran_page__page__get",
+    "parameters": [
+     {
+      "name": "page",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 604,
+       "minimum": 1,
+       "title": "Page"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PageOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/quran/meaning-voices": {
+   "get": {
+    "tags": [
+     "quran"
+    ],
+    "summary": "Meaning Voices",
+    "operationId": "meaning_voices_quran_meaning_voices_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/MeaningVoiceOut"
+         },
+         "type": "array",
+         "title": "Response Meaning Voices Quran Meaning Voices Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/events/{event_id}/tonight": {
    "get": {
     "tags": [
@@ -19243,6 +19335,40 @@
     "title": "ManifestOut",
     "description": "Signed staff list for offline gates.\n\n`payload` is a JSON string, signed as-is (no re-serialisation on the device):\n{\"format\", \"event_venue_id\", \"generated_at\", \"valid_tickets\": [ids], \"revoked_tickets\": [ids],\n \"codes\": [{\"hash\": pbkdf2 hex, \"tickets\": [ids by seat]}], \"code_iterations\"}.\nVerify `signature` (Ed25519, base64url) with the key from GET /tickets/signing-key."
    },
+   "MeaningVoiceOut": {
+    "properties": {
+     "lang": {
+      "type": "string",
+      "title": "Lang"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "translation": {
+      "type": "string",
+      "title": "Translation"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lang",
+     "name",
+     "translation",
+     "url",
+     "source"
+    ],
+    "title": "MeaningVoiceOut",
+    "description": "A human voice reading a translation of the meanings, verse by verse (never a synthetic voice).\n`url`: {sss} surah, {aaa} verse, both on 3 digits."
+   },
    "MemberRole": {
     "type": "string",
     "enum": [
@@ -20064,6 +20190,167 @@
      "code"
     ],
     "title": "OtpVerifyIn"
+   },
+   "PageIndexOut": {
+    "properties": {
+     "pages": {
+      "type": "integer",
+      "title": "Pages"
+     },
+     "starts": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Starts"
+     },
+     "langs": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Langs"
+     }
+    },
+    "type": "object",
+    "required": [
+     "pages",
+     "starts",
+     "langs"
+    ],
+    "title": "PageIndexOut",
+    "description": "Where each page begins, so that the app finds the page of any verse."
+   },
+   "PageOut": {
+    "properties": {
+     "page": {
+      "type": "integer",
+      "title": "Page"
+     },
+     "pages": {
+      "type": "integer",
+      "title": "Pages"
+     },
+     "juz": {
+      "type": "integer",
+      "title": "Juz"
+     },
+     "surahs": {
+      "items": {
+       "$ref": "#/components/schemas/PageSurahOut"
+      },
+      "type": "array",
+      "title": "Surahs"
+     },
+     "verses": {
+      "items": {
+       "$ref": "#/components/schemas/PageVerseOut"
+      },
+      "type": "array",
+      "title": "Verses"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     }
+    },
+    "type": "object",
+    "required": [
+     "page",
+     "pages",
+     "juz",
+     "surahs",
+     "verses",
+     "source"
+    ],
+    "title": "PageOut"
+   },
+   "PageSurahOut": {
+    "properties": {
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "name_ar": {
+      "type": "string",
+      "title": "Name Ar"
+     },
+     "name_translit": {
+      "type": "string",
+      "title": "Name Translit"
+     },
+     "ayahs": {
+      "type": "integer",
+      "title": "Ayahs"
+     },
+     "starts": {
+      "type": "boolean",
+      "title": "Starts"
+     },
+     "basmala": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Basmala"
+     }
+    },
+    "type": "object",
+    "required": [
+     "number",
+     "name_ar",
+     "name_translit",
+     "ayahs",
+     "starts",
+     "basmala"
+    ],
+    "title": "PageSurahOut",
+    "description": "A surah that has verses on the page; `starts` when its first verse is there (title + basmala)."
+   },
+   "PageVerseOut": {
+    "properties": {
+     "surah": {
+      "type": "integer",
+      "title": "Surah"
+     },
+     "number": {
+      "type": "integer",
+      "title": "Number"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "translations": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object",
+      "title": "Translations"
+     }
+    },
+    "type": "object",
+    "required": [
+     "surah",
+     "number",
+     "text",
+     "translations"
+    ],
+    "title": "PageVerseOut"
    },
    "PlaybackIn": {
     "properties": {

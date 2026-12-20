@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/mushaf/presentation/mushaf_screen.dart';
+import '../../features/mushaf/presentation/quran_book_screen.dart';
 import '../../features/mushaf/presentation/surah_screen.dart';
 import '../../features/academy/presentation/academy_screen.dart';
 import '../../features/academy/presentation/course_screen.dart';
@@ -276,6 +277,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                         ),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'book',
+                    builder: (_, state) =>
+                        QuranBookScreen(initialPage: int.tryParse(state.uri.queryParameters['page'] ?? '')),
                   ),
                   GoRoute(
                     path: 'courses/:courseId',
