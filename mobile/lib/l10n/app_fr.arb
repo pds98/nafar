@@ -382,7 +382,7 @@
   "livePlay": "Écouter",
   "liveStop": "Arrêter",
   "liveAudioError": "La lecture s'est interrompue (connexion ?). Touchez Écouter pour reprendre.",
-  "liveConnecting": "Connexion au direct…",
+  "liveConnecting": "Connexion…",
   "liveQuality": "Qualité audio",
   "liveQualityLow": "Économie · 48 kb/s (3G)",
   "liveQualityMid": "Standard · 96 kb/s",
@@ -1714,6 +1714,24 @@
   "bookOpenHero": "Ouvrir le Coran",
   "bookOpenHeroHint": "Le livre en 3D : feuilletez les 604 pages, touchez un verset pour sa traduction et sa récitation",
   "bookSeeInBook": "Voir dans le livre",
+  "learn3dOpen": "Voir en 3D, étape par étape",
+  "learn3dOpenHint": "Un guide en 3D montre chaque geste, mis en lumière.",
+  "learn3dStep": "Étape {n} sur {total}",
+  "@learn3dStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "learn3dPrev": "Précédent",
+  "learn3dNext": "Suivant",
+  "learn3dPlay": "Lecture automatique",
+  "learn3dPause": "Pause",
+  "learn3dDone": "Terminer",
   "liveFullScreen": "Plein écran",
   "liveWaitingHost": "L'image arrive dès que l'hôte diffuse.",
   "liveTapForSound": "Touchez pour le son",

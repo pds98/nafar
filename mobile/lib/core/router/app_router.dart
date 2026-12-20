@@ -10,6 +10,7 @@ import '../../features/academy/presentation/course_screen.dart';
 import '../../features/academy/presentation/enrollment_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/learn/presentation/assistant_screen.dart';
+import '../../features/learn/presentation/guide_3d_screen.dart';
 import '../../features/learn/presentation/learn_screen.dart';
 import '../../features/learn/presentation/learn_topic_screen.dart';
 import '../../features/learn/presentation/prayer_times_screen.dart';
@@ -298,6 +299,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: 'guide/:topic',
                         builder: (_, state) => LearnTopicScreen(topicId: state.pathParameters['topic']!),
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: '3d',
+                            parentNavigatorKey: rootKey, // full-screen
+                            builder: (_, state) => Guide3dScreen(topicId: state.pathParameters['topic']!),
+                          ),
+                        ],
                       ),
                     ],
                   ),
