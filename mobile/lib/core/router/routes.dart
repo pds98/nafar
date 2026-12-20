@@ -49,6 +49,10 @@ abstract final class Routes {
 
   /// "Coran" tab: Nafar Academy (courses, my learning).
   static const quran = '/quran';
+
+  /// Read and listen to the Quran (the 114 surahs, Hafs or Warsh).
+  static const mushaf = '/quran/read';
+  static String mushafSurah(int surah, String riwaya) => '$mushaf/$surah?riwaya=$riwaya';
   static const mySpace = '/me';
 
   // Under "Mon espace"

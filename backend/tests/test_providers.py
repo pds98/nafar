@@ -1,4 +1,4 @@
-"""Pilot providers: SMS routing and retries, bot check, object storage, Cloudflare Stream.
+"""Pilot providers: SMS routing and retries, bot check, object storage, self-hosted live (MediaMTX).
 
 No test reaches a real provider: HTTP calls go to httpx mock transports or fakes.
 """
@@ -9,10 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 import httpx
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
 
@@ -231,8 +228,11 @@ def test_real_providers_need_their_settings():
     with pytest.raises(RuntimeError, match="NAFAR_TURNSTILE_SECRET"):
         _check_providers(Settings(env="staging", sms_simulated=False, twilio_account_sid="a", twilio_auth_token="b",
                                   twilio_from="+1"))
-    with pytest.raises(RuntimeError, match="NAFAR_CLOUDFLARE_ACCOUNT_ID"):
+    with pytest.raises(RuntimeError, match="NAFAR_LIVE_PUBLIC_HOST"):
         _check_providers(Settings(streaming_simulated=False))
+    with pytest.raises(RuntimeError, match="32 characters"):
+        _check_providers(Settings(streaming_simulated=False, live_public_host="live.x", live_stream_secret="short",
+                                  mediamtx_api_password="p"))
     with pytest.raises(RuntimeError, match="NAFAR_S3_BUCKET"):
         _check_providers(Settings(storage_backend="s3"))
     with pytest.raises(RuntimeError, match="NAFAR_SMS_ROUTES is empty"):
@@ -242,16 +242,18 @@ def test_real_providers_need_their_settings():
     _check_providers(Settings())  # everything simulated: nothing required
 
 
-def test_the_signing_key_is_accepted_as_cloudflare_returns_it_or_as_plain_pem():
-    from app.providers.stream import load_signing_key
-
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                            serialization.NoEncryption())
-    assert load_signing_key(base64.b64encode(pem).decode()).key_size == 2048
-    assert load_signing_key(pem.decode()).key_size == 2048
-    with pytest.raises(RuntimeError):
-        load_signing_key("not a key")
+def test_live_keys_and_viewing_links_are_signed_and_expire(settings):
+    settings(live_stream_secret="k" * 40)
+    path = "rec/" + "a" * 24
+    key = stream_mod.publish_key(path)
+    assert stream_mod.check_publish_key(path, key)
+    assert not stream_mod.check_publish_key("rec/" + "b" * 24, key)  # one key per live
+    assert not stream_mod.check_publish_key("../etc/" + "a" * 24, key)
+    tok = stream_mod.read_token(path, 2_000_000_000)
+    assert stream_mod.check_read_token(path, tok, now=1_999_999_999)
+    assert not stream_mod.check_read_token(path, tok, now=2_000_000_001)  # expired
+    assert not stream_mod.check_read_token(path, tok.replace(tok[-1], "0" if tok[-1] != "0" else "1"))
+    assert not stream_mod.check_read_token(path, key)  # a publish key is not a viewing link
 
 
 def test_a_replaced_sign_in_code_is_never_sent(client):
@@ -376,76 +378,88 @@ def test_anonymised_auditions_go_to_the_bucket_and_raw_files_never_do(client, se
     assert fake.objects == {}
 
 
-# ------------------------------------------------------------------ live (Cloudflare Stream)
+# ------------------------------------------------------------------ live (MediaMTX, self-hosted)
 class FakeStream:
+    """The real MediaMTX provider, its control API mocked, recordings in a temporary folder."""
+
     def __init__(self):
-        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.public = key.public_key()
-        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                serialization.NoEncryption())
-        self.real = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(self.handler)))
-        self.real.customer, self.real.key_id, self.real._pem = "customer-demo", "kid1", base64.b64encode(pem).decode()
-        self.real.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
+        import tempfile
+
         self.calls = []
-        self.recordings = {"rec1", "rec2"}
-        self.recording_modes = []
+        self.real = stream_mod.MediaMTXStream(httpx.Client(base_url="http://mediamtx:9997",
+                                                           transport=httpx.MockTransport(self.handler)))
+        self.real.public = self.real.ingest_host = "live.example.org"
+        self.real.recordings_dir = Path(tempfile.mkdtemp(prefix="nafar-rec-"))
+        self.publishing = True
 
     def handler(self, req: httpx.Request):
         self.calls.append((req.method, req.url.path))
-        if req.method == "DELETE":
-            self.recordings.discard(req.url.path.rsplit("/", 1)[-1])
-            return httpx.Response(200, json={"success": True, "result": None})
-        if req.url.path.endswith("/videos"):  # one recording per page, as if paginated
-            page = sorted(self.recordings)[:1]
-            return httpx.Response(200, json={"success": True, "result": [{"uid": u} for u in page]})
-        if req.method == "POST":
-            body = json.loads(req.content)
-            assert body["recording"]["requireSignedURLs"] is True
-            self.recording_modes.append(body["recording"]["mode"])
-            return httpx.Response(200, json={"success": True, "result": {"uid": "live123"}})
-        return httpx.Response(200, json={"success": True, "result": {
-            "uid": "live123", "rtmps": {"url": "rtmps://live.cloudflare.com:443/live/", "streamKey": "KEY"},
-            "srt": {"url": "srt://live.cloudflare.com:778", "streamId": "SID", "passphrase": "PASS"}}})
+        if req.url.path.startswith("/v3/paths/get/"):
+            if not self.publishing:
+                return httpx.Response(404, json={"error": "path not found"})
+            return httpx.Response(200, json={"source": {"type": "srtConn", "id": "s1"}})
+        return httpx.Response(200, json={})
 
 
-def test_cloudflare_live_inputs_signed_playback_and_secret_ingest(client, settings):
+def _real_stream(settings):
     fake = FakeStream()
     stream_mod.set_stream(fake.real)
-    settings(streaming_simulated=False)
+    settings(streaming_simulated=False, live_stream_secret="k" * 40, mediamtx_api_password="api-pass")
+    return fake
+
+
+def test_mediamtx_paths_signed_playback_and_secret_ingest(client, settings):
+    _real_stream(settings)
     w = build_world(client)
     sid, media_team = _session(client, w)
-    assert ("POST", "/client/v4/accounts/acc/stream/live_inputs") in fake.calls
+    with SessionLocal() as db:
+        from app.models import LiveSession
+        path = db.scalars(select(LiveSession)).one().provider_ref
+    assert path.startswith("rec/")  # main stage: recorded for replays
 
     pb = client.post(f"/live-sessions/{sid}/playback").json()
     assert pb["simulated"] is False and pb["renditions"][0]["url"] == pb["master_url"]
-    host, token, rest = pb["master_url"].removeprefix("https://").split("/", 2)
-    assert host == "customer-demo.cloudflarestream.com" and rest == "manifest/video.m3u8"
-    claims = jwt.decode(token, fake.public, algorithms=["RS256"])
-    assert claims["sub"] == "live123" and claims["kid"] == "kid1"
-    assert abs(claims["exp"] - __import__("datetime").datetime.fromisoformat(pb["expires_at"]).timestamp()) < 2
-    assert "user" not in json.dumps(claims)
+    host, kind, token, rest = pb["master_url"].removeprefix("https://").split("/", 3)
+    assert host == "live.example.org" and kind == "hls" and rest == f"{path}/index.m3u8"
+    exp = __import__("datetime").datetime.fromisoformat(pb["expires_at"]).timestamp()
+    assert abs(int(token.split(".")[0]) - exp) < 2
+    # Caddy checks the link before every playlist and segment
+    gate = lambda uri: client.get("/internal/live-gate", headers={"X-Forwarded-Uri": uri}).status_code  # noqa: E731
+    assert gate(f"/hls/{token}/{path}/index.m3u8") == 200
+    assert gate(f"/hls/{token}/{path}/segment12.mp4?x=1") == 200
+    assert gate(f"/hls/{token}/rec/{'f' * 24}/index.m3u8") == 403  # another live
+    assert gate(f"/hls/1.{'0' * 32}/{path}/index.m3u8") == 403
+    assert gate("/hls/x") == 403
 
     assert client.get(f"/live-sessions/{sid}/ingest").status_code == 401
     listener = make_user()
     assert client.get(f"/live-sessions/{sid}/ingest", headers=listener.h).status_code == 403
     r = client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h)
-    assert r.status_code == 200 and r.json()["rtmps_key"] == "KEY" and r.headers["cache-control"] == "no-store"
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    key = stream_mod.publish_key(path)
+    assert r.json()["srt_stream_id"] == f"publish:{path}:nafar:{key}"
     with SessionLocal() as db:
         assert db.scalars(select(AuditLog).where(AuditLog.action == "live.ingest_viewed")).first() is not None
 
+    # MediaMTX asks before accepting the encoder
+    auth = lambda **b: client.post("/internal/mediamtx/auth", json={  # noqa: E731
+        "user": "", "password": "", "query": "", "ip": "1.2.3.4", **b}).status_code
+    assert auth(action="publish", protocol="rtmp", path=path, query=f"key={key}") == 200
+    assert auth(action="publish", protocol="srt", path=path, user="nafar", password=key) == 200
+    assert auth(action="publish", protocol="rtmp", path=path, query="key=wrong") == 401
+    assert auth(action="read", protocol="hls", path=path) == 200  # only reachable through Caddy
+    assert auth(action="read", protocol="rtsp", path=path) == 401
+    assert auth(action="read", protocol="rtmp", path=path, query=f"token={token}") == 200
+    assert auth(action="api", protocol="", path="", user="nafar", password="api-pass") == 200
+    assert auth(action="api", protocol="", path="", user="nafar", password="nope") == 401
+    assert auth(action="playback", protocol="", path=path) == 401
+    assert client.post("/internal/mediamtx/auth", content=b"not json").status_code == 401
 
-def test_simulated_sessions_have_no_ingest_and_provider_errors_are_clean(client, settings):
+
+def test_simulated_sessions_have_no_ingest(client, settings):
     w = build_world(client)
     sid, media_team = _session(client, w)
     assert client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h).json()["detail"]["code"] == "simulated"
-
-    broken = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(
-        lambda r: httpx.Response(500, json={"success": False, "errors": [{"message": "boom"}]}))))
-    stream_mod.set_stream(broken)
-    settings(streaming_simulated=False)
-    r = client.post(f"/events/{w.event_id}/live-sessions", headers=media_team.h,
-                    json={"title": "Soirée", "scheduled_at": "2027-03-01T20:00:00Z"})
-    assert r.status_code == 503 and r.json()["detail"]["code"] == "stream_unavailable"
 
 
 def test_first_administrator_is_granted_from_the_server(capsys):
@@ -506,23 +520,17 @@ def test_a_bucket_outage_never_leaves_a_withdrawn_voice_behind(client, settings)
 
 
 def test_the_kill_switch_stops_every_call_to_the_live_provider(client, settings):
-    fake = FakeStream()
-    stream_mod.set_stream(fake.real)
-    settings(streaming_simulated=False)
+    fake = _real_stream(settings)
     w = build_world(client)
     sid, media_team = _session(client, w)
-    settings(streaming_simulated=True)  # operator switches the provider off
+    settings(streaming_simulated=True)  # operator switches the live server off
     before = len(fake.calls)
     assert client.post(f"/live-sessions/{sid}/playback").json()["detail"]["code"] == "stream_unavailable"
     r = client.get(f"/live-sessions/{sid}/ingest", headers=media_team.h)
     assert r.status_code == 503 and len(fake.calls) == before
 
-    settings(streaming_simulated=False)
-    fake.real._pem = "not base64!"
-    assert client.post(f"/live-sessions/{sid}/playback").status_code == 503  # bad key: clean error, no 500
 
-
-def test_recordings_are_deleted_after_the_retention_period(client, settings):
+def test_an_ended_live_cannot_publish_and_recordings_go_after_retention(client, settings):
     from datetime import timedelta
 
     from sqlalchemy import update
@@ -530,32 +538,42 @@ def test_recordings_are_deleted_after_the_retention_period(client, settings):
     from app.models import LiveSession, utcnow
     from app.services.live import purge_live_inputs
 
-    fake = FakeStream()
-    stream_mod.set_stream(fake.real)
-    settings(streaming_simulated=False, stream_retention_days=30)
+    fake = _real_stream(settings)
+    settings(stream_retention_days=30)
     w = build_world(client)
     sid, media_team = _session(client, w)
+    with SessionLocal() as db:
+        path = db.scalars(select(LiveSession)).one().provider_ref
+    rec = fake.real.recordings_dir / path / "2026-12-20_20-00-00-000000.mp4"
+    rec.parent.mkdir(parents=True)
+    rec.write_bytes(b"recording")
     assert client.post(f"/live-sessions/{sid}/end", headers=media_team.h).status_code == 200
+    assert ("POST", "/v3/srtconns/kick/s1") in fake.calls  # the encoder is cut off
+    key = stream_mod.publish_key(path)
+    assert client.post("/internal/mediamtx/auth", json={
+        "action": "publish", "protocol": "rtmp", "path": path, "query": f"key={key}"}).status_code == 401
     with SessionLocal() as db:
         assert purge_live_inputs(db) == 0  # ended just now: kept for replays
         db.execute(update(LiveSession).values(ended_at=utcnow() - timedelta(days=31)))
         db.commit()
+        fake.publishing = False
         assert purge_live_inputs(db) == 1
         assert purge_live_inputs(db) == 0
         assert db.scalars(select(LiveSession)).one().provider_purged_at is not None
-    base = "/client/v4/accounts/acc/stream"
-    assert [c for c in fake.calls if c[0] == "DELETE"] == [
-        ("DELETE", f"{base}/rec1"), ("DELETE", f"{base}/rec2"), ("DELETE", f"{base}/live_inputs/live123")]
+    assert not rec.exists()
 
 
-def test_purging_twice_is_harmless_and_failed_deletions_do_not_block_the_queue(client):
+def test_purging_twice_is_harmless_and_failed_deletions_do_not_block_the_queue(client, settings):
     from app.models import StorageDeletion
     from app.services.media import purge_deletions
 
-    gone = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(
-        lambda r: httpx.Response(404, json={"success": False, "errors": [{"code": 10003}]}))))
-    gone.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
-    gone.purge("live123")  # input already deleted by an earlier run that stopped before recording it
+    fake = _real_stream(settings)
+    fake.publishing = False
+    fake.real.purge("rec/" + "c" * 24)  # nothing there any more: fine
+    down = stream_mod.MediaMTXStream(httpx.Client(base_url="http://mediamtx:9997", transport=httpx.MockTransport(
+        lambda r: (_ for _ in ()).throw(httpx.ConnectError("down")))))
+    down.recordings_dir = fake.real.recordings_dir
+    down.purge("rec/" + "c" * 24)  # MediaMTX unreachable: recordings are deleted anyway
 
     class Picky:
         def delete(self, key):
@@ -603,21 +621,22 @@ def test_room_lives_are_not_recorded_and_leave_nothing_at_the_provider(client, s
     from app.services.live import purge_room_live_inputs
     from tests.test_connect import member, room
 
-    fake = FakeStream()
-    stream_mod.set_stream(fake.real)
-    settings(streaming_simulated=False)
+    _real_stream(settings)
     host = member(client, "Hôte")
     r = room(client, host)
     live = client.post(f"/connect/rooms/{r['id']}/lives", headers=host.h, json={
         "title": "Veillée", "scheduled_at": datetime.now(timezone.utc).isoformat()}).json()
     on = client.post(f"/connect/lives/{live['id']}/start", headers=host.h).json()
-    assert on["status"] == "live" and not on["simulated"] and fake.recording_modes == ["off"]
+    assert on["status"] == "live" and not on["simulated"]
+    with SessionLocal() as db:
+        path = db.scalars(select(RoomLive)).one().provider_ref
+    assert path.startswith("live/")  # never recorded
     ingest = client.get(f"/connect/lives/{live['id']}/ingest", headers=host.h)
-    assert ingest.status_code == 200 and ingest.json()["rtmps_key"] == "KEY"
+    assert ingest.status_code == 200 and ingest.json()["rtmps_key"].endswith(f"?key={stream_mod.publish_key(path)}")
     viewer = member(client, "Spectateur")
     assert client.get(f"/connect/lives/{live['id']}/ingest", headers=viewer.h).status_code == 403
     pb = client.post(f"/connect/lives/{live['id']}/playback", headers=viewer.h).json()
-    assert pb["master_url"].startswith("https://customer-demo.cloudflarestream.com/")
+    assert pb["master_url"].startswith("https://live.example.org/hls/")
     with SessionLocal() as db:
         assert purge_room_live_inputs(db) == 0  # still on air
     client.post(f"/connect/lives/{live['id']}/end", headers=host.h)
@@ -625,4 +644,30 @@ def test_room_lives_are_not_recorded_and_leave_nothing_at_the_provider(client, s
         assert purge_room_live_inputs(db) == 1  # right after the end, no retention
         assert purge_room_live_inputs(db) == 0
         assert db.scalars(select(RoomLive)).one().provider_purged_at is not None
-    assert ("DELETE", "/client/v4/accounts/acc/stream/live_inputs/live123") in fake.calls
+
+
+def test_local_files_move_to_an_s3_store_in_one_command(settings, capsys):
+    from app.services.media import abs_path
+    from tools.migrate_storage import main
+
+    assert main([]) == 1  # still on the disk: nothing to do
+    settings(storage_backend="s3", s3_bucket="nafar-media")
+    fake = FakeS3()
+    storage_mod.set_storage(None)
+    for key in ("clips/a.mp4", "clips/a.jpg", "anon/b.m4a"):
+        f = abs_path(key)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x" * 10)
+    raw = abs_path("raw/clip-1.bin")
+    raw.parent.mkdir(parents=True, exist_ok=True)
+    raw.write_bytes(b"raw")
+    import tools.migrate_storage as mig
+    orig = mig.S3Storage
+    mig.S3Storage = lambda: orig(client=fake)
+    try:
+        assert main([]) == 0 and fake.objects == {}  # dry run
+        assert main(["--apply"]) == 0
+    finally:
+        mig.S3Storage = orig
+    assert {("nafar-media", "clips/a.mp4"), ("nafar-media", "anon/b.m4a")} <= set(fake.objects)
+    assert not abs_path("clips/a.mp4").exists() and raw.exists()  # raw uploads never leave the server

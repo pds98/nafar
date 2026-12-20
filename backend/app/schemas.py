@@ -1400,6 +1400,7 @@ class ClipIn(BaseModel):
     upload_length: int = Field(gt=0)
     features_minor: bool = False
     consent: ConsentIn | None = None  # required when a child appears: parent, guardian or teacher
+    private: bool = False  # kept for the author only (no review); can be made public later
 
     @model_validator(mode="after")
     def _ayahs(self):
@@ -1408,6 +1409,16 @@ class ClipIn(BaseModel):
         if self.ayah_from and self.ayah_to and self.ayah_from > self.ayah_to:
             raise ValueError("ayah_from must not be after ayah_to")
         return self
+
+
+class ClipVisibilityIn(BaseModel):
+    private: bool
+
+
+class QuotaOut(BaseModel):
+    used_bytes: int
+    quota_bytes: int
+    uploads_paused: bool  # the server is short of disk space: try again later
 
 
 class ClipOut(BaseModel):
@@ -1444,6 +1455,7 @@ class ClipOut(BaseModel):
     created_at: datetime
     recital_id: uuid.UUID | None = None  # the replay (or a highlight) of this recital
     kind: Literal["upload", "replay", "highlight"] = "upload"
+    private: bool = False
 
 
 class ClipCreatedOut(BaseModel):

@@ -56,6 +56,10 @@ def _key(clip_id: uuid.UUID, ext: str) -> str:
 
 
 def _run(args: list[str], stdout=subprocess.DEVNULL, timeout: int = FFMPEG_TIMEOUT_S) -> subprocess.CompletedProcess:
+    """ffmpeg at low priority: the API and the lives stay responsive while a video is converted.
+    The worker converts one video at a time (never several in parallel)."""
+    if shutil.which("nice"):
+        args = ["nice", "-n", "10", *args]
     try:
         return subprocess.run(args, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as e:
@@ -103,7 +107,8 @@ def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool,
         args = ["-vn", "-map", "0:a:0", "-ac", "1", "-ar", "44100", "-c:a", "aac", "-b:a", "96k", "-f", "mp4"]
     else:
         args = ["-map", "0:v:0", "-map", "0:a:0", "-vf", "scale=-2:'min(720,ih)'", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k",
+                "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+                "-threads", str(max(1, get_settings().ffmpeg_threads)), "-c:a", "aac", "-b:a", "96k",
                 "-ac", "2", "-f", "mp4"]
     r = _run(["ffmpeg", "-nostdin", "-v", "error", "-y", *_SAFE_INPUT, "-i", str(raw), *limit, *args, *clean,
               str(out)], timeout=_timeout(max_s))
@@ -157,7 +162,7 @@ def _finish(db: Session, clip_id: uuid.UUID, outcome: tuple[str, str | None, flo
         audit(db, None, "clip.unreadable", "clip", clip.id, reason=str(outcome))
     else:
         clip.video_key, clip.poster_key, clip.duration_s, clip.audio_only = outcome
-        clip.status = ClipStatus.PENDING_REVIEW
+        clip.status = ClipStatus.PRIVATE if clip.private else ClipStatus.PENDING_REVIEW
         audit(db, None, "clip.processed", "clip", clip.id, audio_only=clip.audio_only)
     db.commit()
 

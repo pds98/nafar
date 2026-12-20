@@ -1,189 +1,201 @@
-"""Live video provider: Cloudflare Stream.
+"""Live video provider: MediaMTX, self-hosted on the NAFAR server (free and open source).
 
-One live input per live session. The encoder in the venue (OBS, a hardware encoder) pushes RTMPS
-or SRT; listeners play HLS. Playback URLs are signed locally (RS256 with a Stream signing key),
-expire with NAFAR's own playback token and carry no user id. Ingest credentials are never stored
-by NAFAR: they are fetched from Cloudflare when a stream manager asks for them.
-NAFAR is audio-first: the encoder sends the recitation with a still picture (NAFAR card), apps
-play the audio and may hide the picture.
+One MediaMTX path per live: `rec/<id>` when it is recorded for a replay, `live/<id>` when it is not
+(MediaMTX records by path name, see deploy/staging/mediamtx.yml). Nothing is created in advance at
+MediaMTX: a path exists while someone publishes to it.
 
-Community recitals can also be sent from the host's phone with WebRTC (WHIP); viewers then play
-them with WebRTC too (WHEP). The provider cannot record or play such inputs over HLS, so a replay
-needs an encoder (RTMPS/SRT). A recording kept for a replay is downloaded once as MP4 (signed URL),
-processed and reviewed like any video, then deleted at the provider.
+  - The venue encoder (OBS...) publishes RTMP or SRT with a publish key; the host's phone publishes
+    WebRTC (WHIP). MediaMTX asks NAFAR before accepting any publish (/internal/mediamtx/auth): the key
+    must match AND the live must still be open in the database, so an ended live cannot restart.
+  - Viewers play HLS (encoder lives) or WebRTC (WHEP, phone lives) through Caddy at
+    `https://<live_public_host>/hls/<token>/...` or `/webrtc/<token>/...`. Caddy asks NAFAR whether
+    the token is valid for that path before every request (/internal/live-gate). Tokens expire.
+  - MediaMTX never transcodes (it repackages only): a recording is converted once, by the worker,
+    with ffmpeg, like any uploaded video.
+
+Publish keys are derived from NAFAR_LIVE_STREAM_SECRET (HMAC of the path): never stored.
 """
 
-import base64
+import hashlib
+import hmac
+import logging
+import re
+import secrets
+import shutil
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
-import jwt
 
 from app.config import get_settings
+
+log = logging.getLogger("nafar.stream")
+
+PROVIDER = "mediamtx"  # value of provider columns for a real live
+PATH_RE = re.compile(r"^(rec|live)/[0-9a-f]{24}$")
+SETTLED_S = 60  # a recording file untouched for this long is complete
 
 
 class StreamError(Exception):
     pass
 
 
-def load_signing_key(value: str):
-    """Cloudflare returns the key's PEM base64-encoded ("pem" field); a plain PEM is accepted too."""
-    from cryptography.hazmat.primitives.serialization import load_pem_private_key
-
-    text = value.strip()
-    try:
-        pem = text.encode() if text.startswith("-----BEGIN") else base64.b64decode(text, validate=True)
-        return load_pem_private_key(pem, password=None)
-    except (ValueError, TypeError) as e:
-        raise RuntimeError("NAFAR_CLOUDFLARE_STREAM_KEY_PEM is not a usable signing key") from e
-
-
 @dataclass
 class Ingest:
-    rtmps_url: str
-    rtmps_key: str
+    rtmps_url: str  # field names kept for the apps: RTMP server URL (OBS "Server")
+    rtmps_key: str  # OBS "Stream key"
     srt_url: str
     srt_stream_id: str
     srt_passphrase: str
-    webrtc_url: str = ""  # WHIP publish URL (a credential: its secret is in the URL)
+    webrtc_url: str = ""  # WHIP publish URL (a credential: its key is in the URL)
 
 
 @dataclass
 class Recording:
-    uid: str
+    uid: str  # file path relative to the recordings folder
     ready: bool
-    duration_s: float
+    duration_s: float  # size in bytes stands in for length when comparing recordings of one live
 
 
-class CloudflareStream:
-    API = "https://api.cloudflare.com/client/v4/accounts/{account}/stream"
+def _sig(purpose: str, msg: str, n: int = 32) -> str:
+    key = get_settings().live_stream_secret.encode()
+    return hmac.new(key, f"nafar-live:{purpose}:{msg}".encode(), hashlib.sha256).hexdigest()[:n]
 
+
+def publish_key(path: str) -> str:
+    return _sig("publish", path)
+
+
+def read_token(path: str, expires_at: int) -> str:
+    return f"{int(expires_at)}.{_sig('read', f'{path}:{int(expires_at)}')}"
+
+
+def check_publish_key(path: str, key: str) -> bool:
+    return bool(PATH_RE.match(path)) and bool(key) and hmac.compare_digest(publish_key(path), key)
+
+
+def check_read_token(path: str, token: str, now: float | None = None) -> bool:
+    if not PATH_RE.match(path) or "." not in token:
+        return False
+    exp, _, _sig_part = token.partition(".")
+    if not exp.isdigit() or int(exp) < (now or time.time()):
+        return False
+    return hmac.compare_digest(read_token(path, int(exp)), token)
+
+
+class MediaMTXStream:
     def __init__(self, client: httpx.Client | None = None):
         s = get_settings()
-        self.base = self.API.format(account=s.cloudflare_account_id)
-        self.customer = s.cloudflare_stream_customer_code
-        self.key_id = s.cloudflare_stream_key_id
-        self._pem = s.cloudflare_stream_key_pem
-        self.client = client or httpx.Client(timeout=10.0, headers={
-            "Authorization": f"Bearer {s.cloudflare_stream_token}"})
+        self.public = s.live_public_host
+        self.ingest_host = s.live_ingest_host or s.live_public_host
+        self.recordings_dir = Path(s.recordings_dir)
+        self.client = client or httpx.Client(base_url=s.mediamtx_api_url, timeout=5.0,
+                                             auth=("nafar", s.mediamtx_api_password))
 
-    def _call(self, method: str, path: str, **kw) -> dict:
-        try:
-            resp = self.client.request(method, f"{self.base}{path}", **kw)
-        except httpx.HTTPError as e:
-            raise StreamError(f"cloudflare network error: {type(e).__name__}") from e
-        if resp.status_code == 404 and (method == "DELETE" or path.endswith("/videos")):
-            return {}  # already gone: purging twice is fine
-        try:
-            body = resp.json()
-        except ValueError:
-            body = {}
-        if not isinstance(body, dict):
-            body = {}
-        if resp.status_code >= 300 or not isinstance(body, dict) or not body.get("success", False):
-            errors = body.get("errors") or resp.text[:200]
-            raise StreamError(f"cloudflare {resp.status_code}: {errors}")
-        return body.get("result") or {}
-
+    # ---------------------------------------------------------------- inputs
     def create_live_input(self, name: str, record: bool = True) -> str:
-        """`record`: main stage lives are recorded for replays (validated before any publication),
-        playable only with a signed URL. Room lives are never recorded."""
-        result = self._call("POST", "/live_inputs", json={
-            "meta": {"name": name[:100]},
-            "recording": {"mode": "automatic" if record else "off", "requireSignedURLs": True,
-                          "timeoutSeconds": 60},
-        })
-        return result["uid"]
+        """`record`: main stage lives and recitals with a replay are recorded (validated before any
+        publication). Room lives are never recorded. `name` is only for logs."""
+        path = f"{'rec' if record else 'live'}/{secrets.token_hex(12)}"
+        log.info("live path %s for %s", path, name[:100])
+        return path
 
     def delete_live_input(self, uid: str) -> None:
-        self._call("DELETE", f"/live_inputs/{uid}")
+        self.stop(uid)
+
+    def stop(self, uid: str) -> None:
+        """Disconnect whoever still publishes to the path (best effort: MediaMTX refuses them anyway
+        once the live is closed in the database)."""
+        try:
+            r = self.client.get(f"/v3/paths/get/{uid}")
+            if r.status_code == 404:
+                return
+            r.raise_for_status()
+            src = (r.json() or {}).get("source") or {}
+        except (httpx.HTTPError, ValueError) as e:
+            raise StreamError(f"mediamtx api: {type(e).__name__}") from e
+        kinds = {"rtmpConn": "rtmpconns", "rtmpsConn": "rtmpconns", "srtConn": "srtconns",
+                 "webRTCSession": "webrtcsessions", "rtspSession": "rtspsessions", "rtspsSession": "rtspsessions"}
+        kind = kinds.get(str(src.get("type", "")))
+        if kind and src.get("id"):
+            try:
+                self.client.post(f"/v3/{kind}/kick/{src['id']}")
+            except httpx.HTTPError as e:
+                raise StreamError(f"mediamtx kick: {type(e).__name__}") from e
 
     def ingest(self, uid: str) -> Ingest:
-        r = self._call("GET", f"/live_inputs/{uid}")
-        rtmps, srt, rtc = r.get("rtmps") or {}, r.get("srt") or {}, r.get("webRTC") or {}
-        return Ingest(rtmps.get("url", ""), rtmps.get("streamKey", ""), srt.get("url", ""),
-                      srt.get("streamId", ""), srt.get("passphrase", ""), rtc.get("url", ""))
+        app, _, name = uid.partition("/")
+        key = publish_key(uid)
+        return Ingest(rtmps_url=f"rtmp://{self.ingest_host}:1935/{app}", rtmps_key=f"{name}?key={key}",
+                      srt_url=f"srt://{self.ingest_host}:8890",
+                      srt_stream_id=f"publish:{uid}:nafar:{key}", srt_passphrase="",
+                      webrtc_url=f"https://{self.public}/webrtc/{key}/{uid}/whip")
 
-    def whep_url(self, uid: str) -> str:
-        """WebRTC playback of a phone-sent input (the provider does not sign these)."""
-        return f"https://{self.customer}.cloudflarestream.com/{uid}/webRTC/play"
+    # ---------------------------------------------------------------- playback
+    def whep_url(self, uid: str, expires_at: int | None = None) -> str:
+        exp = expires_at or int(time.time()) + 12 * 3600
+        return f"https://{self.public}/webrtc/{read_token(uid, exp)}/{uid}/whep"
+
+    def signed_manifest(self, uid: str, expires_at: int) -> str:
+        return f"https://{self.public}/hls/{read_token(uid, expires_at)}/{uid}/index.m3u8"
+
+    # ---------------------------------------------------------------- recordings
+    def _dir(self, uid: str) -> Path:
+        if not PATH_RE.match(uid):
+            raise StreamError("bad live path")
+        return self.recordings_dir / uid
 
     def recordings(self, uid: str) -> list[Recording]:
-        videos = self._call("GET", f"/live_inputs/{uid}/videos")
+        d = self._dir(uid)
+        if not d.is_dir():
+            return []
+        now = time.time()
         out = []
-        for v in videos if isinstance(videos, list) else []:
-            if not isinstance(v, dict) or not v.get("uid"):
-                continue
-            state = (v.get("status") or {}).get("state", "") if isinstance(v.get("status"), dict) else ""
-            out.append(Recording(str(v["uid"]), state == "ready" and bool(v.get("readyToStream", True)),
-                                 float(v.get("duration") or 0)))
+        for f in sorted(d.iterdir()):
+            if f.is_file() and f.suffix == ".mp4":
+                st = f.stat()
+                out.append(Recording(str(f.relative_to(self.recordings_dir)), now - st.st_mtime > SETTLED_S,
+                                     float(st.st_size)))
         return out
 
     def request_download(self, video_uid: str) -> tuple[str, float]:
-        """Ask for (or check) the MP4 of a recording: (status, percent). Safe to call again."""
-        r = self._call("POST", f"/{video_uid}/downloads")
-        d = r.get("default") if isinstance(r, dict) else None
-        if not isinstance(d, dict):
-            raise StreamError("no download in the provider answer")
-        return str(d.get("status", "")), float(d.get("percentComplete") or 0)
+        """Local files: nothing to prepare."""
+        return ("ready", 100.0) if (self.recordings_dir / video_uid).is_file() else ("missing", 0.0)
 
     def signed_download_url(self, video_uid: str, expires_at: int) -> str:
-        try:
-            key = load_signing_key(self._pem)
-            token = jwt.encode({"sub": video_uid, "kid": self.key_id, "exp": int(expires_at), "downloadable": True,
-                                "nbf": int(time.time()) - 60}, key, algorithm="RS256", headers={"kid": self.key_id})
-        except (RuntimeError, ValueError, TypeError, jwt.PyJWTError) as e:
-            raise StreamError(f"cannot sign download URL: {type(e).__name__}") from None
-        return f"https://{self.customer}.cloudflarestream.com/{token}/downloads/default.mp4"
+        p = (self.recordings_dir / video_uid).resolve()
+        if self.recordings_dir.resolve() not in p.parents:
+            raise StreamError("recording outside the recordings folder")
+        return str(p)
 
     def download(self, url: str, dest, max_bytes: int) -> int:
-        """Stream a file to `dest`; refuse anything larger than `max_bytes`."""
-        n = 0
+        src = Path(url)
         try:
-            with httpx.stream("GET", url, timeout=60.0, follow_redirects=True) as resp:
-                if resp.status_code != 200:
-                    raise StreamError(f"download {resp.status_code}")
-                with open(dest, "wb") as f:
-                    for chunk in resp.iter_bytes(1 << 20):
-                        n += len(chunk)
-                        if n > max_bytes:
-                            raise StreamError("recording too large")
-                        f.write(chunk)
-        except httpx.HTTPError as e:
-            raise StreamError(f"download network error: {type(e).__name__}") from e
-        return n
+            size = src.stat().st_size
+            if size > max_bytes:
+                raise StreamError("recording too large")
+            shutil.copyfile(src, dest)
+        except OSError as e:
+            raise StreamError(f"copy failed: {type(e).__name__}") from e
+        return size
 
     def purge(self, uid: str) -> None:
-        """Delete the recordings of a live input, then the input itself (retention)."""
-        for _ in range(50):  # list again until empty, whatever page size the provider uses
-            videos = self._call("GET", f"/live_inputs/{uid}/videos")
-            uids = [v["uid"] for v in videos if isinstance(v, dict) and v.get("uid")] if isinstance(videos, list) else []
-            if not uids:
-                break
-            for vid in uids:
-                self._call("DELETE", f"/{vid}")
-        else:
-            raise StreamError("recordings still listed after 50 rounds")
-        self.delete_live_input(uid)
-
-    def signed_manifest(self, uid: str, expires_at: int) -> str:
+        """Disconnect the publisher and delete the recordings of the path (retention)."""
         try:
-            key = load_signing_key(self._pem)
-            token = jwt.encode({"sub": uid, "kid": self.key_id, "exp": int(expires_at),
-                                "nbf": int(time.time()) - 60}, key, algorithm="RS256", headers={"kid": self.key_id})
-        except (RuntimeError, ValueError, TypeError, jwt.PyJWTError) as e:
-            raise StreamError(f"cannot sign playback URL: {type(e).__name__}") from None
-        return f"https://{self.customer}.cloudflarestream.com/{token}/manifest/video.m3u8"
+            self.stop(uid)
+        except StreamError as e:
+            log.warning("could not reach MediaMTX to stop %s (%s); deleting the recordings anyway", uid, e)
+        shutil.rmtree(self._dir(uid), ignore_errors=True)
 
 
-_stream: CloudflareStream | None = None
+_stream: MediaMTXStream | None = None
 
 
-def stream() -> CloudflareStream:
+def stream() -> MediaMTXStream:
     global _stream
     if _stream is None:
-        _stream = CloudflareStream()
+        _stream = MediaMTXStream()
     return _stream
 
 

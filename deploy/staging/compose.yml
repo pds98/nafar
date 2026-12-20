@@ -6,7 +6,9 @@ x-backend: &backend
   build: ../../backend
   env_file: .env
   restart: unless-stopped
-  volumes: [media:/media]  # raw uploads until anonymised (the anonymised copies go to the bucket)
+  volumes:
+    - media:/media            # uploads, processed videos, posters, auditions (local storage)
+    - recordings:/recordings  # live recordings written by MediaMTX, imported by the worker
   depends_on:
     db: {condition: service_healthy}
     redis: {condition: service_started}
@@ -42,7 +44,29 @@ services:
 
   worker:
     <<: *backend
+    # One worker only: videos are converted one at a time (ffmpeg niced, NAFAR_FFMPEG_THREADS threads),
+    # never several at once, so lives and the API stay smooth on a 4-vCPU server.
     command: ["python", "-m", "app.worker", "--interval", "15"]
+    cpus: 2.0
+    depends_on:
+      api: {condition: service_healthy}
+
+  # Lives (free, open source): OBS sends RTMP (1935/tcp) or SRT (8890/udp), phones send WebRTC
+  # (signalling through Caddy, media on 8189/udp). Viewers only come through Caddy (HLS, WebRTC).
+  mediamtx:
+    image: bluenviron/mediamtx:1.22.1
+    restart: unless-stopped
+    user: "1000:1000"  # same user as the API and worker, which import and delete the recordings
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${NAFAR_PUBLIC_IP:?set NAFAR_PUBLIC_IP in .env}
+      MTX_HLSCDNSECRET: nafar-caddy  # not a secret: ports 8888/8889/9997 are only reachable inside Docker
+    ports:
+      - "1935:1935"      # RTMP from OBS
+      - "8890:8890/udp"  # SRT from OBS
+      - "8189:8189/udp"  # WebRTC media (phones)
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+      - recordings:/recordings
     depends_on:
       api: {condition: service_healthy}
 
@@ -76,11 +100,12 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
       - caddyconfig:/config
-    depends_on: [api, admin, app]
+    depends_on: [api, admin, app, mediamtx]
 
 volumes:
   pgdata:
   redisdata:
   media:
+  recordings:
   caddydata:
   caddyconfig:

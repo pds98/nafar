@@ -28,6 +28,7 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
   String _riwaya = 'hafs';
   int? _surah;
   bool _child = false;
+  bool _private = false;
   bool _consent = false;
   UploadSource? _source;
   TusUploader? _uploader;
@@ -75,6 +76,7 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
         ayahFrom: _surah == null ? null : from,
         ayahTo: _surah == null ? null : (to ?? from),
         featuresMinor: _child,
+        private: _private,
       );
       final up = _uploader = repo.uploader(url);
       await up.upload(clip.id, src, onProgress: (sent, total) {
@@ -242,6 +244,15 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
                 title: Text(l10n.postConsent),
                 onChanged: (v) => setState(() => _consent = v ?? false),
               ),
+            SwitchListTile(
+              key: const Key('post-private'),
+              contentPadding: EdgeInsets.zero,
+              value: _private,
+              secondary: Icon(_private ? Icons.lock_outline : Icons.public),
+              title: Text(l10n.postPrivate),
+              subtitle: Text(_private ? l10n.postPrivateHint : l10n.postPublicHint),
+              onChanged: (v) => setState(() => _private = v),
+            ),
             if (_error != null) WatchErrorText(_error!),
             if (_busy) ...<Widget>[
               LinearProgressIndicator(key: const Key('post-progress'), value: _progress),
@@ -290,6 +301,7 @@ class _MyClipTile extends ConsumerWidget {
       ClipStatus.processing => (l10n.clipProcessing, NafarColors.info),
       ClipStatus.pendingReview => (l10n.clipPendingReview, NafarColors.warning),
       ClipStatus.published => (l10n.clipPublished, NafarColors.success),
+      ClipStatus.private => (l10n.clipPrivate, NafarColors.info),
       ClipStatus.rejected => (l10n.clipRejected, NafarColors.danger),
       ClipStatus.removed => (l10n.clipRemoved, NafarColors.textMuted),
     };
@@ -303,14 +315,27 @@ class _MyClipTile extends ConsumerWidget {
         if (clip.reference != null) clip.reference!,
         if (clip.statusReason.isNotEmpty) clip.statusReason,
       ].join(' · '), style: TextStyle(color: color)),
-      trailing: IconButton(
-        tooltip: l10n.watchDelete,
-        icon: const Icon(Icons.delete_outline),
-        onPressed: () async {
-          await ref.read(watchRepositoryProvider).deleteClip(clip.id);
-          ref.invalidate(myClipsProvider);
-        },
-      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+        if (const <ClipStatus>[ClipStatus.private, ClipStatus.published, ClipStatus.pendingReview]
+            .contains(clip.status))
+          IconButton(
+            key: Key('my-clip-visibility-${clip.id}'),
+            tooltip: clip.isPrivate ? l10n.clipMakePublic : l10n.clipMakePrivate,
+            icon: Icon(clip.isPrivate ? Icons.lock_outline : Icons.public),
+            onPressed: () async {
+              await ref.read(watchRepositoryProvider).setVisibility(clip.id, private: !clip.isPrivate);
+              ref.invalidate(myClipsProvider);
+            },
+          ),
+        IconButton(
+          tooltip: l10n.watchDelete,
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () async {
+            await ref.read(watchRepositoryProvider).deleteClip(clip.id);
+            ref.invalidate(myClipsProvider);
+          },
+        ),
+      ]),
     );
   }
 }

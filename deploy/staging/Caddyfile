@@ -12,8 +12,50 @@
 	}
 }
 
+(live_routes) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	@internal path /internal/*
+	respond @internal 404
+	handle /hls/* {
+		route {
+			forward_auth {args[0]} {
+				uri /internal/live-gate
+			}
+			uri path_regexp ^/hls/[^/]+/ /
+			reverse_proxy {args[1]}:8888 {
+				# MediaMTX "CDN" mode: one shared muxer per live, no per-viewer cookie dance.
+				header_up Authorization "Bearer nafar-caddy"
+			}
+		}
+	}
+	handle /webrtc/* {
+		route {
+			forward_auth {args[0]} {
+				uri /internal/live-gate
+			}
+			uri path_regexp ^/webrtc/[^/]+/ /
+			reverse_proxy {args[1]}:8889
+		}
+	}
+	# The WebRTC session itself (ICE, hang-up), named by a random id MediaMTX gave the caller.
+	@session path_regexp ^/(rec|live)/[0-9a-f]{24}/(whip|whep)/[0-9a-f-]+$
+	handle @session {
+		reverse_proxy {args[1]}:8889
+	}
+	handle {
+		respond 404
+	}
+}
+
 api.{$NAFAR_DOMAIN} {
 	import common
+	# The doors asked by MediaMTX and Caddy are never reachable from the internet.
+	@internal path /internal/*
+	respond @internal 404
 	# tus pieces are at most 8 MB; keep a margin for headers
 	request_body {
 		max_size 10MB
@@ -31,4 +73,13 @@ app.{$NAFAR_DOMAIN} {
 	import common
 	header X-Frame-Options DENY
 	reverse_proxy app:8080
+}
+
+# Lives (MediaMTX). Every request carries a link token checked by the API before it reaches MediaMTX:
+#   /hls/<viewing token>/<path>/...         HLS (lives sent from OBS)
+#   /webrtc/<viewing token>/<path>/whep     WebRTC playback (lives sent from a phone)
+#   /webrtc/<publish key>/<path>/whip       WebRTC publishing from the host's phone
+# `route` keeps the order: check the token first, then strip it, then pass on.
+live.{$NAFAR_DOMAIN} {
+	import live_routes api:8000 mediamtx
 }

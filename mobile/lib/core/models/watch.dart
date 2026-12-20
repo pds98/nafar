@@ -5,13 +5,14 @@ import 'json.dart';
 ///
 /// No ranking anywhere: feeds and listings are ordered by time only.
 
-enum ClipStatus { uploading, processing, pendingReview, published, rejected, removed }
+enum ClipStatus { uploading, processing, pendingReview, published, private, rejected, removed }
 
 ClipStatus _clipStatus(String s) => switch (s) {
       'uploading' => ClipStatus.uploading,
       'processing' => ClipStatus.processing,
       'pending_review' => ClipStatus.pendingReview,
       'published' => ClipStatus.published,
+      'private' => ClipStatus.private,
       'rejected' => ClipStatus.rejected,
       _ => ClipStatus.removed,
     };
@@ -47,6 +48,7 @@ class WatchClip {
     required this.publishedAt,
     this.recitalId,
     this.kind = 'upload',
+    this.isPrivate = false,
   });
 
   factory WatchClip.fromJson(Json j) => WatchClip(
@@ -79,6 +81,7 @@ class WatchClip {
         publishedAt: jDate(j, 'published_at'),
         recitalId: jStringOrNull(j, 'recital_id'),
         kind: jString(j, 'kind', j['recital_id'] != null ? 'replay' : 'upload'),
+        isPrivate: j['private'] == true,
       );
 
   final String id;
@@ -114,6 +117,9 @@ class WatchClip {
 
   /// upload, replay (a whole recital) or highlight (a strong moment cut from the replay).
   final String kind;
+
+  /// Kept for its author only (no review); can be offered to everyone later.
+  final bool isPrivate;
   bool get isReplay => kind == 'replay';
   bool get isHighlight => kind == 'highlight';
 

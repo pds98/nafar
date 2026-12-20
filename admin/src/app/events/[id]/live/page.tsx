@@ -198,7 +198,7 @@ function SessionControl({
         </div>
         <ErrorAlert error={error} />
         {manage &&
-          session.provider === "cloudflare" &&
+          session.provider === "mediamtx" &&
           session.status !== "ended" && <IngestPanel sessionId={session.id} />}
         <div className="stats" style={{ marginTop: "var(--nf-space-4)" }}>
           <Stat
@@ -475,7 +475,7 @@ function IngestPanel({ sessionId }: { sessionId: string }) {
             partagez pas la clé.
           </p>
           <dl className="ingest-grid">
-            <dt>Serveur RTMPS</dt>
+            <dt>Serveur RTMP</dt>
             <dd>
               <code>{ingest.rtmps_url}</code>
             </dd>

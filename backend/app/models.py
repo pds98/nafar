@@ -1434,6 +1434,7 @@ class ClipStatus(str, enum.Enum):
     PROCESSING = "processing"
     PENDING_REVIEW = "pending_review"  # a reviewer listens before anyone else sees it
     PUBLISHED = "published"
+    PRIVATE = "private"  # ready, seen by its author only (no review needed while nobody else sees it)
     REJECTED = "rejected"  # unreadable file, or refused by a reviewer (reason given)
     REMOVED = "removed"  # taken down later by its author or a moderator
 
@@ -1489,6 +1490,8 @@ class Clip(Base):
     region: Mapped[str] = mapped_column(String(100), default="")
     features_minor: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
+    # The author's choice: private videos are kept for themselves; public ones are reviewed, then published.
+    private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Set for the replay of a recital (imported by the worker, reviewed like any video).
     recital_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recitals.id", ondelete="SET NULL"), index=True)
     kind: Mapped[str] = mapped_column(String(12), default="upload")  # upload | replay | highlight
@@ -1639,7 +1642,6 @@ class Recital(Base):
         CheckConstraint("seats_taken >= 0 AND seats_taken <= capacity", name="recital_seats_within_capacity"),
         CheckConstraint("audience <> 'invite' OR invite_code IS NOT NULL", name="recital_invite_has_code"),
         CheckConstraint("slow_mode_s BETWEEN 0 AND 600", name="recital_slow_mode_range"),
-        CheckConstraint("broadcast = 'encoder' OR NOT keep_replay", name="recital_replay_needs_encoder"),
         CheckConstraint("cohost_id IS NULL OR cohost_id <> host_id", name="recital_cohost_not_host"),
         CheckConstraint("cohost_id IS NOT NULL OR NOT cohost_accepted", name="recital_cohost_accepted_needs_cohost"),
         Index("uq_recital_host_one_live", "host_id", unique=True, postgresql_where=text("status = 'live'")),

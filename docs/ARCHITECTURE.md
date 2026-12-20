@@ -307,18 +307,22 @@ par variables d'environnement. L'API refuse de démarrer si un fournisseur activ
   `GET /config/public` dit aux applis s'il faut le passer ; `GET /captcha` sert la page du widget
   (CSP stricte, interdite d'intégration par un autre site) que l'appli mobile affiche dans une web view et dont le jeton revient par le canal
   JavaScript `NafarCaptcha`.
-- **Stockage** (`providers/storage.py`) : dossier local ou bucket compatible S3 (R2). Seule la copie
+- **Stockage** (`providers/storage.py`) : disque du serveur (par défaut, servi par l'API avec les
+  requêtes Range) ou tout stockage compatible S3 (liens temporaires), interchangeables par
+  `NAFAR_STORAGE_BACKEND` ; `tools/migrate_storage.py` copie l'existant. Seule la copie
   anonymisée part dans le bucket ; l'envoi brut reste sur le volume du serveur jusqu'à
   l'anonymisation puis est effacé. En cas de panne du bucket, le travail est retenté (bail de 15 min).
   Les suppressions (retrait, accord révoqué) passent par la file `storage_deletions` : exécutées juste
   après le commit, jamais avant, et retentées par le worker tant que le bucket refuse.
-- **Direct** (`providers/stream.py`) : une entrée Cloudflare Stream par direct, enregistrée, lecture
-  uniquement par URL signée (RS256, clé de signature Stream) qui expire avec le jeton de lecture NAFAR
-  et ne porte aucun identifiant d'utilisateur. Les paramètres de l'encodeur (RTMPS, SRT) ne sont
-  jamais stockés par NAFAR : `GET /live-sessions/{id}/ingest` les lit chez Cloudflare, réservé à
-  l'équipe média, chaque lecture est auditée. Les directs créés en mode simulé restent simulés ;
-  remettre `NAFAR_STREAMING_SIMULATED=true` coupe tout appel à Cloudflare (503). L'entrée et ses
-  enregistrements sont supprimés `NAFAR_STREAM_RETENTION_DAYS` jours (30) après la fin du direct.
+- **Direct** (`providers/stream.py`, `api/media_gate.py`) : **MediaMTX** auto-hébergé, un chemin par
+  direct (`rec/<id>` enregistré, `live/<id>` jamais enregistré). OBS envoie en RTMP ou SRT, le
+  téléphone en WebRTC (WHIP). Avant chaque envoi, MediaMTX demande à l'API (`/internal/mediamtx/auth`) :
+  la clé (HMAC du chemin, jamais stockée) doit correspondre et le direct doit être encore ouvert en base.
+  Pour regarder, Caddy demande à l'API (`/internal/live-gate`, `forward_auth`) avant chaque playlist,
+  segment ou échange WebRTC : le lien porte un jeton qui expire avec le jeton de lecture NAFAR.
+  À la fin du direct, l'API coupe l'émetteur (API de MediaMTX). MediaMTX ne transcode pas ;
+  les enregistrements sont convertis une fois par le worker (FFmpeg, une vidéo à la fois, `nice`).
+  `NAFAR_STREAMING_SIMULATED=true` (développement) remplace tout par une tonalité de test.
 - **Déploiement** (`deploy/`) : Docker Compose sur un serveur, Caddy pour HTTPS, sauvegarde nocturne,
   `tools/grant_role.py` pour le premier administrateur. Guide pas à pas : `deploy/README.md`.
 
@@ -375,7 +379,7 @@ API : `app/api/connect.py` (préfixe `/connect`), tests : `tests/test_connect.py
   perd son texte.
 - **Directs des salons** (`room_lives`, `room_live_likes`) : le propriétaire et les modérateurs animent,
   ou tous les membres si le salon l'autorise. Un seul direct à la fois par salon. Jamais enregistrés :
-  chez Cloudflare l'entrée est créée sans enregistrement et le worker la supprime dès la fin
+  le chemin MediaMTX est de type `live/` (jamais enregistré) et l'émetteur est coupé dès la fin
   (`purge_room_live_inputs`). Hors récitation : nombre de personnes qui écoutent et « J'aime » ; pendant
   une récitation (bouton de l'hôte) : aucun compteur, « J'aime » refusés, seule la Light silencieuse
   reste. Lecture par jeton signé, comme la grande scène (même fournisseur simulé `/sim-stream`).
@@ -511,26 +515,25 @@ Migration `0017`, tests `tests/test_replays.py` (serveur) et `test/watch_test.da
 
 - **Deux façons de diffuser** (choisies à la création du récital) :
   - **depuis le téléphone** de l'hôte (`broadcast = phone`) : WebRTC, norme WHIP pour envoyer et WHEP
-    pour regarder (Cloudflare Stream). Caméra et micro, ou le son seul. Le fournisseur ne peut ni
-    enregistrer ni servir en HLS ce type d'entrée : pas de replay.
-  - **depuis un logiciel** comme OBS (`broadcast = encoder`) : RTMPS ou SRT, lecture HLS signée.
-    Seul ce mode peut **garder un replay** (`keep_replay`).
-- **Adresse d'envoi** (`GET /recitals/{id}/ingest`) : réservée à l'hôte, lue chez le fournisseur à chaque
-  fois, jamais gardée ni mise en cache, inscrite au journal. Elle vaut un mot de passe.
+    pour regarder (MediaMTX). Caméra et micro, ou le son seul.
+  - **depuis un logiciel** comme OBS (`broadcast = encoder`) : RTMP ou SRT, lecture HLS signée.
+  Les deux modes peuvent **garder un replay** (`keep_replay`, migration `0021`) : MediaMTX enregistre
+  aussi le WebRTC.
+- **Adresse d'envoi** (`GET /recitals/{id}/ingest`) : réservée à l'hôte, recalculée à chaque fois,
+  jamais gardée ni mise en cache, inscrite au journal. Elle vaut un mot de passe.
 - **Lecture** : `POST /recitals/{id}/playback` donne `webrtc_url` (WHEP) pour un récital envoyé du
-  téléphone, sinon le lien HLS signé. Seules les personnes qui ont une place la reçoivent. Limite : le
-  fournisseur ne signe pas les adresses WHEP ; elles ne contiennent aucune donnée personnelle.
-- **Replay** (`app/services/replays.py`, tâche `replays` du worker) : après la fin, attendre
-  l'enregistrement, prendre le plus long, demander son MP4, le télécharger une fois (lien signé
-  `downloadable`, 6 Go au plus), puis en faire une vidéo de l'hôte (`clips.recital_id`) qui suit le
+  téléphone, sinon le lien HLS signé. Seules les personnes qui ont une place la reçoivent. Les deux
+  liens expirent et ne contiennent aucune donnée personnelle.
+- **Replay** (`app/services/replays.py`, tâche `replays` du worker) : après la fin, attendre que le
+  fichier d'enregistrement de MediaMTX soit stable, prendre le plus long, le copier une fois (6 Go au plus), puis en faire une vidéo de l'hôte (`clips.recital_id`) qui suit le
   chemin normal : métadonnées retirées, **son seul si un enfant a été sur scène**, puis **vérification
   par une personne** avant publication. Ensuite l'entrée et ses enregistrements sont supprimés chez le
-  fournisseur. États : `waiting`, `downloading`, `imported`, `none`, `failed`.
+  serveur. États : `waiting`, `downloading`, `imported`, `none`, `failed`.
 - **Appli** : `lib/features/watch/data/webrtc_live.dart` (`flutter_webrtc`), panneau « Diffusion » dans
   la régie, lecture image et son dans le récital, bouton « Voir le replay », badge « Replay » dans le fil.
   En simulation (staging), la caméra s'allume chez l'hôte mais rien n'est envoyé.
-- **À faire avant le vrai direct** : compte Cloudflare Stream (environ 5 $ par mois plus la diffusion),
-  et sur iPhone et Android les autorisations caméra et micro quand les dossiers natifs seront générés.
+- **À faire avant le vrai direct** : sur iPhone et Android, les autorisations caméra et micro quand les
+  dossiers natifs seront générés (la version web les demande déjà au navigateur).
 
 
 ## 18. Grande soirée sans chaos
@@ -593,3 +596,25 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   Sénégal et de la Gambie (contours Natural Earth 1:50m, domaine public, `outline_data.dart`), route
   dorée tracée étape après étape (immobile si le téléphone demande moins d'animations), étapes à
   l'étranger listées à part. Ordre des étapes = dates, jamais un classement.
+
+
+## 21. Vidéo auto-hébergée et Coran à écouter
+
+- **Infrastructure gratuite** : MediaMTX (directs), FFmpeg (compression, miniatures), Caddy (HTTPS et
+  contrôle des liens), disque local (stockage) ; Cloudflare Stream et R2 retirés. Configuration :
+  `deploy/staging/mediamtx.yml`, `compose.yml` (service `mediamtx`, volume `recordings`),
+  `Caddyfile` (`live.<domaine>`), `install-video.sh`. Guide : `deploy/README.md`.
+- **Vidéos privées** (`clips.private`, statut `private`, migration `0021`) : visibles par leur auteur
+  seul, sans vérification ; les rendre publiques les envoie d'abord à la vérification
+  (`PUT /watch/clips/{id}/visibility`). **Quotas** : `NAFAR_UPLOAD_QUOTA_MB` par membre
+  (`GET /watch/quota`), et les envois attendent sous `NAFAR_MIN_FREE_DISK_MB` libres (erreur 507).
+- **Lecture des fichiers** : depuis le disque avec Range (on avance dans la vidéo sans tout charger en
+  mémoire), ou redirection vers un lien temporaire S3.
+- **Le Coran à lire et écouter** (appli : `lib/features/mushaf/`, routes `/quran/read` et
+  `/quran/read/:sourate`) : les 114 sourates, texte vérifié Hafs et traduction, voix humaines
+  diffusées gratuitement (`GET /quran/reciters`, `app/data/reciters.json`) : EveryAyah.com (un fichier
+  par verset, Hafs : le verset récité est surligné, un appui lance depuis ce verset, basmala avant le
+  premier verset sauf Al-Fatiha et At-Tawba) et MP3Quran.net (un fichier par sourate, Warsh : les
+  fichiers Warsh d'EveryAyah suivent le découpage Hafs, donc non retenus). NAFAR ne garde aucune
+  copie, cite la source, ne fait rien payer ; les droits restent aux récitateurs. Jamais de voix de
+  synthèse ; Hafs et Warsh jamais mélangés ; pas de texte Hafs sous une récitation Warsh.

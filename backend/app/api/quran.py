@@ -2,7 +2,11 @@
 
 Hafs only: under a Warsh recitation the client shows the reference, never Hafs text."""
 
-from fastapi import APIRouter, Query
+import json
+from functools import lru_cache
+from importlib import resources
+
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from app.errors import DomainError
@@ -53,3 +57,33 @@ def get_verses(surah: int = Query(ge=1, le=114), first: int = Query(1, ge=1), la
         return base
     base.verses = [VerseOut(number=n, text=t, translation=tr) for n, t, tr in quran_text.verses(surah, first, last, lang)]
     return base
+
+
+# ------------------------------------------------------------------ recitations
+class ReciterOut(BaseModel):
+    """A human reciter whose recordings are distributed freely online. The app plays the files from
+    their source; NAFAR keeps no copy. `mode`: "ayah" (one file per verse, follows the text verse by
+    verse) or "surah" (one file per surah). Templates: {sss} surah, {aaa} verse, both on 3 digits."""
+
+    id: str
+    name: str
+    name_ar: str
+    riwaya: Riwaya
+    style: str  # murattal | mujawwad | muallim (repeat-after-me, for learners)
+    mode: str
+    url: str
+    low_data_url: str | None  # smaller files for weak networks
+    source: str
+
+
+@lru_cache
+def _reciters() -> list[ReciterOut]:
+    raw = json.loads(resources.files("app.data").joinpath("reciters.json").read_text("utf-8"))
+    return [ReciterOut(**{k: v for k, v in r.items() if k in ReciterOut.model_fields}) for r in raw["reciters"]]
+
+
+@router.get("/reciters", response_model=list[ReciterOut])
+def reciters(response: Response, riwaya: Riwaya | None = None):
+    """Hafs and Warsh are never mixed: a Warsh reciter is only offered with the Warsh reading."""
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return [r for r in _reciters() if riwaya is None or r.riwaya == riwaya]

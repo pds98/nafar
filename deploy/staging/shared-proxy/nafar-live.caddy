@@ -1,0 +1,40 @@
+# For a server whose HTTPS proxy is shared with another project (a Caddy outside NAFAR's Compose,
+# on the Docker network "web-proxy"): copy this file into that Caddy's sites folder, replace
+# LIVE_HOST by the live host name (e.g. live.51-222-6-106.sslip.io), then reload Caddy.
+# NAFAR's api and mediamtx join "web-proxy" as nafar-api and nafar-mediamtx (compose.shared-proxy.yml).
+LIVE_HOST {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	@internal path /internal/*
+	respond @internal 404
+	handle /hls/* {
+		route {
+			forward_auth nafar-api:8000 {
+				uri /internal/live-gate
+			}
+			uri path_regexp ^/hls/[^/]+/ /
+			reverse_proxy nafar-mediamtx:8888 {
+				header_up Authorization "Bearer nafar-caddy"
+			}
+		}
+	}
+	handle /webrtc/* {
+		route {
+			forward_auth nafar-api:8000 {
+				uri /internal/live-gate
+			}
+			uri path_regexp ^/webrtc/[^/]+/ /
+			reverse_proxy nafar-mediamtx:8889
+		}
+	}
+	@session path_regexp ^/(rec|live)/[0-9a-f]{24}/(whip|whep)/[0-9a-f-]+$
+	handle @session {
+		reverse_proxy nafar-mediamtx:8889
+	}
+	handle {
+		respond 404
+	}
+}

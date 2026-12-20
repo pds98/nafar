@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.audit import audit
 from app.config import get_settings
 from app.models import Clip, ClipStatus, Recital, RecitalStatus, SpeakRequest, SpeakStatus, utcnow
-from app.providers.stream import StreamError
+from app.providers.stream import PROVIDER, StreamError
 from app.providers.stream import stream as live_stream
 from app.services.clips import MAX_REPLAY_BYTES, raw_relpath
 from app.services.highlights import skip_marked
@@ -57,7 +57,7 @@ def import_replays(db: Session, limit: int = 3) -> int:
     now = utcnow()
     due = db.execute(select(Recital.id, Recital.provider_ref, Recital.replay_state, Recital.replay_ref,
                             Recital.ended_at).where(
-        Recital.provider == "cloudflare", Recital.status == RecitalStatus.ENDED, Recital.keep_replay.is_(True),
+        Recital.provider == PROVIDER, Recital.status == RecitalStatus.ENDED, Recital.keep_replay.is_(True),
         Recital.replay_state.in_(("waiting", "downloading")), Recital.ended_at < now - REPLAY_SETTLE)
         .order_by(Recital.ended_at).limit(limit)).all()
     db.rollback()

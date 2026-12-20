@@ -683,7 +683,7 @@ export function shouldSignOut(status: number, code: string | null, path: string)
 
 
 // ---------------------------------------------------------------- Nafar Watch (videos)
-export type ClipStatus = "uploading" | "processing" | "pending_review" | "published" | "rejected" | "removed";
+export type ClipStatus = "uploading" | "processing" | "pending_review" | "published" | "private" | "rejected" | "removed";
 
 export interface ClipOut {
   id: string;
@@ -707,6 +707,7 @@ export interface ClipOut {
   poster_url: string | null;
   created_at: string;
   kind?: "upload" | "replay" | "highlight";
+  private?: boolean;
 }
 
 export interface CollectionOut {
