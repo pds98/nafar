@@ -124,7 +124,7 @@ def transcode(raw: Path, out_dir: Path, clip_id: uuid.UUID, sound_only: bool,
     return video_key, poster_key, round(duration, 2), audio_only
 
 
-def _claim(db: Session) -> tuple[uuid.UUID, str, bool, bool] | None:
+def _claim(db: Session) -> tuple[uuid.UUID, str, bool, bool, str] | None:
     now = utcnow()
     clip = db.scalars(select(Clip).where(
         Clip.status == ClipStatus.PROCESSING,
@@ -137,7 +137,7 @@ def _claim(db: Session) -> tuple[uuid.UUID, str, bool, bool] | None:
     clip.claimed_at = now
     raw = clip.raw_path or raw_relpath(clip.id)
     db.commit()
-    return clip.id, raw, clip.features_minor, clip.recital_id is not None
+    return clip.id, raw, clip.features_minor, clip.recital_id is not None, clip.kind
 
 
 def _finish(db: Session, clip_id: uuid.UUID, outcome: tuple[str, str | None, float, bool] | ClipError) -> None:
@@ -162,13 +162,31 @@ def _finish(db: Session, clip_id: uuid.UUID, outcome: tuple[str, str | None, flo
     db.commit()
 
 
+def _replay_moments(db: Session, clip_id: uuid.UUID, work: Path,
+                    outcome: tuple[str, str | None, float, bool] | ClipError) -> None:
+    """Cut the marked moments from the replay's watchable copy while it is still in the work folder
+    (storing moves it away). An unusable replay: the moments are skipped."""
+    from app.services.highlights import cut_highlights, skip_marked  # noqa: PLC0415 - import cycle
+    try:
+        if isinstance(outcome, ClipError):
+            rid = db.scalar(select(Clip.recital_id).where(Clip.id == clip_id))
+            if rid is not None:
+                skip_marked(db, rid)
+                db.commit()
+        else:
+            cut_highlights(db, clip_id, work / Path(outcome[0]).name, outcome[2])
+    except Exception:  # noqa: BLE001 - the replay itself goes on; its moments stay marked
+        db.rollback()
+        log.exception("could not cut the highlights of replay %s", clip_id)
+
+
 def process_pending_clips(db: Session, limit: int = 5) -> int:
     done = 0
     for _ in range(limit):
         claim = _claim(db)
         if claim is None:
             break
-        clip_id, raw_rel, minor, replay = claim
+        clip_id, raw_rel, minor, replay, kind = claim
         work = abs_path(f"work/{clip_id}")
         try:
             outcome: tuple[str, str | None, float, bool] | ClipError = transcode(
@@ -178,6 +196,8 @@ def process_pending_clips(db: Session, limit: int = 5) -> int:
             outcome = e
         except OSError:
             outcome = ClipError("unreadable")
+        if kind == "replay":
+            _replay_moments(db, clip_id, work, outcome)
         if not isinstance(outcome, ClipError):
             try:
                 for key in (k for k in outcome[:2] if k):
@@ -186,8 +206,8 @@ def process_pending_clips(db: Session, limit: int = 5) -> int:
                 log.exception("could not store clip %s; will retry", clip_id)
                 shutil.rmtree(work, ignore_errors=True)
                 continue
-        shutil.rmtree(work, ignore_errors=True)
         _finish(db, clip_id, outcome)
+        shutil.rmtree(work, ignore_errors=True)
         done += 1
     return done
 

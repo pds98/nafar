@@ -22,6 +22,7 @@ class LiveHubScreen extends ConsumerWidget {
     final list = all.valueOrNull ?? const <Recital>[];
     final now = list.where((r) => r.onAir).toList();
     final soon = list.where((r) => !r.onAir).toList();
+    final invites = ref.watch(invitationsProvider).valueOrNull ?? const <StageInvitation>[];
     return Scaffold(
       backgroundColor: NafarColors.stage,
       appBar: AppBar(
@@ -53,6 +54,10 @@ class LiveHubScreen extends ConsumerWidget {
               const Padding(
                   padding: EdgeInsets.all(NafarSpacing.xxl),
                   child: Center(child: CircularProgressIndicator(color: NafarBrand.gold))),
+            if (invites.isNotEmpty) ...<Widget>[
+              _Heading(l10n.invitationsTitle),
+              for (final i in invites) _InvitationTile(i),
+            ],
             if (now.isNotEmpty) ...<Widget>[
               _Heading(l10n.liveHubNow),
               for (final r in now) RecitalCard(recital: r, big: true),
@@ -204,6 +209,49 @@ class RecitalCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+class _InvitationTile extends StatelessWidget {
+  const _InvitationTile(this.invitation);
+
+  final StageInvitation invitation;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final i = invitation;
+    final surprise = i.kind == 'surprise';
+    return Container(
+      key: Key('invitation-${i.kind}-${i.recitalId}'),
+      margin: const EdgeInsets.only(bottom: NafarSpacing.sm),
+      padding: const EdgeInsets.all(NafarSpacing.lg),
+      decoration: BoxDecoration(
+        gradient: recitalGradient,
+        borderRadius: BorderRadius.circular(NafarRadius.card),
+        border: Border.all(color: NafarBrand.gold.withValues(alpha: surprise ? 0.9 : 0.45), width: 1.5),
+      ),
+      child: Row(children: <Widget>[
+        Icon(surprise ? Icons.auto_awesome : (i.kind == 'cohost' ? Icons.handshake_outlined : Icons.mic_none),
+            color: NafarBrand.gold),
+        const SizedBox(width: NafarSpacing.md),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+            Text(i.kind == 'cohost' ? l10n.invitationCohost(i.hostName) : l10n.stageInviteTitle(i.hostName),
+                style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
+            Text(<String>[i.recitalTitle, if (surprise) l10n.surpriseFrom(i.surpriseFrom)].join(' · '),
+                style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12.5)),
+          ]),
+        ),
+        FilledButton(
+          key: Key('invitation-open-${i.recitalId}'),
+          style: FilledButton.styleFrom(backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy),
+          onPressed: () => context.push(Routes.watchRecital(i.recitalId)),
+          child: Text(l10n.invitationOpen),
+        ),
+      ]),
     );
   }
 }

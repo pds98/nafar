@@ -550,3 +550,24 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   30 s et dit clairement « sans billet, ne venez pas, regardez d'ici ou dans un centre ».
 - **Console** : sur la page d'occupation d'un lieu, gestion des vagues, des portes et de l'écran géant
   (`NightControls`).
+
+## 19. Grande scène : co-hôte, Surprise, moments forts, Relais
+
+- **Co-hôte** (`recitals.cohost_id`, `cohost_accepted`, migration 0019) : l'hôte invite une personne qui a
+  un profil communautaire ; une fois qu'elle accepte, elle tient la régie avec lui (récitation, parole,
+  blocages, Surprise, moments forts) mais ne lance ni ne termine le récital et ne change pas les places.
+  Tout le monde voit « Animé par X avec Y ». Bloquer le co-hôte le retire.
+- **Surprise** (`speak_requests.surprise_from`) : pendant le direct, la régie voit les personnes en
+  direct en ce moment dans un salon public ou un autre récital public (par nom, jamais par audience)
+  et peut en inviter une sur scène. Rien ne se passe tant qu'elle n'accepte pas ; pour un enfant, le
+  parent accepte avec son accord et l'enfant est entendu caméra coupée. L'invité n'a pas besoin de place
+  pour regarder une fois sur scène. `GET /recitals/invitations` liste mes invitations (scène, Surprise,
+  co-animation), affichées en haut de l'onglet Live.
+- **Moments forts** (`recital_highlights`) : la régie marque un moment juste après qu'il a eu lieu
+  (30 s en arrière par défaut, 60 s de durée). Après le récital, au moment où le replay est traité, chaque
+  moment est recoupé dans la copie déjà nettoyée (`app/services/highlights.py`), devient une vidéo de
+  l'hôte (`clips.kind = highlight`) qui repasse par le traitement normal puis par la **vérification
+  humaine** avant le fil. Sans replay, les moments sont « sans replay ». Jamais choisis par les chiffres.
+- **Relais** : sur la grande scène, une route animée de ville en ville (`relay_route.dart`), la ligne dorée
+  avance jusqu'à la ville au micro ; cachée pendant la récitation et immobile si le téléphone demande
+  moins d'animations.

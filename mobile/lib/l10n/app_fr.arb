@@ -1294,5 +1294,97 @@
       }
     }
   },
-  "ticketArrivalHint": "Inutile de venir plus tôt : votre place vous est gardée."
+  "ticketArrivalHint": "Inutile de venir plus tôt : votre place vous est gardée.",
+  "recitalHostedWith": "Animé par {host} avec {cohost}",
+  "@recitalHostedWith": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "cohost": {
+        "type": "String"
+      }
+    }
+  },
+  "cohostInviteTitle": "Co-animer ce récital ?",
+  "cohostInviteBody": "{host} vous propose de co-animer : vous gérerez la régie avec lui ou elle, sans pouvoir terminer le récital.",
+  "@cohostInviteBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "cohostAccept": "Accepter",
+  "cohostDecline": "Refuser",
+  "regieStageTitle": "Grande scène",
+  "regieCohost": "Co-hôte",
+  "regieCohostNone": "Personne pour l'instant. Choisissez quelqu'un dans le public.",
+  "regieCohostPending": "{name}, invitation envoyée",
+  "@regieCohostPending": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "regieCohostOn": "{name} co-anime avec vous",
+  "@regieCohostOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "regieCohostRemove": "Retirer",
+  "regieMakeCohost": "Inviter comme co-hôte",
+  "regieYouCohost": "Vous co-animez ce récital",
+  "regieLeaveCohost": "Ne plus co-animer",
+  "surpriseButton": "Surprise",
+  "surpriseTitle": "Inviter une Surprise",
+  "surpriseHint": "Ces personnes sont en direct en ce moment dans un salon public ou un autre récital. Rien ne se passe tant qu'elles n'acceptent pas.",
+  "surpriseNone": "Personne n'est en direct ailleurs pour l'instant.",
+  "surpriseInvite": "Inviter",
+  "surpriseSent": "Invitation envoyée",
+  "surpriseFrom": "Surprise · depuis {where}",
+  "@surpriseFrom": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "stageInviteTitle": "{host} vous invite sur scène",
+  "@stageInviteTitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "stageInviteChild": "Accepter pour mon enfant (son seul)",
+  "stageInviteChildHint": "En acceptant pour votre enfant, vous donnez votre accord de parent : il sera entendu caméra coupée.",
+  "invitationsTitle": "Invitations pour vous",
+  "invitationCohost": "{host} vous propose de co-animer",
+  "@invitationCohost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "invitationOpen": "Voir",
+  "highlightMark": "Moment fort",
+  "highlightPrompt": "Qu'est-ce qui vient de se passer ?",
+  "highlightDefault": "Moment fort",
+  "highlightSave": "Marquer",
+  "highlightsTitle": "Moments forts",
+  "highlightsEmpty": "Marquez un beau moment juste après qu'il a eu lieu : il sera coupé du replay, puis relu par l'équipe avant d'être publié.",
+  "highlightsNoReplay": "Sans replay, les moments ne peuvent pas être coupés.",
+  "highlightMarked": "Sera coupé du replay",
+  "highlightCut": "Vidéo en vérification",
+  "highlightSkipped": "Pas de replay",
+  "highlightFailed": "Découpe impossible",
+  "highlightBadge": "Moment fort",
+  "relayRouteHint": "Le micro passe de ville en ville"
 }

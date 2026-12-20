@@ -1491,6 +1491,7 @@ class Clip(Base):
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
     # Set for the replay of a recital (imported by the worker, reviewed like any video).
     recital_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recitals.id", ondelete="SET NULL"), index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="upload")  # upload | replay | highlight
     status: Mapped[ClipStatus] = mapped_column(_enum(ClipStatus, "clip_status"), default=ClipStatus.UPLOADING)
     status_reason: Mapped[str] = mapped_column(Text, default="")
     # upload (tus) and processing
@@ -1639,6 +1640,8 @@ class Recital(Base):
         CheckConstraint("audience <> 'invite' OR invite_code IS NOT NULL", name="recital_invite_has_code"),
         CheckConstraint("slow_mode_s BETWEEN 0 AND 600", name="recital_slow_mode_range"),
         CheckConstraint("broadcast = 'encoder' OR NOT keep_replay", name="recital_replay_needs_encoder"),
+        CheckConstraint("cohost_id IS NULL OR cohost_id <> host_id", name="recital_cohost_not_host"),
+        CheckConstraint("cohost_id IS NOT NULL OR NOT cohost_accepted", name="recital_cohost_accepted_needs_cohost"),
         Index("uq_recital_host_one_live", "host_id", unique=True, postgresql_where=text("status = 'live'")),
         Index("ix_recitals_status_time", "status", "scheduled_at"),
     )
@@ -1672,6 +1675,9 @@ class Recital(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_by_moderator: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Co-host: invited by the host, runs the régie with them once they accept (never ends the recital).
+    cohost_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    cohost_accepted: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -1724,8 +1730,40 @@ class SpeakRequest(Base):
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
     status: Mapped[SpeakStatus] = mapped_column(_enum(SpeakStatus, "speak_status"))
     muted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Surprise: invited from another live (a community room or another recital), shown to them.
+    surprise_from: Mapped[str] = mapped_column(String(200), default="")
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class HighlightState(str, enum.Enum):
+    MARKED = "marked"  # marked live, waiting for the replay
+    CUT = "cut"  # a video was made from the replay; a person reviews it before anyone sees it
+    SKIPPED = "skipped"  # no replay to cut from
+    FAILED = "failed"
+
+
+class RecitalHighlight(Base):
+    """A strong moment marked live by the régie. Cut from the replay into its own video, reviewed by a
+    person before it reaches the feed. Never chosen by audience numbers."""
+
+    __tablename__ = "recital_highlights"
+    __table_args__ = (
+        CheckConstraint("at_s >= 0", name="highlight_at_positive"),
+        CheckConstraint("duration_s BETWEEN 10 AND 180", name="highlight_duration_range"),
+        Index("ix_recital_highlights_recital", "recital_id", "at_s"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(160))
+    at_s: Mapped[int] = mapped_column(Integer)  # start, in seconds from the start of the recital
+    duration_s: Mapped[int] = mapped_column(Integer)
+    state: Mapped[HighlightState] = mapped_column(_enum(HighlightState, "highlight_state"),
+                                                  default=HighlightState.MARKED)
+    clip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("clips.id", ondelete="SET NULL"))
+    marked_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -46,6 +46,7 @@ class WatchClip {
     required this.canManage,
     required this.publishedAt,
     this.recitalId,
+    this.kind = 'upload',
   });
 
   factory WatchClip.fromJson(Json j) => WatchClip(
@@ -77,6 +78,7 @@ class WatchClip {
         canManage: j['can_manage'] == true,
         publishedAt: jDate(j, 'published_at'),
         recitalId: jStringOrNull(j, 'recital_id'),
+        kind: jString(j, 'kind', j['recital_id'] != null ? 'replay' : 'upload'),
       );
 
   final String id;
@@ -109,7 +111,11 @@ class WatchClip {
 
   /// The replay of this recital (reviewed by the team like any video).
   final String? recitalId;
-  bool get isReplay => recitalId != null;
+
+  /// upload, replay (a whole recital) or highlight (a strong moment cut from the replay).
+  final String kind;
+  bool get isReplay => kind == 'replay';
+  bool get isHighlight => kind == 'highlight';
 
   /// "Al-Mulk · 1–5".
   String? get reference {
@@ -157,6 +163,7 @@ class WatchClip {
         canManage: canManage,
         publishedAt: publishedAt,
         recitalId: recitalId,
+        kind: kind,
       );
 }
 
@@ -325,6 +332,13 @@ class Recital {
     this.keepReplay = false,
     this.replayState,
     this.replayClipId,
+    this.cohostId,
+    this.cohostName = '',
+    this.cohostAccepted = false,
+    this.isCohost = false,
+    this.cohostInvitedMe = false,
+    this.myInviteNote = '',
+    this.mySurpriseFrom = '',
   });
 
   factory Recital.fromJson(Json j) {
@@ -362,8 +376,26 @@ class Recital {
       keepReplay: j['keep_replay'] == true,
       replayState: jStringOrNull(j, 'replay_state'),
       replayClipId: jStringOrNull(j, 'replay_clip_id'),
+      cohostId: jStringOrNull(j, 'cohost_id'),
+      cohostName: jString(j, 'cohost_name'),
+      cohostAccepted: j['cohost_accepted'] == true,
+      isCohost: j['is_cohost'] == true,
+      cohostInvitedMe: j['cohost_invited_me'] == true,
+      myInviteNote: jString(j, 'my_invite_note'),
+      mySurpriseFrom: jString(j, 'my_surprise_from'),
     );
   }
+
+  /// Co-host: runs the régie with the host (shown to everyone once they accept).
+  final String? cohostId;
+  final String cohostName;
+  final bool cohostAccepted;
+  final bool isCohost;
+  final bool cohostInvitedMe;
+
+  /// My invitation to the stage: the host's word, and where I was when it is a Surprise.
+  final String myInviteNote;
+  final String mySurpriseFrom;
 
   /// 'phone' (sent from the app, WebRTC) or 'encoder' (OBS, RTMPS/SRT).
   final String broadcast;
@@ -408,8 +440,8 @@ class Recital {
   bool get onAir => status == RecitalStatus.live;
   bool get open => status == RecitalStatus.scheduled || status == RecitalStatus.live;
 
-  /// Has a place (not waiting), or runs the recital.
-  bool get inside => mySeat == SeatState.seated || canModerate;
+  /// Has a place (not waiting), runs the recital, or is on stage (a Surprise guest has no place).
+  bool get inside => mySeat == SeatState.seated || canModerate || mySpeakStatus == SpeakStatus.onStage;
 
   /// 0..1 when known.
   double? get fill => seatsTaken == null || capacity == 0 ? null : seatsTaken! / capacity;
@@ -426,6 +458,7 @@ class Speaker {
     required this.cameraAllowed,
     required this.status,
     required this.muted,
+    this.surpriseFrom = '',
   });
 
   factory Speaker.fromJson(Json j) => Speaker(
@@ -438,7 +471,12 @@ class Speaker {
         cameraAllowed: j['camera_allowed'] == true,
         status: _speakStatus(jStringOrNull(j, 'status')) ?? SpeakStatus.pending,
         muted: j['muted'] == true,
+        surpriseFrom: jString(j, 'surprise_from'),
       );
+
+  /// A Surprise guest: where they were live when invited.
+  final String surpriseFrom;
+  bool get isSurprise => surpriseFrom.isNotEmpty;
 
   final String id;
   final String userId;
@@ -619,4 +657,89 @@ class RecitalIngest {
   final String srtUrl;
   final String srtStreamId;
   final String srtPassphrase;
+}
+
+
+/// An invitation waiting for my answer.
+class StageInvitation {
+  const StageInvitation({
+    required this.kind,
+    required this.recitalId,
+    required this.recitalTitle,
+    required this.hostName,
+    required this.note,
+    required this.surpriseFrom,
+  });
+
+  factory StageInvitation.fromJson(Json j) => StageInvitation(
+        kind: jString(j, 'kind', 'stage'),
+        recitalId: jString(j, 'recital_id'),
+        recitalTitle: jString(j, 'recital_title'),
+        hostName: jString(j, 'host_name'),
+        note: jString(j, 'note'),
+        surpriseFrom: jString(j, 'surprise_from'),
+      );
+
+  /// stage, surprise or cohost.
+  final String kind;
+  final String recitalId;
+  final String recitalTitle;
+  final String hostName;
+  final String note;
+  final String surpriseFrom;
+}
+
+/// Someone live right now in a public room or another public recital.
+class SurpriseCandidate {
+  const SurpriseCandidate({
+    required this.userId,
+    required this.displayName,
+    required this.region,
+    required this.where,
+    required this.kind,
+  });
+
+  factory SurpriseCandidate.fromJson(Json j) => SurpriseCandidate(
+        userId: jString(j, 'user_id'),
+        displayName: jString(j, 'display_name'),
+        region: jString(j, 'region'),
+        where: jString(j, 'where'),
+        kind: jString(j, 'kind', 'room'),
+      );
+
+  final String userId;
+  final String displayName;
+  final String region;
+  final String where;
+  final String kind;
+}
+
+/// A strong moment marked live, cut later from the replay.
+class Highlight {
+  const Highlight({
+    required this.id,
+    required this.title,
+    required this.atS,
+    required this.durationS,
+    required this.state,
+    this.clipId,
+  });
+
+  factory Highlight.fromJson(Json j) => Highlight(
+        id: jString(j, 'id'),
+        title: jString(j, 'title'),
+        atS: jInt(j, 'at_s'),
+        durationS: jInt(j, 'duration_s'),
+        state: jString(j, 'state', 'marked'),
+        clipId: jStringOrNull(j, 'clip_id'),
+      );
+
+  final String id;
+  final String title;
+  final int atS;
+  final int durationS;
+
+  /// marked, cut, skipped or failed.
+  final String state;
+  final String? clipId;
 }

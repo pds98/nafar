@@ -141,7 +141,8 @@ def _clips_out(db: Session, clips: list[Clip], p: Principal, request: Request) -
             poster_url=_media_url(request, c, "poster", p.id) if playable else None,
             views=views.get(c.id, 0), likes=likes.get(c.id, 0), comments=comments.get(c.id, 0),
             liked_by_me=c.id in liked, saved_by_me=c.id in saved, following_author=c.author_id in following,
-            can_manage=manage, published_at=c.published_at, created_at=c.created_at, recital_id=c.recital_id))
+            can_manage=manage, published_at=c.published_at, created_at=c.created_at, recital_id=c.recital_id,
+            kind=c.kind))
     return out
 
 

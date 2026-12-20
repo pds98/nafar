@@ -106,7 +106,11 @@ function ClipCard({ c, onDone }: { c: ClipOut; onDone: () => void }) {
     <section className="card stack" style={{ margin: 0 }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
         <strong>{c.title}</strong>
-        <span className="badge warn">À vérifier</span>
+        <span className="row" style={{ gap: 6 }}>
+          {c.kind === "replay" && <span className="badge">Replay d'un récital</span>}
+          {c.kind === "highlight" && <span className="badge">Moment fort, coupé du replay</span>}
+          <span className="badge warn">À vérifier</span>
+        </span>
       </div>
       <div className="small">
         {c.author_name}

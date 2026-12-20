@@ -13,6 +13,10 @@ Rules
 - The host and the moderators they name can mute, take off stage, block someone (who loses their
   place), close the entries, slow the chat and block words. Platform moderators can end any recital.
 - No ranking anywhere: recitals are listed by time, never by audience.
+- Main stage: the host can name a co-host (who runs the régie with them but never ends the recital),
+  invite as a Surprise someone who is live right now in a public room or another public recital (they
+  accept or decline; a child through their parent with consent, sound only), and mark strong moments.
+  Marked moments are cut from the replay into their own videos, reviewed by a person before the feed.
 - Sent from the host's phone (WebRTC, played with WebRTC) or from an encoder such as OBS
   (RTMPS/SRT, played with signed HLS). Only an encoder recital can keep a replay: the worker imports
   the recording as a video that a person reviews before anyone sees it (sound only if a child spoke),
@@ -42,14 +46,20 @@ from app.models import (
     ClipStatus,
     ConnectProfile,
     Follow,
+    HighlightState,
     Recital,
     RecitalAudience,
     RecitalBan,
     RecitalBroadcast,
+    RecitalHighlight,
     RecitalMessage,
     RecitalModerator,
     RecitalSeat,
     RecitalStatus,
+    Room,
+    RoomLive,
+    RoomLiveStatus,
+    RoomStatus,
     SeatState,
     SpeakPolicy,
     SpeakRequest,
@@ -65,9 +75,13 @@ from app.schemas import (
     ChatIn,
     ChatOut,
     ChatPageOut,
+    CohostIn,
     ConsentIn,
     HeartbeatIn,
+    HighlightIn,
+    HighlightOut,
     IngestOut,
+    InvitationOut,
     InviteSpeakerIn,
     LightOut,
     ModerationNoteIn,
@@ -83,6 +97,8 @@ from app.schemas import (
     SpeakActionIn,
     SpeakerOut,
     SpeakIn,
+    SurpriseCandidateOut,
+    SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
 
@@ -109,8 +125,17 @@ def _is_mod(db: Session, r: Recital, user_id: uuid.UUID) -> bool:
     return db.get(RecitalModerator, (r.id, user_id)) is not None
 
 
+def _is_cohost(r: Recital, user_id: uuid.UUID) -> bool:
+    return r.cohost_accepted and r.cohost_id == user_id
+
+
 def _staff(db: Session, r: Recital, p: Principal) -> bool:
-    return r.host_id == p.id or _is_mod(db, r, p.id) or _platform_mod(p)
+    return r.host_id == p.id or _is_cohost(r, p.id) or _is_mod(db, r, p.id) or _platform_mod(p)
+
+
+def _open_speak(db: Session, r: Recital, user_id: uuid.UUID, statuses=OPEN_SPEAK) -> bool:
+    return db.scalar(select(SpeakRequest.id).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == user_id,
+                                                   SpeakRequest.status.in_(statuses)).limit(1)) is not None
 
 
 def _seat(db: Session, r: Recital, user_id: uuid.UUID) -> RecitalSeat | None:
@@ -132,8 +157,9 @@ def _load(db: Session, recital_id: uuid.UUID, p: Principal, lock: bool = False) 
         return r
     if _banned(db, r, p.id):
         raise not_found("recital")
-    if r.audience == RecitalAudience.INVITE and _seat(db, r, p.id) is None:
-        raise not_found("recital")
+    if r.audience == RecitalAudience.INVITE and _seat(db, r, p.id) is None and r.cohost_id != p.id \
+            and not _open_speak(db, r, p.id):
+        raise not_found("recital")  # a Surprise guest or an invited co-host can open it
     return r
 
 
@@ -152,20 +178,23 @@ def _mod(db: Session, recital_id: uuid.UUID, p: Principal) -> Recital:
 
 
 def _inside(db: Session, r: Recital, p: Principal) -> bool:
-    """Seated (not waiting), or staff."""
+    """Seated (not waiting), on stage (a Surprise guest has no place), or staff."""
     seat = _seat(db, r, p.id)
-    return (seat is not None and seat.state == SeatState.SEATED) or _staff(db, r, p)
+    return (seat is not None and seat.state == SeatState.SEATED) or _staff(db, r, p) \
+        or _open_speak(db, r, p.id, (SpeakStatus.ON_STAGE,))
 
 
 def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
     staff = _staff(db, r, p)
     seat = _seat(db, r, p.id)
-    speak = db.scalar(select(SpeakRequest.status).where(
-        SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id, SpeakRequest.status.in_(OPEN_SPEAK)))
+    mine = db.scalars(select(SpeakRequest).where(
+        SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id, SpeakRequest.status.in_(OPEN_SPEAK))).first()
+    speak = mine.status if mine else None
     waiting = db.scalar(select(func.count()).select_from(RecitalSeat).where(
         RecitalSeat.recital_id == r.id, RecitalSeat.state == SeatState.WAITING)) if staff else None
     on_air = r.status == RecitalStatus.LIVE
     quiet = r.recitation_active and not staff  # no counter during a recitation
+    show_cohost = r.cohost_id is not None and (r.cohost_accepted or r.host_id == p.id or r.cohost_id == p.id)
     return RecitalOut(
         id=r.id, host_id=r.host_id, host_name=_names(db, {r.host_id}).get(r.host_id, ""), title=r.title,
         description=r.description, scheduled_at=r.scheduled_at, riwaya=r.riwaya, audience=r.audience,
@@ -179,8 +208,15 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff, started_at=r.started_at,
         ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"),
         broadcast=r.broadcast, keep_replay=r.keep_replay, replay_state=r.replay_state if staff else None,
-        replay_clip_id=db.scalar(select(Clip.id).where(Clip.recital_id == r.id, Clip.status == ClipStatus.PUBLISHED)
-                                 .limit(1)) if r.status == RecitalStatus.ENDED else None)
+        replay_clip_id=db.scalar(select(Clip.id).where(Clip.recital_id == r.id, Clip.kind == "replay",
+                                                      Clip.status == ClipStatus.PUBLISHED)
+                                 .limit(1)) if r.status == RecitalStatus.ENDED else None,
+        cohost_id=r.cohost_id if show_cohost else None,
+        cohost_name=_names(db, {r.cohost_id}).get(r.cohost_id, "") if show_cohost else "",
+        cohost_accepted=r.cohost_accepted, is_cohost=_is_cohost(r, p.id),
+        cohost_invited_me=r.cohost_id == p.id and not r.cohost_accepted and r.status in OPEN,
+        my_invite_note=mine.note if mine and speak == SpeakStatus.INVITED else "",
+        my_surprise_from=mine.surprise_from if mine else "")
 
 
 def _consent(c: ConsentIn | None) -> str:
@@ -249,7 +285,7 @@ def list_recitals(scope: str = Query(default="open", pattern="^(open|hosting|fol
     hosted by people I follow."""
     q = select(Recital)
     if scope == "hosting":
-        q = q.where(Recital.host_id == p.id, or_(Recital.status.in_(OPEN), Recital.ended_at > utcnow() - STALE_AFTER))
+        q = q.where(or_(Recital.host_id == p.id, Recital.cohost_id == p.id), or_(Recital.status.in_(OPEN), Recital.ended_at > utcnow() - STALE_AFTER))
     else:
         q = q.where(Recital.status.in_(OPEN), or_(Recital.status == RecitalStatus.LIVE,
                                                   Recital.scheduled_at > utcnow() - STALE_AFTER))
@@ -262,6 +298,29 @@ def list_recitals(scope: str = Query(default="open", pattern="^(open|hosting|fol
             q = q.where(Recital.host_id.in_(select(Follow.creator_id).where(Follow.follower_id == p.id)))
     rows = db.scalars(q.order_by(Recital.status != RecitalStatus.LIVE, Recital.scheduled_at).limit(100)).all()
     return [_out(db, r, p) for r in rows]
+
+
+@router.get("/invitations", response_model=list[InvitationOut])
+def my_invitations(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Invitations waiting for my answer: to the stage (a Surprise or not) and to co-host."""
+    out: list[InvitationOut] = []
+    reqs = db.execute(select(SpeakRequest, Recital).join(Recital, Recital.id == SpeakRequest.recital_id).where(
+        SpeakRequest.user_id == p.id, SpeakRequest.status == SpeakStatus.INVITED,
+        Recital.status.in_(OPEN))).all()
+    hosts = _names(db, {r.host_id for _, r in reqs})
+    for req, r in reqs:
+        out.append(InvitationOut(kind="surprise" if req.surprise_from else "stage", recital_id=r.id,
+                                 recital_title=r.title, host_name=hosts.get(r.host_id, ""), status=r.status,
+                                 note=req.note, surprise_from=req.surprise_from, created_at=req.created_at))
+    co = db.scalars(select(Recital).where(Recital.cohost_id == p.id, Recital.cohost_accepted.is_(False),
+                                          Recital.status.in_(OPEN))).all()
+    hosts = _names(db, {r.host_id for r in co})
+    for r in co:
+        out.append(InvitationOut(kind="cohost", recital_id=r.id, recital_title=r.title,
+                                 host_name=hosts.get(r.host_id, ""), status=r.status, note="", surprise_from="",
+                                 created_at=r.created_at))
+    out.sort(key=lambda i: i.created_at, reverse=True)
+    return out
 
 
 @router.get("/{recital_id}", response_model=RecitalOut)
@@ -535,7 +594,7 @@ def _speakers_out(db: Session, rows: list[SpeakRequest]) -> list[SpeakerOut]:
     return [SpeakerOut(id=x.id, user_id=x.user_id, display_name=profs[x.user_id].display_name if x.user_id in profs
                        else "", region=profs[x.user_id].region if x.user_id in profs else "", note=x.note,
                        for_minor=x.for_minor, camera_allowed=not x.for_minor, status=x.status, muted=x.muted,
-                       created_at=x.created_at) for x in rows]
+                       created_at=x.created_at, surprise_from=x.surprise_from) for x in rows]
 
 
 @router.post("/{recital_id}/speak", response_model=SpeakerOut, status_code=201)
@@ -753,8 +812,10 @@ def ban(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Depends(curre
     r = _mod(db, recital_id, p)
     if data.user_id in (r.host_id, p.id):
         raise conflict("cannot_ban", "The host cannot be blocked from their own recital")
-    if _is_mod(db, r, data.user_id) and r.host_id != p.id:
-        raise forbidden("Only the host blocks a moderator")
+    if (_is_mod(db, r, data.user_id) or r.cohost_id == data.user_id) and r.host_id != p.id:
+        raise forbidden("Only the host blocks a moderator or the co-host")
+    if r.cohost_id == data.user_id:
+        r.cohost_id, r.cohost_accepted = None, False
     if db.get(RecitalBan, (r.id, data.user_id)) is None:
         db.add(RecitalBan(recital_id=r.id, user_id=data.user_id, banned_by=p.id, reason=data.reason.strip()))
     db.execute(delete(RecitalModerator).where(RecitalModerator.recital_id == r.id,
@@ -813,5 +874,167 @@ def remove_moderator(recital_id: uuid.UUID, user_id: uuid.UUID, p: Principal = D
     r = _host(db, recital_id, p)
     db.execute(delete(RecitalModerator).where(RecitalModerator.recital_id == r.id, RecitalModerator.user_id == user_id))
     audit(db, p.id, "recital.moderator_removed", "recital", r.id, user_id=user_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ co-host
+@router.put("/{recital_id}/cohost", response_model=RecitalOut)
+def invite_cohost(recital_id: uuid.UUID, data: CohostIn, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    """The host asks someone with a community profile to co-host; they accept or decline."""
+    r = _host(db, recital_id, p)
+    if r.status not in OPEN:
+        raise conflict("bad_status", f"The recital is {r.status.value}")
+    if data.user_id == r.host_id:
+        raise conflict("cohost_is_host", "You already host this recital")
+    if db.get(ConnectProfile, data.user_id) is None or _banned(db, r, data.user_id):
+        raise not_found("user")
+    r.cohost_id, r.cohost_accepted = data.user_id, False
+    audit(db, p.id, "recital.cohost_invited", "recital", r.id, user_id=str(data.user_id))
+    db.commit()
+    return _out(db, r, p)
+
+
+@router.post("/{recital_id}/cohost/accept", response_model=RecitalOut)
+def accept_cohost(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    _profile(db, p)
+    r = _load(db, recital_id, p, lock=True)
+    if r.cohost_id != p.id or r.cohost_accepted:
+        raise not_found("invitation")
+    if r.status not in OPEN:
+        raise conflict("bad_status", f"The recital is {r.status.value}")
+    r.cohost_accepted = True
+    audit(db, p.id, "recital.cohost_accepted", "recital", r.id)
+    db.commit()
+    return _out(db, r, p)
+
+
+@router.delete("/{recital_id}/cohost", status_code=204)
+def remove_cohost(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """The host withdraws the co-host, or the co-host (invited or not) steps down."""
+    r = _load(db, recital_id, p, lock=True)
+    if r.host_id != p.id and r.cohost_id != p.id:
+        raise forbidden("Only the host or the co-host does this")
+    if r.cohost_id is not None:
+        audit(db, p.id, "recital.cohost_removed", "recital", r.id, user_id=str(r.cohost_id))
+        r.cohost_id, r.cohost_accepted = None, False
+    db.commit()
+    return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ Surprise
+def _candidates(db: Session, r: Recital) -> list[SurpriseCandidateOut]:
+    """People live right now in a public room, or hosting or on stage in another public recital.
+    Never ordered by audience: by name."""
+    rows: dict[uuid.UUID, tuple[str, str]] = {}
+    for host_id, name in db.execute(select(RoomLive.host_id, Room.name).join(Room, Room.id == RoomLive.room_id).where(
+            RoomLive.status == RoomLiveStatus.LIVE, Room.is_private.is_(False),
+            Room.status == RoomStatus.ACTIVE)).all():
+        rows.setdefault(host_id, ("room", name))
+    others = select(Recital.id).where(Recital.status == RecitalStatus.LIVE, Recital.id != r.id,
+                                      Recital.audience == RecitalAudience.PUBLIC)
+    for host_id, title in db.execute(select(Recital.host_id, Recital.title).where(Recital.id.in_(others))).all():
+        rows.setdefault(host_id, ("recital", title))
+    for user_id, title in db.execute(select(SpeakRequest.user_id, Recital.title).join(
+            Recital, Recital.id == SpeakRequest.recital_id).where(
+            SpeakRequest.recital_id.in_(others), SpeakRequest.status == SpeakStatus.ON_STAGE)).all():
+        rows.setdefault(user_id, ("recital", title))
+    banned = set(db.scalars(select(RecitalBan.user_id).where(RecitalBan.recital_id == r.id)).all())
+    for uid in [r.host_id, r.cohost_id, *banned]:
+        rows.pop(uid, None)
+    if not rows:
+        return []
+    profs = {pr.user_id: pr for pr in db.scalars(select(ConnectProfile).where(
+        ConnectProfile.user_id.in_(rows.keys()))).all()}
+    out = [SurpriseCandidateOut(user_id=uid, display_name=profs[uid].display_name, region=profs[uid].region,
+                                where=where, kind=kind) for uid, (kind, where) in rows.items() if uid in profs]
+    return sorted(out, key=lambda c: c.display_name.lower())
+
+
+@router.get("/{recital_id}/surprise/candidates", response_model=list[SurpriseCandidateOut])
+def surprise_candidates(recital_id: uuid.UUID, p: Principal = Depends(current_principal),
+                        db: Session = Depends(get_db)):
+    r = _load(db, recital_id, p)
+    if not _staff(db, r, p):
+        raise forbidden("Only the host and the moderators do this")
+    if r.status != RecitalStatus.LIVE:
+        raise conflict("not_live", "The recital is not on air")
+    return _candidates(db, r)
+
+
+@router.post("/{recital_id}/surprise", response_model=SpeakerOut, status_code=201)
+def surprise(recital_id: uuid.UUID, data: SurpriseIn, p: Principal = Depends(current_principal),
+             db: Session = Depends(get_db)):
+    """Invite on stage someone live elsewhere right now. Nothing happens until they accept."""
+    r = _mod(db, recital_id, p)
+    if r.status != RecitalStatus.LIVE:
+        raise conflict("not_live", "The recital is not on air")
+    found = next((c for c in _candidates(db, r) if c.user_id == data.user_id), None)
+    if found is None:
+        raise conflict("not_live_elsewhere", "This person is not live in a public room or recital right now")
+    ratelimit.hit("surprise", str(r.id), limit=10, window_s=600)
+    req = SpeakRequest(recital_id=r.id, user_id=data.user_id, note=data.note.strip(), status=SpeakStatus.INVITED,
+                       decided_by=p.id, surprise_from=found.where[:200])
+    db.add(req)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise conflict("already_asked", "This person already has a request or invitation open") from None
+    audit(db, p.id, "speak.surprise", "speak_request", req.id, recital_id=r.id)
+    db.commit()
+    return _speakers_out(db, [req])[0]
+
+
+# ------------------------------------------------------------------ highlights
+def _highlight_out(h: RecitalHighlight) -> HighlightOut:
+    return HighlightOut(id=h.id, title=h.title, at_s=h.at_s, duration_s=h.duration_s, state=h.state.value,
+                        clip_id=h.clip_id, created_at=h.created_at)
+
+
+MAX_HIGHLIGHTS = 30
+
+
+@router.post("/{recital_id}/highlights", response_model=HighlightOut, status_code=201)
+def mark_highlight(recital_id: uuid.UUID, data: HighlightIn, p: Principal = Depends(current_principal),
+                   db: Session = Depends(get_db)):
+    """Mark a strong moment that just happened. Cut later from the replay, reviewed before the feed."""
+    r = _mod(db, recital_id, p)
+    if r.status != RecitalStatus.LIVE or r.started_at is None:
+        raise conflict("not_live", "The recital is not on air")
+    n = db.scalar(select(func.count()).select_from(RecitalHighlight).where(RecitalHighlight.recital_id == r.id)) or 0
+    if n >= MAX_HIGHLIGHTS:
+        raise conflict("too_many_highlights", f"At most {MAX_HIGHLIGHTS} moments per recital")
+    elapsed = int((utcnow() - r.started_at).total_seconds())
+    h = RecitalHighlight(recital_id=r.id, title=data.title.strip(), at_s=max(0, elapsed - data.back_s),
+                         duration_s=data.duration_s, marked_by=p.id,
+                         state=HighlightState.MARKED if r.keep_replay else HighlightState.SKIPPED)
+    db.add(h)
+    audit(db, p.id, "recital.highlight_marked", "recital", r.id)
+    db.commit()
+    return _highlight_out(h)
+
+
+@router.get("/{recital_id}/highlights", response_model=list[HighlightOut])
+def highlights(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    r = _load(db, recital_id, p)
+    if not _staff(db, r, p):
+        raise forbidden("Only the host and the moderators do this")
+    rows = db.scalars(select(RecitalHighlight).where(RecitalHighlight.recital_id == r.id)
+                      .order_by(RecitalHighlight.at_s)).all()
+    return [_highlight_out(h) for h in rows]
+
+
+@router.delete("/{recital_id}/highlights/{highlight_id}", status_code=204)
+def delete_highlight(recital_id: uuid.UUID, highlight_id: uuid.UUID, p: Principal = Depends(current_principal),
+                     db: Session = Depends(get_db)):
+    r = _mod(db, recital_id, p)
+    h = db.get(RecitalHighlight, highlight_id)
+    if h is None or h.recital_id != r.id:
+        raise not_found("highlight")
+    if h.state == HighlightState.CUT:
+        raise conflict("highlight_cut", "Already cut into a video: remove the video instead")
+    db.delete(h)
     db.commit()
     return Response(status_code=204)

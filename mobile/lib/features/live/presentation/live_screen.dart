@@ -13,6 +13,7 @@ import '../../../core/widgets/simulated_badge.dart';
 import '../../auth/data/auth_repository.dart';
 import '../application/live_controller.dart';
 import '../data/live_repository.dart';
+import 'relay_route.dart';
 
 /// Main stage, audio only (low bandwidth first).
 ///
@@ -380,21 +381,8 @@ class _SessionView extends ConsumerWidget {
           Divider(color: p.line),
           Text(l10n.liveRelayTitle,
               style: TextStyle(color: p.ink, fontWeight: FontWeight.w600)),
-          for (final seg in session!.relay)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              leading: Icon(
-                seg.status == RelayStatus.onAir
-                    ? Icons.mic
-                    : (seg.status == RelayStatus.done
-                        ? Icons.check
-                        : Icons.place_outlined),
-                color: NafarBrand.gold,
-              ),
-              title: Text('${seg.city} (${seg.country})'),
-              subtitle: Text(seg.reciterName),
-            ),
+          const SizedBox(height: NafarSpacing.sm),
+          RelayRoute(segments: session!.relay, ink: p.ink, muted: p.muted),
         ],
         Divider(color: p.line),
         ListTile(

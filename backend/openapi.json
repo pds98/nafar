@@ -11242,6 +11242,37 @@
     }
    }
   },
+  "/recitals/invitations": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "My Invitations",
+    "description": "Invitations waiting for my answer: to the stage (a Surprise or not) and to co-host.",
+    "operationId": "my_invitations_recitals_invitations_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/InvitationOut"
+         },
+         "type": "array",
+         "title": "Response My Invitations Recitals Invitations Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/recitals/{recital_id}": {
    "get": {
     "tags": [
@@ -12761,6 +12792,424 @@
        "type": "string",
        "format": "uuid",
        "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/cohost": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Invite Cohost",
+    "description": "The host asks someone with a community profile to co-host; they accept or decline.",
+    "operationId": "invite_cohost_recitals__recital_id__cohost_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CohostIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Remove Cohost",
+    "description": "The host withdraws the co-host, or the co-host (invited or not) steps down.",
+    "operationId": "remove_cohost_recitals__recital_id__cohost_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/cohost/accept": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Accept Cohost",
+    "operationId": "accept_cohost_recitals__recital_id__cohost_accept_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/surprise/candidates": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Surprise Candidates",
+    "operationId": "surprise_candidates_recitals__recital_id__surprise_candidates_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SurpriseCandidateOut"
+         },
+         "title": "Response Surprise Candidates Recitals  Recital Id  Surprise Candidates Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/surprise": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Surprise",
+    "description": "Invite on stage someone live elsewhere right now. Nothing happens until they accept.",
+    "operationId": "surprise_recitals__recital_id__surprise_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SurpriseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/highlights": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Mark Highlight",
+    "description": "Mark a strong moment that just happened. Cut later from the replay, reviewed before the feed.",
+    "operationId": "mark_highlight_recitals__recital_id__highlights_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HighlightIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HighlightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Highlights",
+    "operationId": "highlights_recitals__recital_id__highlights_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/HighlightOut"
+         },
+         "title": "Response Highlights Recitals  Recital Id  Highlights Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/highlights/{highlight_id}": {
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Delete Highlight",
+    "operationId": "delete_highlight_recitals__recital_id__highlights__highlight_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "highlight_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Highlight Id"
       }
      }
     ],
@@ -14557,6 +15006,16 @@
        }
       ],
       "title": "Recital Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "upload",
+       "replay",
+       "highlight"
+      ],
+      "title": "Kind",
+      "default": "upload"
      }
     },
     "type": "object",
@@ -14646,6 +15105,20 @@
      "removed"
     ],
     "title": "ClipStatus"
+   },
+   "CohostIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "CohostIn"
    },
    "CollectionIn": {
     "properties": {
@@ -17047,6 +17520,94 @@
     ],
     "title": "HeartbeatIn"
    },
+   "HighlightIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "back_s": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 0.0,
+      "title": "Back S",
+      "default": 30
+     },
+     "duration_s": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 10.0,
+      "title": "Duration S",
+      "default": 60
+     }
+    },
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "HighlightIn"
+   },
+   "HighlightOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "at_s": {
+      "type": "integer",
+      "title": "At S"
+     },
+     "duration_s": {
+      "type": "integer",
+      "title": "Duration S"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "marked",
+       "cut",
+       "skipped",
+       "failed"
+      ],
+      "title": "State"
+     },
+     "clip_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clip Id"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "at_s",
+     "duration_s",
+     "state",
+     "clip_id",
+     "created_at"
+    ],
+    "title": "HighlightOut"
+   },
    "ImpactSummaryOut": {
     "properties": {
      "daaras": {
@@ -17119,6 +17680,61 @@
     ],
     "title": "IngestOut",
     "description": "Where the venue's encoder sends the live (secret: treat like a password)."
+   },
+   "InvitationOut": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "stage",
+       "surprise",
+       "cohost"
+      ],
+      "title": "Kind"
+     },
+     "recital_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Recital Id"
+     },
+     "recital_title": {
+      "type": "string",
+      "title": "Recital Title"
+     },
+     "host_name": {
+      "type": "string",
+      "title": "Host Name"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RecitalStatus"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "surprise_from": {
+      "type": "string",
+      "title": "Surprise From"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "recital_id",
+     "recital_title",
+     "host_name",
+     "status",
+     "note",
+     "surprise_from",
+     "created_at"
+    ],
+    "title": "InvitationOut",
+    "description": "An invitation waiting for my answer: to the stage (Surprise or not) or to co-host."
    },
    "InviteSpeakerIn": {
     "properties": {
@@ -18986,6 +19602,48 @@
        }
       ],
       "title": "Replay Clip Id"
+     },
+     "cohost_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cohost Id"
+     },
+     "cohost_name": {
+      "type": "string",
+      "title": "Cohost Name",
+      "default": ""
+     },
+     "cohost_accepted": {
+      "type": "boolean",
+      "title": "Cohost Accepted",
+      "default": false
+     },
+     "is_cohost": {
+      "type": "boolean",
+      "title": "Is Cohost",
+      "default": false
+     },
+     "cohost_invited_me": {
+      "type": "boolean",
+      "title": "Cohost Invited Me",
+      "default": false
+     },
+     "my_invite_note": {
+      "type": "string",
+      "title": "My Invite Note",
+      "default": ""
+     },
+     "my_surprise_from": {
+      "type": "string",
+      "title": "My Surprise From",
+      "default": ""
      }
     },
     "type": "object",
@@ -20781,6 +21439,11 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "surprise_from": {
+      "type": "string",
+      "title": "Surprise From",
+      "default": ""
      }
     },
     "type": "object",
@@ -20940,6 +21603,65 @@
      "ayahs"
     ],
     "title": "SurahOut"
+   },
+   "SurpriseCandidateOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "where": {
+      "type": "string",
+      "title": "Where"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "room",
+       "recital"
+      ],
+      "title": "Kind"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "where",
+     "kind"
+    ],
+    "title": "SurpriseCandidateOut",
+    "description": "Someone live right now elsewhere (a public community room or another public recital)."
+   },
+   "SurpriseIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "SurpriseIn"
    },
    "TeacherProfileIn": {
     "properties": {

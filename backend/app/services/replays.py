@@ -22,6 +22,7 @@ from app.models import Clip, ClipStatus, Recital, RecitalStatus, SpeakRequest, S
 from app.providers.stream import StreamError
 from app.providers.stream import stream as live_stream
 from app.services.clips import MAX_REPLAY_BYTES, raw_relpath
+from app.services.highlights import skip_marked
 from app.services.media import abs_path
 
 log = logging.getLogger("nafar.replays")
@@ -44,6 +45,8 @@ def _set(db: Session, recital_id, state: str, ref: str | None = None) -> None:
     r.replay_state = state
     if ref is not None:
         r.replay_ref = ref
+    if state in ("none", "failed"):
+        skip_marked(db, r.id)  # no replay: the marked moments cannot be cut
     audit(db, None, f"recital.replay_{state}", "recital", r.id)
     db.commit()
 
@@ -80,7 +83,7 @@ def import_replays(db: Session, limit: int = 3) -> int:
             consent = _minor_consent(db, r.id)
             clip = Clip(author_id=r.host_id, title=r.title[:160], description=r.description,
                         riwaya=r.riwaya, region="", features_minor=consent is not None, consent_text_version=consent,
-                        recital_id=r.id, status=ClipStatus.UPLOADING, upload_length=0)
+                        recital_id=r.id, kind="replay", status=ClipStatus.UPLOADING, upload_length=0)
             db.add(clip)
             db.flush()
             clip_id, rel = clip.id, raw_relpath(clip.id)

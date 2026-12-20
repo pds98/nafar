@@ -86,6 +86,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         onRecitation: ctrl.setRecitation,
                       ),
                       if (r.onAir && r.canHost) BroadcastPanel(key: ValueKey<String>('bp-${r.id}'), recital: r),
+                      if (r.open) _MainStage(state: s, ctrl: ctrl),
                       _Section(title: l10n.regieRequests, count: s.requests.length),
                       if (s.requests.isEmpty)
                         _Empty(l10n.regieNoRequests)
@@ -157,6 +158,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                                     onSelected: (v) => switch (v) {
                                       'invite' => ctrl.invite(m.userId),
                                       'mod' => ctrl.makeModerator(m.userId),
+                                      'cohost' => ctrl.inviteCohost(m.userId),
                                       _ => ctrl.ban(m.userId),
                                     },
                                     itemBuilder: (_) => <PopupMenuEntry<String>>[
@@ -164,6 +166,11 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                                         PopupMenuItem<String>(value: 'invite', child: Text(l10n.regieInvite)),
                                       if (r.canHost && !m.isModerator && m.seated)
                                         PopupMenuItem<String>(value: 'mod', child: Text(l10n.regieMakeModerator)),
+                                      if (r.canHost && r.cohostId != m.userId && r.open)
+                                        PopupMenuItem<String>(
+                                            key: Key('regie-make-cohost-${m.userId}'),
+                                            value: 'cohost',
+                                            child: Text(l10n.regieMakeCohost)),
                                       PopupMenuItem<String>(
                                           value: 'ban',
                                           child: Text(l10n.regieBlock,
@@ -407,11 +414,190 @@ class _SpeakerTile extends StatelessWidget {
       leading: InitialsAvatar(sp.displayName, size: 36),
       title: Text(sp.displayName),
       subtitle: Text(<String>[
+        if (sp.isSurprise) l10n.surpriseFrom(sp.surpriseFrom),
         if (sp.note.isNotEmpty) sp.note,
         if (sp.region.isNotEmpty) sp.region,
         if (!sp.cameraAllowed) l10n.regieMicOnly,
       ].join(' · ')),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    );
+  }
+}
+
+
+/// Main stage tools: the co-host, a Surprise from another live, and strong moments.
+class _MainStage extends StatelessWidget {
+  const _MainStage({required this.state, required this.ctrl});
+
+  final RecitalViewState state;
+  final RecitalController ctrl;
+
+  Future<void> _surprise(BuildContext context) async {
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    List<SurpriseCandidate> people;
+    try {
+      people = await ctrl.surpriseCandidates();
+    } on Object {
+      people = const <SurpriseCandidate>[];
+    }
+    if (!context.mounted) return;
+    final chosen = await showModalBottomSheet<SurpriseCandidate>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xl, NafarSpacing.gutter, NafarSpacing.lg),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+            Text(l10n.surpriseTitle, style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: NafarSpacing.xs),
+            Text(l10n.surpriseHint, style: const TextStyle(color: NafarColors.textMuted, height: 1.4)),
+            const SizedBox(height: NafarSpacing.md),
+            if (people.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: NafarSpacing.lg),
+                child: Text(l10n.surpriseNone, key: const Key('surprise-none')),
+              ),
+            for (final c in people)
+              ListTile(
+                key: Key('surprise-candidate-${c.userId}'),
+                contentPadding: EdgeInsets.zero,
+                leading: InitialsAvatar(c.displayName, size: 40),
+                title: Text(c.displayName),
+                subtitle: Text(<String>[c.where, if (c.region.isNotEmpty) c.region].join(' · ')),
+                trailing: FilledButton(
+                  key: Key('surprise-invite-${c.userId}'),
+                  onPressed: () => Navigator.of(ctx).pop(c),
+                  child: Text(l10n.surpriseInvite),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    await ctrl.surprise(chosen.userId);
+    messenger.showSnackBar(SnackBar(content: Text(l10n.surpriseSent)));
+  }
+
+  Future<void> _mark(BuildContext context) async {
+    final text = await showDialog<String>(context: context, builder: (_) => const _HighlightDialog());
+    if (text != null && text.isNotEmpty) await ctrl.markHighlight(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final r = state.recital!;
+    final cohost = r.cohostName.isEmpty ? l10n.regieCohost : r.cohostName;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+      _Section(title: l10n.regieStageTitle),
+      if (r.isCohost)
+        ListTile(
+          key: const Key('regie-you-cohost'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.handshake_outlined, color: NafarColors.primary),
+          title: Text(l10n.regieYouCohost),
+          trailing: TextButton(
+              key: const Key('regie-leave-cohost'), onPressed: ctrl.leaveCohost, child: Text(l10n.regieLeaveCohost)),
+        )
+      else if (r.canHost)
+        ListTile(
+          key: const Key('regie-cohost'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.handshake_outlined, color: NafarColors.primary),
+          title: Text(l10n.regieCohost),
+          subtitle: Text(r.cohostId == null
+              ? l10n.regieCohostNone
+              : (r.cohostAccepted ? l10n.regieCohostOn(cohost) : l10n.regieCohostPending(cohost))),
+          trailing: r.cohostId == null
+              ? null
+              : TextButton(
+                  key: const Key('regie-cohost-remove'),
+                  onPressed: ctrl.removeCohost,
+                  child: Text(l10n.regieCohostRemove)),
+        ),
+      if (r.onAir) ...<Widget>[
+        const SizedBox(height: NafarSpacing.sm),
+        Row(children: <Widget>[
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('regie-surprise'),
+              style: FilledButton.styleFrom(backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy),
+              icon: const Icon(Icons.auto_awesome),
+              label: Text(l10n.surpriseButton),
+              onPressed: () => _surprise(context),
+            ),
+          ),
+          const SizedBox(width: NafarSpacing.sm),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('regie-highlight'),
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text(l10n.highlightMark),
+              onPressed: () => _mark(context),
+            ),
+          ),
+        ]),
+      ],
+      const SizedBox(height: NafarSpacing.md),
+      Text(l10n.highlightsTitle, style: Theme.of(context).textTheme.titleSmall),
+      if (!r.keepReplay) _Empty(l10n.highlightsNoReplay),
+      if (state.highlights.isEmpty && r.keepReplay) _Empty(l10n.highlightsEmpty),
+      for (final h in state.highlights)
+        ListTile(
+          key: Key('regie-highlight-${h.id}'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.bookmark, color: NafarBrand.gold),
+          title: Text(h.title),
+          subtitle: Text('${_clock(h.atS)} · ${switch (h.state) {
+            'cut' => l10n.highlightCut,
+            'skipped' => l10n.highlightSkipped,
+            'failed' => l10n.highlightFailed,
+            _ => l10n.highlightMarked,
+          }}'),
+        ),
+    ]);
+  }
+}
+
+String _clock(int s) {
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, sec = s % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(sec)}' : '${two(m)}:${two(sec)}';
+}
+
+
+class _HighlightDialog extends StatefulWidget {
+  const _HighlightDialog();
+
+  @override
+  State<_HighlightDialog> createState() => _HighlightDialogState();
+}
+
+class _HighlightDialogState extends State<_HighlightDialog> {
+  late final TextEditingController _title = TextEditingController(text: context.l10n.highlightDefault);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.highlightPrompt),
+      content: TextField(key: const Key('highlight-title'), controller: _title, autofocus: true, maxLength: 160),
+      actions: <Widget>[
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        FilledButton(
+            key: const Key('highlight-save'),
+            onPressed: () => Navigator.pop(context, _title.text.trim()),
+            child: Text(l10n.highlightSave)),
+      ],
     );
   }
 }

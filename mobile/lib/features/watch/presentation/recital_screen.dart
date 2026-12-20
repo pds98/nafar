@@ -86,7 +86,11 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
                           Text(r.title,
                               style:
                                   const TextStyle(color: NafarBrand.ivory, fontSize: 16, fontWeight: FontWeight.w800)),
-                          Text(l10n.recitalHostedBy(r.hostName),
+                          Text(
+                              r.cohostAccepted && r.cohostName.isNotEmpty
+                                  ? l10n.recitalHostedWith(r.hostName, r.cohostName)
+                                  : l10n.recitalHostedBy(r.hostName),
+                              key: const Key('recital-hosts'),
                               style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12.5)),
                         ]),
                       ),
@@ -120,6 +124,8 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         ],
       ];
     }
+    final invite = _invitation(context, ctrl, r);
+    if (invite != null && !r.inside) return <Widget>[invite];
     if (!r.canModerate && r.mySeat == null) {
       return <Widget>[
         if (r.status == RecitalStatus.scheduled)
@@ -142,6 +148,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     }
     final paused = s.chat?.paused ?? r.recitationActive;
     return <Widget>[
+      if (invite != null) invite,
       if (r.recitationActive)
         _Card(
           key: const Key('recital-recitation'),
@@ -273,11 +280,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           style: outline,
           onPressed: ctrl.stopSpeaking,
           child: Text(l10n.recitalAskSent)),
-      SpeakStatus.invited => FilledButton(
-          key: const Key('recital-accept-invite'),
-          style: _gold,
-          onPressed: ctrl.acceptInvitation,
-          child: Text(l10n.recitalAcceptInvite)),
+      SpeakStatus.invited => const SizedBox.shrink(), // the invitation card above answers it
       _ => r.speakPolicy == SpeakPolicy.request && !r.canHost
           ? OutlinedButton(
               key: const Key('recital-ask'),
@@ -286,6 +289,58 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
               child: Text(l10n.recitalAskSpeak))
           : const SizedBox.shrink(),
     };
+  }
+
+  /// An invitation waiting for my answer: to co-host, or to the stage (a Surprise or not).
+  Widget? _invitation(BuildContext context, RecitalController ctrl, Recital r) {
+    final l10n = context.l10n;
+    final outline = OutlinedButton.styleFrom(
+        foregroundColor: NafarBrand.ivory, side: const BorderSide(color: Color(0x40EEF2EC), width: 1.5));
+    if (r.cohostInvitedMe) {
+      return _InviteCard(
+        key: const Key('recital-cohost-invite'),
+        title: l10n.cohostInviteTitle,
+        body: l10n.cohostInviteBody(r.hostName),
+        actions: <Widget>[
+          FilledButton(
+              key: const Key('recital-cohost-accept'),
+              style: _gold,
+              onPressed: ctrl.acceptCohost,
+              child: Text(l10n.cohostAccept)),
+          OutlinedButton(
+              key: const Key('recital-cohost-decline'),
+              style: outline,
+              onPressed: ctrl.leaveCohost,
+              child: Text(l10n.cohostDecline)),
+        ],
+      );
+    }
+    if (r.mySpeakStatus != SpeakStatus.invited || !r.open) return null;
+    final from = r.mySurpriseFrom;
+    final note = r.myInviteNote;
+    return _InviteCard(
+      key: const Key('recital-stage-invite'),
+      surprise: from.isNotEmpty,
+      title: l10n.stageInviteTitle(r.hostName),
+      body: <String>[if (from.isNotEmpty) l10n.surpriseFrom(from), if (note.isNotEmpty) '« $note »'].join('\n'),
+      hint: l10n.stageInviteChildHint,
+      actions: <Widget>[
+        FilledButton(
+            key: const Key('recital-accept-invite'),
+            style: _gold,
+            onPressed: ctrl.acceptInvitation,
+            child: Text(l10n.recitalAcceptInvite)),
+        OutlinedButton(
+            key: const Key('recital-accept-child'),
+            style: outline,
+            onPressed: () => ctrl.acceptInvitation(forMinor: true),
+            child: Text(l10n.stageInviteChild)),
+        TextButton(
+            key: const Key('recital-decline-invite'),
+            onPressed: ctrl.stopSpeaking,
+            child: Text(l10n.cohostDecline, style: const TextStyle(color: NafarColors.onStageMuted))),
+      ],
+    );
   }
 
   Future<void> _ask(BuildContext context, RecitalController ctrl) async {
@@ -334,6 +389,68 @@ final _gold = FilledButton.styleFrom(
     foregroundColor: NafarBrand.navy,
     minimumSize: const Size(0, 48),
     textStyle: const TextStyle(fontWeight: FontWeight.w800));
+
+/// A warm card for an invitation; a gold halo for a Surprise.
+class _InviteCard extends StatelessWidget {
+  const _InviteCard({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.actions,
+    this.hint,
+    this.surprise = false,
+  });
+
+  final String title;
+  final String body;
+  final String? hint;
+  final List<Widget> actions;
+  final bool surprise;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: NafarMotion.of(context, const Duration(milliseconds: 700)),
+        curve: Curves.easeOutCubic,
+        builder: (_, t, child) => Opacity(
+          opacity: t,
+          child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: child),
+        ),
+        child: Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: NafarSpacing.md),
+          padding: const EdgeInsets.all(NafarSpacing.lg),
+          decoration: BoxDecoration(
+            color: NafarColors.stageSurface,
+            borderRadius: BorderRadius.circular(NafarRadius.card),
+            border: Border.all(color: NafarBrand.gold.withValues(alpha: surprise ? 0.9 : 0.4), width: 1.5),
+            boxShadow: surprise
+                ? <BoxShadow>[BoxShadow(color: NafarBrand.gold.withValues(alpha: 0.25), blurRadius: 24)]
+                : null,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+            Row(children: <Widget>[
+              Icon(surprise ? Icons.auto_awesome : Icons.mic_none, color: NafarBrand.gold),
+              const SizedBox(width: NafarSpacing.sm),
+              Expanded(
+                child: Text(title,
+                    style: const TextStyle(color: NafarBrand.ivory, fontSize: 16, fontWeight: FontWeight.w800)),
+              ),
+            ]),
+            if (body.isNotEmpty) ...<Widget>[
+              const SizedBox(height: NafarSpacing.sm),
+              Text(body, style: const TextStyle(color: NafarBrand.ivory, height: 1.45)),
+            ],
+            if (hint != null) ...<Widget>[
+              const SizedBox(height: NafarSpacing.sm),
+              Text(hint!, style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12.5, height: 1.4)),
+            ],
+            const SizedBox(height: NafarSpacing.md),
+            Wrap(spacing: NafarSpacing.sm, runSpacing: NafarSpacing.sm, children: actions),
+          ]),
+        ),
+      );
+}
 
 class _Card extends StatelessWidget {
   const _Card({super.key, required this.child});
@@ -413,7 +530,7 @@ class _Stage extends StatelessWidget {
                 InitialsAvatar(r.hostName, size: 64),
                 for (final sp in onStage.take(4))
                   Stack(clipBehavior: Clip.none, children: <Widget>[
-                    InitialsAvatar(sp.displayName, size: 64, ring: false),
+                    InitialsAvatar(sp.displayName, size: 64, ring: sp.isSurprise),
                     if (sp.muted || sp.forMinor)
                       Positioned(
                         right: -4,
@@ -427,6 +544,11 @@ class _Stage extends StatelessWidget {
                       ),
                   ]),
               ]),
+              if (onStage.any((x) => x.isSurprise)) ...<Widget>[
+                const SizedBox(height: NafarSpacing.sm),
+                GlassChip(l10n.surpriseFrom(onStage.firstWhere((x) => x.isSurprise).surpriseFrom),
+                    icon: Icons.auto_awesome, key: const Key('recital-surprise-on-stage')),
+              ],
               const SizedBox(height: NafarSpacing.md),
               if (r.onAir && r.inside)
                 FilledButton.icon(

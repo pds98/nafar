@@ -204,6 +204,19 @@ final openRecitalsProvider = StreamProvider.autoDispose<List<Recital>>((ref) asy
   }
 });
 
+/// Invitations waiting for my answer (to the stage, a Surprise, or to co-host), checked every 15 s.
+final invitationsProvider = StreamProvider.autoDispose<List<StageInvitation>>((ref) async* {
+  final repo = ref.watch(watchRepositoryProvider);
+  while (true) {
+    try {
+      yield await repo.invitations();
+    } on Object {
+      yield const <StageInvitation>[];
+    }
+    await Future<void>.delayed(const Duration(seconds: 15));
+  }
+});
+
 final myRecitalsProvider = FutureProvider.autoDispose<List<Recital>>(
     (ref) => ref.watch(watchRepositoryProvider).recitals(scope: 'hosting'));
 
@@ -226,8 +239,12 @@ class RecitalViewState {
     this.playing = false,
     this.starting = false,
     this.webrtc = false,
+    this.highlights = const <Highlight>[],
     this.error,
   });
+
+  /// Strong moments marked live (staff only).
+  final List<Highlight> highlights;
 
   /// Playing the host's phone stream with WebRTC (picture and sound), not the HLS sound.
   final bool webrtc;
@@ -247,10 +264,12 @@ class RecitalViewState {
     bool? playing,
     bool? starting,
     bool? webrtc,
+    List<Highlight>? highlights,
     Object? error,
     bool clearError = false,
   }) =>
       RecitalViewState(
+        highlights: highlights ?? this.highlights,
         webrtc: webrtc ?? this.webrtc,
         recital: recital ?? this.recital,
         speakers: speakers ?? this.speakers,
@@ -311,11 +330,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
           _repo.speakers(_id),
           _repo.chat(_id),
           if (r.canModerate) _repo.audience(_id),
+          if (r.canModerate) _repo.highlights(_id),
         ]);
         _patch((s) => s.copyWith(
               speakers: results[0] as List<Speaker>,
               chat: results[1] as ChatPage,
               audience: r.canModerate ? results[2] as List<AudienceMember> : null,
+              highlights: r.canModerate ? results[3] as List<Highlight> : null,
             ));
       }
       if (mounted && !r.onAir && state.playing) await stop();
@@ -387,7 +408,10 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   Future<void> light() => _act(() => _repo.light(_id));
   Future<void> askToSpeak({String note = '', bool forMinor = false}) =>
       _act(() => _repo.askToSpeak(_id, note: note, forMinor: forMinor));
-  Future<void> acceptInvitation() => _act(() => _repo.acceptInvitation(_id));
+  Future<void> acceptInvitation({bool forMinor = false}) =>
+      _act(() => _repo.acceptInvitation(_id, forMinor: forMinor));
+  Future<void> acceptCohost() => _act(() => _repo.acceptCohost(_id));
+  Future<void> leaveCohost() => _act(() => _repo.removeCohost(_id));
   Future<void> stopSpeaking() => _act(() => _repo.stopSpeaking(_id));
 
   Future<bool> sendChat(String body) async {
@@ -418,6 +442,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   Future<void> makeModerator(String userId) => _act(() => _repo.addModerator(_id, userId));
   Future<void> settings(Map<String, dynamic> changes) => _act(() => _repo.settings(_id, changes));
   Future<void> newInviteCode() => _act(() => _repo.newInviteCode(_id));
+
+  // main stage
+  Future<void> inviteCohost(String userId) => _act(() => _repo.inviteCohost(_id, userId));
+  Future<void> removeCohost() => _act(() => _repo.removeCohost(_id));
+  Future<List<SurpriseCandidate>> surpriseCandidates() => _repo.surpriseCandidates(_id);
+  Future<void> surprise(String userId) => _act(() => _repo.surprise(_id, userId));
+  Future<void> markHighlight(String title) => _act(() => _repo.markHighlight(_id, title));
 
   @override
   void dispose() {

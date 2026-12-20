@@ -706,6 +706,7 @@ export interface ClipOut {
   video_url: string | null;
   poster_url: string | null;
   created_at: string;
+  kind?: "upload" | "replay" | "highlight";
 }
 
 export interface CollectionOut {
