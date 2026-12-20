@@ -739,5 +739,21 @@
   "replayPreparing": "Replay bi ñu ngi koy waajal.",
   "replayInReview": "Replay bi mi ngi xaar ekip bi seet ko.",
   "replayNone": "Mënuñu denc benn replay.",
-  "replayPublished": "Replay bi siiwal nañu ko."
+  "replayPublished": "Replay bi siiwal nañu ko.",
+  "tonightTitle": "Tey ci guddi, ci direct",
+  "tonightFullTitle": "Fees na : soo amul billet, bul ñów",
+  "tonightFullBody": "Palaas yépp jël nañu leen. Xoolal fii ci direct, walla demal ci benn centre bu am écran bu mag.",
+  "tonightWatchHere": "Xool ko fii",
+  "tonightWatchNow": "Xool ko léegi ci direct",
+  "tonightScreens": "Fan lañu koy xoole ci écran bu mag",
+  "tonightScreensHint": "Centre yu bokk, dugg ci dara ba palaas yi jeex.",
+  "tonightInside": "{percent} % ci néeg bi fees na",
+  "tonightSoldOut": "palaas yépp jël nañu leen",
+  "doorOpen": "Bunt bi ubbeeku na",
+  "doorFilling": "Mi ngi fees",
+  "doorFull": "Fees na",
+  "doorClosed": "Bunt yi tëj nañu",
+  "ticketArrivalTitle": "Sa waxtu ñëw",
+  "ticketArrival": "{gate}, diggante {from} ak {until}",
+  "ticketArrivalHint": "Soxlawul nga ñëw ba jëkk : sa palaas dañu la koy denc."
 }

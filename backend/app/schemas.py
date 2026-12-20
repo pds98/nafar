@@ -360,6 +360,10 @@ class TicketOut(BaseModel):
     qr_payload: str
     # 8-character code sent by SMS, valid for the whole party (one entry per person).
     backup_code: str | None = None
+    # Arrival wave: come to this gate in this time slot (None: at the opening).
+    arrival_gate: str | None = None
+    arrival_from: datetime | None = None
+    arrival_until: datetime | None = None
 
 
 # ---------------------------------------------------------------- allocation
@@ -475,6 +479,63 @@ class SigningKeyOut(BaseModel):
     algorithm: str = "Ed25519"
     key_id: str
     public_key: str  # base64url, raw 32 bytes
+
+
+class WaveIn(BaseModel):
+    gate: str = Field(min_length=1, max_length=40)
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    capacity: int = Field(ge=1, le=100000)
+
+
+class WaveOut(ORM):
+    id: uuid.UUID
+    gate: str
+    starts_at: datetime
+    ends_at: datetime
+    capacity: int
+    assigned: int
+
+
+class DoorIn(BaseModel):
+    """`auto`: computed from the people inside. Otherwise the venue team decides."""
+
+    status: Literal["auto", "open", "full", "closed"]
+    message: str = Field(default="", max_length=280)
+
+
+class ScreeningIn(BaseModel):
+    screening: bool
+
+
+class TonightVenueOut(BaseModel):
+    """Aggregates only: never a name or a ticket."""
+
+    event_venue_id: uuid.UUID
+    session_id: uuid.UUID | None
+    name: str
+    city: str
+    region: str
+    kind: str
+    latitude: float | None
+    longitude: float | None
+    screening: bool  # partner centre with a giant screen
+    door: Literal["open", "filling", "full", "closed"]
+    door_setting: Literal["auto", "open", "full", "closed"] = "auto"  # set by the venue team, or automatic
+    sold_out: bool  # every seat is taken: without a ticket, do not come
+    fill_percent: int  # people inside, in steps of 5 %
+    message: str
+    updated_at: datetime | None
+
+
+class TonightOut(BaseModel):
+    event_id: uuid.UUID
+    title: str
+    starts_at: datetime
+    venues: list[TonightVenueOut]
+    remote_enabled: bool
+    live_session_id: uuid.UUID | None  # "watch from here"
+    live_on_air: bool
 
 
 class OccupancyOut(BaseModel):

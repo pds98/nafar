@@ -87,6 +87,36 @@ class TicketQrView extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge,
         ),
+        if (usable && ticket.arrivalGate != null && ticket.arrivalFrom != null) ...<Widget>[
+          const SizedBox(height: NafarSpacing.md),
+          Container(
+            key: const Key('ticket-arrival'),
+            padding: const EdgeInsets.all(NafarSpacing.lg),
+            decoration: BoxDecoration(
+              color: NafarColors.sand100,
+              borderRadius: BorderRadius.circular(NafarRadius.lg),
+            ),
+            child: Column(children: <Widget>[
+              Text(l10n.ticketArrivalTitle, style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Text(
+                l10n.ticketArrival(
+                  ticket.arrivalGate!,
+                  MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(ticket.arrivalFrom!.toLocal())),
+                  ticket.arrivalUntil == null
+                      ? ''
+                      : MaterialLocalizations.of(context)
+                          .formatTimeOfDay(TimeOfDay.fromDateTime(ticket.arrivalUntil!.toLocal())),
+                ),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(l10n.ticketArrivalHint,
+                  textAlign: TextAlign.center, style: const TextStyle(color: NafarColors.textMuted)),
+            ]),
+          ),
+        ],
         const SizedBox(height: NafarSpacing.sm),
         Text(
           l10n.ticketShowAtEntrance,

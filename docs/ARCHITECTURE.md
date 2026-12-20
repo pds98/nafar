@@ -532,3 +532,21 @@ Migration `0017`, tests `tests/test_replays.py` (serveur) et `test/watch_test.da
 - **À faire avant le vrai direct** : compte Cloudflare Stream (environ 5 $ par mois plus la diffusion),
   et sur iPhone et Android les autorisations caméra et micro quand les dossiers natifs seront générés.
 
+
+## 18. Grande soirée sans chaos
+
+Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers une salle pleine.
+
+- **Vagues d'arrivée** (`arrival_waves`, migration 0018) : l'équipe découpe l'ouverture par porte et par
+  créneau, avec une capacité par vague. À la confirmation d'une place, `app/services/night.py`
+  donne au billet la première vague qui a encore de la place (UPDATE conditionnel, jamais de
+  dépassement) ; une place rendue libère sa vague. Le billet affiche « porte B, entre 16 h et 16 h 30 ».
+- **État des portes** : calculé à partir des entrées scannées (ouvert, se remplit dès 70 %, plein dès
+  95 %). Le responsable du lieu peut forcer ouvert, plein ou fermé avec un message
+  (`PUT /event-venues/{id}/door`, permission `VENUE_REPORT`). Le forçage gagne toujours.
+- **Ce soir** (`GET /events/{id}/tonight`, public, cache 15 s, aucune donnée personnelle) : jauge par
+  lieu en pas de 5 %, « complet », centres partenaires avec écran géant (`screening`), lien du direct.
+  L'appli l'affiche sur la page de l'événement 36 h avant et 12 h après le début, se rafraîchit toutes les
+  30 s et dit clairement « sans billet, ne venez pas, regardez d'ici ou dans un centre ».
+- **Console** : sur la page d'occupation d'un lieu, gestion des vagues, des portes et de l'écran géant
+  (`NightControls`).

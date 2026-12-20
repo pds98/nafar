@@ -752,5 +752,21 @@
   "replayPreparing": "The replay is being prepared.",
   "replayInReview": "The replay is waiting for the team's check.",
   "replayNone": "No replay could be kept.",
-  "replayPublished": "The replay is published."
+  "replayPublished": "The replay is published.",
+  "tonightTitle": "Tonight, live",
+  "tonightFullTitle": "Full: without a ticket, do not come",
+  "tonightFullBody": "Every seat is taken. Watch from here, live, or go to a partner centre with a giant screen.",
+  "tonightWatchHere": "Watch from here",
+  "tonightWatchNow": "Watch now, live",
+  "tonightScreens": "Where to watch on a big screen",
+  "tonightScreensHint": "Partner centres, free entry while places last.",
+  "tonightInside": "{percent}% of the hall filled",
+  "tonightSoldOut": "every seat is taken",
+  "doorOpen": "Doors open",
+  "doorFilling": "Filling up",
+  "doorFull": "Full",
+  "doorClosed": "Doors closed",
+  "ticketArrivalTitle": "Your arrival time",
+  "ticketArrival": "{gate}, between {from} and {until}",
+  "ticketArrivalHint": "No need to come earlier: your seat is kept for you."
 }

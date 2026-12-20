@@ -19,6 +19,7 @@ from app.models import (
     Application,
     ApplicationMode,
     ApplicationStatus,
+    ArrivalWave,
     CapacityStatus,
     Event,
     EventSession,
@@ -31,7 +32,7 @@ from app.models import (
 )
 from app.schemas import ApplicationIn, ApplicationOut, TicketOut
 from app.security import backup_code, code_lookup_hash, code_offline_hash, format_code, ticket_qr_payload_v2
-from app.services import capacity
+from app.services import capacity, night
 from app.services.notifications import notify_user
 
 
@@ -70,6 +71,8 @@ def tickets_out(db: Session, app: Application) -> list[TicketOut]:
     tickets = db.scalars(select(Ticket).where(Ticket.application_id == app.id).order_by(Ticket.seat_index)).all()
     shown = app.backup_code_lookup and app.status == ApplicationStatus.CONFIRMED
     code = format_code(backup_code(app.id)) if shown else None
+    wave_ids = {t.wave_id for t in tickets if t.wave_id}
+    waves = {w.id: w for w in db.scalars(select(ArrivalWave).where(ArrivalWave.id.in_(wave_ids))).all()} if wave_ids else {}
     return [
         TicketOut(
             id=t.id,
@@ -80,6 +83,9 @@ def tickets_out(db: Session, app: Application) -> list[TicketOut]:
             status=t.status,
             qr_payload=ticket_qr_payload_v2(t.id, t.event_venue_id),
             backup_code=code,
+            arrival_gate=waves[t.wave_id].gate if t.wave_id in waves else None,
+            arrival_from=waves[t.wave_id].starts_at if t.wave_id in waves else None,
+            arrival_until=waves[t.wave_id].ends_at if t.wave_id in waves else None,
         )
         for t in tickets
     ]
@@ -208,6 +214,7 @@ def _release(db: Session, app: Application, new_status: ApplicationStatus) -> No
         for t in db.scalars(select(Ticket).where(Ticket.application_id == app.id)
                             .order_by(Ticket.seat_index).with_for_update()).all():
             t.status = TicketStatus.REVOKED
+        night.release_wave(db, app)
     if held:
         capacity.release_seats(db, app.event_venue_id, app.category_id, app.party_size)
     app.status = new_status
@@ -229,6 +236,7 @@ def confirm(db: Session, app: Application, actor_id: uuid.UUID) -> Application:
         db.add(Ticket(application_id=app.id, event_venue_id=app.event_venue_id, seat_index=i + 1))
     code = backup_code(app.id)
     db.flush()
+    night.assign_wave(db, app)
     try:
         with db.begin_nested():
             app.backup_code_lookup = code_lookup_hash(code)

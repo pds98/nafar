@@ -752,5 +752,21 @@
   "replayPreparing": "الإعادة قيد التحضير.",
   "replayInReview": "الإعادة بانتظار مراجعة الفريق.",
   "replayNone": "لم يمكن الاحتفاظ بأي إعادة.",
-  "replayPublished": "تم نشر الإعادة."
+  "replayPublished": "تم نشر الإعادة.",
+  "tonightTitle": "الليلة، مباشرة",
+  "tonightFullTitle": "مكتمل: لا تأتِ بدون تذكرة",
+  "tonightFullBody": "كل الأماكن محجوزة. شاهد من هنا مباشرة، أو اذهب إلى مركز شريك بشاشة عملاقة.",
+  "tonightWatchHere": "شاهد من هنا",
+  "tonightWatchNow": "شاهد الآن مباشرة",
+  "tonightScreens": "أين تشاهد على شاشة كبيرة",
+  "tonightScreensHint": "مراكز شريكة، الدخول مجاني حسب الأماكن المتاحة.",
+  "tonightInside": "{percent}٪ من القاعة ممتلئة",
+  "tonightSoldOut": "كل الأماكن محجوزة",
+  "doorOpen": "الدخول مفتوح",
+  "doorFilling": "تمتلئ",
+  "doorFull": "ممتلئ",
+  "doorClosed": "الأبواب مغلقة",
+  "ticketArrivalTitle": "موعد وصولك",
+  "ticketArrival": "{gate}، بين {from} و{until}",
+  "ticketArrivalHint": "لا داعي للمجيء مبكراً: مكانك محفوظ لك."
 }

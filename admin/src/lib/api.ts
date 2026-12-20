@@ -737,6 +737,30 @@ export interface CreatorOut {
   clips: number;
 }
 
+export interface WaveOut {
+  id: string;
+  gate: string;
+  starts_at: string;
+  ends_at: string;
+  capacity: number;
+  assigned: number;
+}
+
+export type DoorStatus = "auto" | "open" | "full" | "closed";
+
+export interface TonightVenueOut {
+  event_venue_id: string;
+  name: string;
+  city: string;
+  screening: boolean;
+  door: "open" | "filling" | "full" | "closed";
+  door_setting: DoorStatus;
+  sold_out: boolean;
+  fill_percent: number;
+  message: string;
+  updated_at: string | null;
+}
+
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = getToken();
@@ -1308,6 +1332,19 @@ export const api = {
     request<ScanConflictOut>(`/scans/${enc(scanId)}/review`, { method: "POST", body: { note } }),
   getOccupancy: (eventVenueId: string, signal?: AbortSignal) =>
     request<OccupancyOut>(`/event-venues/${enc(eventVenueId)}/occupancy`, { signal }),
+  waves: (eventVenueId: string) => request<WaveOut[]>(`/event-venues/${enc(eventVenueId)}/waves`),
+  addWave: (eventVenueId: string, body: { gate: string; starts_at: string; ends_at: string; capacity: number }) =>
+    request<WaveOut>(`/event-venues/${enc(eventVenueId)}/waves`, { method: "POST", body }),
+  deleteWave: (eventVenueId: string, waveId: string) =>
+    request<void>(`/event-venues/${enc(eventVenueId)}/waves/${enc(waveId)}`, { method: "DELETE" }),
+  getDoor: (eventVenueId: string) => request<TonightVenueOut>(`/event-venues/${enc(eventVenueId)}/door`),
+  setDoor: (eventVenueId: string, status: DoorStatus, message: string) =>
+    request<TonightVenueOut>(`/event-venues/${enc(eventVenueId)}/door`, { method: "PUT", body: { status, message } }),
+  setScreening: (eventVenueId: string, screening: boolean) =>
+    request<{ screening: boolean }>(`/event-venues/${enc(eventVenueId)}/screening`, {
+      method: "PUT",
+      body: { screening },
+    }),
   setEstimatedAttendance: (eventVenueId: string, estimated_attendance: number) =>
     request<OccupancyOut>(`/event-venues/${enc(eventVenueId)}/estimated-attendance`, {
       method: "PUT",

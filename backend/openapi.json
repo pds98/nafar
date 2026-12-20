@@ -12873,6 +12873,368 @@
     }
    }
   },
+  "/events/{event_id}/tonight": {
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Tonight",
+    "description": "Public and without personal data: is there room, should I come, where else can I watch.",
+    "operationId": "tonight_events__event_id__tonight_get",
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/waves": {
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "List Waves",
+    "operationId": "list_waves_event_venues__event_venue_id__waves_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/WaveOut"
+         },
+         "title": "Response List Waves Event Venues  Event Venue Id  Waves Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Add Wave",
+    "operationId": "add_wave_event_venues__event_venue_id__waves_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WaveIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/waves/{wave_id}": {
+   "delete": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Delete Wave",
+    "operationId": "delete_wave_event_venues__event_venue_id__waves__wave_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     },
+     {
+      "name": "wave_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Wave Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/door": {
+   "put": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Set Door",
+    "description": "The venue team says \"full\" or \"closed\" (or goes back to automatic), with a short message.",
+    "operationId": "set_door_event_venues__event_venue_id__door_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DoorIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Get Door",
+    "description": "What everyone sees for this venue (public aggregates, like /events/{id}/tonight).",
+    "operationId": "get_door_event_venues__event_venue_id__door_get",
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/screening": {
+   "put": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Set Screening",
+    "operationId": "set_screening_event_venues__event_venue_id__screening_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScreeningIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreeningIn"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -15982,6 +16344,32 @@
      "note"
     ],
     "title": "DecisionIn"
+   },
+   "DoorIn": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "open",
+       "full",
+       "closed"
+      ],
+      "title": "Status"
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 280,
+      "title": "Message",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "DoorIn",
+    "description": "`auto`: computed from the people inside. Otherwise the venue team decides."
    },
    "DrawIn": {
     "properties": {
@@ -20157,6 +20545,19 @@
     ],
     "title": "ScopeType"
    },
+   "ScreeningIn": {
+    "properties": {
+     "screening": {
+      "type": "boolean",
+      "title": "Screening"
+     }
+    },
+    "type": "object",
+    "required": [
+     "screening"
+    ],
+    "title": "ScreeningIn"
+   },
    "SeatState": {
     "type": "string",
     "enum": [
@@ -20829,6 +21230,41 @@
        }
       ],
       "title": "Backup Code"
+     },
+     "arrival_gate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival Gate"
+     },
+     "arrival_from": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival From"
+     },
+     "arrival_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival Until"
      }
     },
     "type": "object",
@@ -20879,6 +21315,189 @@
      "access_token"
     ],
     "title": "TokenOut"
+   },
+   "TonightOut": {
+    "properties": {
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "venues": {
+      "items": {
+       "$ref": "#/components/schemas/TonightVenueOut"
+      },
+      "type": "array",
+      "title": "Venues"
+     },
+     "remote_enabled": {
+      "type": "boolean",
+      "title": "Remote Enabled"
+     },
+     "live_session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Live Session Id"
+     },
+     "live_on_air": {
+      "type": "boolean",
+      "title": "Live On Air"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_id",
+     "title",
+     "starts_at",
+     "venues",
+     "remote_enabled",
+     "live_session_id",
+     "live_on_air"
+    ],
+    "title": "TonightOut"
+   },
+   "TonightVenueOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "screening": {
+      "type": "boolean",
+      "title": "Screening"
+     },
+     "door": {
+      "type": "string",
+      "enum": [
+       "open",
+       "filling",
+       "full",
+       "closed"
+      ],
+      "title": "Door"
+     },
+     "door_setting": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "open",
+       "full",
+       "closed"
+      ],
+      "title": "Door Setting",
+      "default": "auto"
+     },
+     "sold_out": {
+      "type": "boolean",
+      "title": "Sold Out"
+     },
+     "fill_percent": {
+      "type": "integer",
+      "title": "Fill Percent"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "session_id",
+     "name",
+     "city",
+     "region",
+     "kind",
+     "latitude",
+     "longitude",
+     "screening",
+     "door",
+     "sold_out",
+     "fill_percent",
+     "message",
+     "updated_at"
+    ],
+    "title": "TonightVenueOut",
+    "description": "Aggregates only: never a name or a ticket."
    },
    "UserOut": {
     "properties": {
@@ -21258,6 +21877,81 @@
      "verses"
     ],
     "title": "VersesOut"
+   },
+   "WaveIn": {
+    "properties": {
+     "gate": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Gate"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ends At"
+     },
+     "capacity": {
+      "type": "integer",
+      "maximum": 100000.0,
+      "minimum": 1.0,
+      "title": "Capacity"
+     }
+    },
+    "type": "object",
+    "required": [
+     "gate",
+     "starts_at",
+     "ends_at",
+     "capacity"
+    ],
+    "title": "WaveIn"
+   },
+   "WaveOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "gate": {
+      "type": "string",
+      "title": "Gate"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ends At"
+     },
+     "capacity": {
+      "type": "integer",
+      "title": "Capacity"
+     },
+     "assigned": {
+      "type": "integer",
+      "title": "Assigned"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "gate",
+     "starts_at",
+     "ends_at",
+     "capacity",
+     "assigned"
+    ],
+    "title": "WaveOut"
    }
   },
   "securitySchemes": {

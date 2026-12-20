@@ -25,6 +25,9 @@ class Ticket {
     required this.eventId,
     this.eventVenueId = '',
     this.backupCode,
+    this.arrivalGate,
+    this.arrivalFrom,
+    this.arrivalUntil,
   });
 
   factory Ticket.fromJson(Json j) => Ticket(
@@ -36,7 +39,15 @@ class Ticket {
         status: TicketStatus.parse(jStringOrNull(j, 'status')),
         qrPayload: jString(j, 'qr_payload'),
         backupCode: jStringOrNull(j, 'backup_code'),
+        arrivalGate: jStringOrNull(j, 'arrival_gate'),
+        arrivalFrom: jDate(j, 'arrival_from'),
+        arrivalUntil: jDate(j, 'arrival_until'),
       );
+
+  /// Arrival wave: come to this gate in this time slot (null: at the opening).
+  final String? arrivalGate;
+  final DateTime? arrivalFrom;
+  final DateTime? arrivalUntil;
 
   final String id;
   final String applicationId;
@@ -58,6 +69,9 @@ class Ticket {
         'seat_index': seatIndex,
         'status': status == TicketStatus.unknown ? null : status.name,
         'qr_payload': qrPayload,
+        if (arrivalGate != null) 'arrival_gate': arrivalGate,
+        if (arrivalFrom != null) 'arrival_from': arrivalFrom!.toUtc().toIso8601String(),
+        if (arrivalUntil != null) 'arrival_until': arrivalUntil!.toUtc().toIso8601String(),
         if (backupCode != null) 'backup_code': backupCode,
       };
 }

@@ -1258,5 +1258,41 @@
   "replayPreparing": "Le replay est en préparation.",
   "replayInReview": "Le replay attend la vérification de l'équipe.",
   "replayNone": "Aucun replay n'a pu être gardé.",
-  "replayPublished": "Le replay est publié."
+  "replayPublished": "Le replay est publié.",
+  "tonightTitle": "Ce soir, en direct",
+  "tonightFullTitle": "Complet : sans billet, ne venez pas",
+  "tonightFullBody": "Toutes les places sont prises. Regardez d'ici, en direct, ou allez dans un centre partenaire avec écran géant.",
+  "tonightWatchHere": "Regarder d'ici",
+  "tonightWatchNow": "Regarder maintenant, en direct",
+  "tonightScreens": "Où regarder sur grand écran",
+  "tonightScreensHint": "Centres partenaires, entrée libre dans la limite des places.",
+  "tonightInside": "{percent} % de la salle remplie",
+  "@tonightInside": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "tonightSoldOut": "toutes les places sont prises",
+  "doorOpen": "Entrée ouverte",
+  "doorFilling": "Se remplit",
+  "doorFull": "Plein",
+  "doorClosed": "Portes fermées",
+  "ticketArrivalTitle": "Votre heure d'arrivée",
+  "ticketArrival": "{gate}, entre {from} et {until}",
+  "@ticketArrival": {
+    "placeholders": {
+      "gate": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "until": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketArrivalHint": "Inutile de venir plus tôt : votre place vous est gardée."
 }

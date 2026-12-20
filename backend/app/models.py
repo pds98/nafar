@@ -354,6 +354,12 @@ class EventVenue(Base):
     capacity_approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     held_seats: Mapped[int] = mapped_column(Integer, default=0)
     estimated_attendance: Mapped[int | None] = mapped_column(Integer)
+    # The night itself: a partner centre shows the live on a giant screen; the door state is computed
+    # from the people inside unless the venue team sets it ("full", "closed") with a message.
+    screening: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    door_override: Mapped[str | None] = mapped_column(String(10))  # open | full | closed
+    door_message: Mapped[str] = mapped_column(String(280), default="", server_default="")
+    door_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     event: Mapped[Event] = relationship(back_populates="venues")
     venue: Mapped[Venue] = relationship()
@@ -421,6 +427,26 @@ class Application(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class ArrivalWave(Base):
+    """An arrival time slot at one gate, so that a full arena does not arrive at once.
+    Each confirmed party gets the earliest wave with room for all of it."""
+
+    __tablename__ = "arrival_waves"
+    __table_args__ = (
+        CheckConstraint("ends_at > starts_at", name="wave_ends_after_start"),
+        CheckConstraint("capacity > 0", name="wave_capacity_positive"),
+        CheckConstraint("assigned >= 0 AND assigned <= capacity", name="wave_assigned_within_capacity"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id", ondelete="CASCADE"), index=True)
+    gate: Mapped[str] = mapped_column(String(40))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    capacity: Mapped[int] = mapped_column(Integer)
+    assigned: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Ticket(Base):
     """One ticket per seat, so entry/exit accounting counts people, not reservations."""
 
@@ -431,6 +457,7 @@ class Ticket(Base):
     application_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
     event_venue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("event_venues.id"), index=True)
     seat_index: Mapped[int] = mapped_column(Integer)
+    wave_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("arrival_waves.id", ondelete="SET NULL"))
     status: Mapped[TicketStatus] = mapped_column(_enum(TicketStatus, "ticket_status"), default=TicketStatus.VALID)
     is_inside: Mapped[bool] = mapped_column(Boolean, default=False)
     # Device time of the scan that set is_inside: offline scans synced late never override a newer one.
