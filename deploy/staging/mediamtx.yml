@@ -43,12 +43,13 @@ hlsMuxerCloseAfter: 60s
 
 # WebRTC for lives sent from a phone (WHIP) and watched in the app (WHEP). Signalling goes through
 # Caddy (HTTPS); the media flows over UDP 8189 straight to the server's public address
-# (MTX_WEBRTCADDITIONALHOSTS). No third-party STUN/TURN server.
+# (MTX_WEBRTCADDITIONALHOSTS), or over TCP 8189 on networks that block UDP (some mobile
+# operators and offices). No third-party STUN/TURN server.
 webrtc: true
 webrtcAddress: :8889
 webrtcAllowOrigins: ["*"]
 webrtcLocalUDPAddress: :8189
-webrtcLocalTCPAddress: ""
+webrtcLocalTCPAddress: :8189
 webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: []
 webrtcICEServers2: []

@@ -939,5 +939,16 @@
   "learn3dNext": "التالي",
   "learn3dPlay": "تشغيل تلقائي",
   "learn3dPause": "إيقاف مؤقت",
-  "learn3dDone": "إنهاء"
+  "learn3dDone": "إنهاء",
+  "liveFullScreen": "ملء الشاشة",
+  "liveWaitingHost": "تظهر الصورة حين يبدأ المضيف البث.",
+  "liveTapForSound": "المس لتشغيل الصوت",
+  "liveGuestSend": "تشغيل الكاميرا والميكروفون",
+  "liveGuestSendSound": "تشغيل الميكروفون (بلا كاميرا)",
+  "liveYou": "أنت",
+  "liveSoundOnly": "صوت فقط",
+  "liveMuted": "الميكروفون مغلق",
+  "liveMutedByHost": "أغلق المضيف الميكروفون.",
+  "liveStopSending": "إيقاف البث",
+  "liveStillOnAir": "أنت على الهواء: يستمر البث حتى لو غيّرت الشاشة."
 }

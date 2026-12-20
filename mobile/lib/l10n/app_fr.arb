@@ -1731,5 +1731,16 @@
   "learn3dNext": "Suivant",
   "learn3dPlay": "Lecture automatique",
   "learn3dPause": "Pause",
-  "learn3dDone": "Terminer"
+  "learn3dDone": "Terminer",
+  "liveFullScreen": "Plein écran",
+  "liveWaitingHost": "L'image arrive dès que l'hôte diffuse.",
+  "liveTapForSound": "Touchez pour le son",
+  "liveGuestSend": "Allumer ma caméra et mon micro",
+  "liveGuestSendSound": "Allumer mon micro (sans caméra)",
+  "liveYou": "Vous",
+  "liveSoundOnly": "Son seul",
+  "liveMuted": "Micro coupé",
+  "liveMutedByHost": "L'hôte a coupé votre micro.",
+  "liveStopSending": "Arrêter le direct",
+  "liveStillOnAir": "Vous êtes en direct : l'image continue même si vous changez d'écran."
 }

@@ -1722,6 +1722,7 @@ class SpeakRequest(Base):
         Index("uq_speak_open", "recital_id", "user_id", unique=True,
               postgresql_where=text("status IN ('pending', 'invited', 'on_stage')")),
         CheckConstraint("NOT for_minor OR consent_text_version IS NOT NULL", name="speak_minor_consent"),
+        Index("ix_speak_media_ref", "media_ref", unique=True, postgresql_where=text("media_ref IS NOT NULL")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -1734,6 +1735,8 @@ class SpeakRequest(Base):
     muted: Mapped[bool] = mapped_column(Boolean, default=False)
     # Surprise: invited from another live (a community room or another recital), shown to them.
     surprise_from: Mapped[str] = mapped_column(String(200), default="")
+    # On stage: the guest's own WebRTC path on the live server (camera and microphone), never recorded.
+    media_ref: Mapped[str | None] = mapped_column(String(64))
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

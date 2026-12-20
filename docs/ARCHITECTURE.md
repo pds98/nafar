@@ -626,3 +626,27 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
 - **Verset en lumière** : un verset touché s'allume. Le panneau montre le verset en grand, son sens en français (Hamidullah), en anglais (Saheeh International) ou en wolof (Sëriñ Seexunaa Lóo Ngaabu), et propose : écouter (récitateur humain, jusqu'à la fin de la sourate, la page suit la voix), répéter ×3 pour apprendre, écouter le sens (`GET /quran/meaning-voices` : voix humaines seulement, aujourd'hui l'anglais d'Ibrahim Walk sur EveryAyah ; pas de voix de synthèse).
 - **Wolof** : `tools/gen_quran_wolof.py` → `app/data/quran_text_wo.json.gz`. Un verset wolof n'est gardé que si son numéro est unique dans la source et si le français imprimé à côté correspond au verset français vérifié : 6 117 versets sur 6 236. Pour les autres, l'appli dit que la traduction arrive.
 - **Warsh** : pas de texte Warsh vérifié, donc pas de livre Warsh. Le Warsh s'écoute depuis la liste des sourates.
+
+## 23. Direct en plein écran, invités vus et entendus
+
+- **Le direct ne s'arrête plus en changeant d'écran.** L'envoi WHIP (`whipPublisherProvider`) et son
+  état (`onAirProvider`, `features/watch/application/on_air.dart`) vivent aussi longtemps que l'app.
+  Avant, quitter la régie coupait l'envoi (constaté dans les journaux MediaMTX : publication fermée
+  12 s après le départ). L'envoi s'arrête seulement avec Arrêter, à la fin du récital, ou quand
+  l'invité quitte la scène (`syncOnAir`).
+- **Plein écran** (`LiveStageScreen`, ouvert par-dessus tout avec `Navigator` racine) : l'image de
+  l'hôte remplit l'écran, les invités sont en tuiles sur le côté, le chat est par-dessus. L'hôte voit
+  son propre aperçu (jamais son propre flux : pas d'écho). Les autres jouent le WHEP de l'hôte et
+  réessaient toutes les 4 s tant que l'hôte n'envoie pas.
+- **Invités** : `POST /recitals/{id}/speak/ingest` (invité sur scène, direct en cours) crée un chemin
+  MediaMTX `live/<hex>` non enregistré (`speak_requests.media_ref`, migration 0022) et rend l'adresse
+  WHIP (secrète, `no-store`). `media_gate.live_open` l'accepte tant que la demande est `on_stage` et le
+  récital en direct. `GET /speakers` donne `whep_url` aux gens à l'intérieur et `is_me` à l'invité.
+  Retrait de la scène, départ ou fin : l'envoi de l'invité est coupé (`disconnect`).
+- **Mineurs** : `camera_allowed` est faux, l'app n'ouvre que le micro ; les tuiles d'un enfant
+  n'affichent jamais d'image. Un invité que l'hôte a coupé est muet pour tous (pistes audio
+  désactivées chez les spectateurs, micro coupé chez lui).
+- **Son sur iPhone (web)** : Safari ne joue un son qu'après un toucher, et flutter_webrtc ajoute son
+  élément `<audio>` après l'arrivée du flux. `data/page_audio*.dart` relance les éléments en pause au
+  toucher, et la puce « Touchez pour le son » s'affiche tant qu'un son attend.
+- **Réseaux qui bloquent l'UDP** : MediaMTX écoute aussi en TCP sur 8189 (`webrtcLocalTCPAddress`).

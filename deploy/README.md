@@ -111,7 +111,7 @@ docker exec caddy-caddy-1 caddy reload --config /etc/caddy/Caddyfile
 
 Rien n'est modifié chez l'autre projet : un fichier de site en plus (le retirer suffit à revenir en
 arrière). L'API doit déjà être sur `web-proxy` sous le nom `nafar-api` (c'est le cas sur ce VPS).
-Ports à ouvrir s'il y a un pare-feu : 1935/tcp (OBS), 8890/udp (SRT), 8189/udp (téléphones).
+Ports à ouvrir s'il y a un pare-feu : 1935/tcp (OBS), 8890/udp (SRT), 8189/udp et 8189/tcp (téléphones ; le TCP sert de secours quand le réseau bloque l'UDP).
 
 ## 4. Exploitation
 

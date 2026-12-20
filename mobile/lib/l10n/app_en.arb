@@ -939,5 +939,16 @@
   "learn3dNext": "Next",
   "learn3dPlay": "Autoplay",
   "learn3dPause": "Pause",
-  "learn3dDone": "Done"
+  "learn3dDone": "Done",
+  "liveFullScreen": "Full screen",
+  "liveWaitingHost": "The picture appears as soon as the host broadcasts.",
+  "liveTapForSound": "Tap for sound",
+  "liveGuestSend": "Turn on my camera and microphone",
+  "liveGuestSendSound": "Turn on my microphone (no camera)",
+  "liveYou": "You",
+  "liveSoundOnly": "Sound only",
+  "liveMuted": "Microphone off",
+  "liveMutedByHost": "The host turned your microphone off.",
+  "liveStopSending": "Stop the live",
+  "liveStillOnAir": "You are live: the picture goes on even if you change screens."
 }

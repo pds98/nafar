@@ -6,7 +6,8 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
-import '../data/webrtc_live.dart';
+import '../application/on_air.dart';
+import 'live_stage_screen.dart';
 import 'rtc_view.dart';
 import 'watch_widgets.dart';
 
@@ -22,42 +23,20 @@ class BroadcastPanel extends ConsumerStatefulWidget {
 
 class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
   bool _camera = true;
-  bool _sending = false;
   bool _busy = false;
-  bool _muted = false;
   Object? _error;
   RecitalIngest? _ingest;
   bool _showKey = false;
 
   RecitalController get _ctrl => ref.read(recitalControllerProvider(widget.recital.id).notifier);
 
+  /// Starts sending, then opens the live in full screen. The live goes on after leaving this
+  /// screen: it stops only from Stop or the end of the recital.
   Future<void> _start() async {
-    final pub = ref.read(whipPublisherProvider);
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await pub.open(camera: _camera);
-      final url = widget.recital.simulated ? null : (await _ctrl.ingest()).webrtcUrl;
-      await pub.publish(url);
-      if (mounted) setState(() => _sending = true);
-    } on Object catch (e) {
-      await pub.stop();
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _stop() async {
-    await ref.read(whipPublisherProvider).stop();
-    if (mounted) {
-      setState(() {
-        _sending = false;
-        _muted = false;
-      });
-    }
+    final r = widget.recital;
+    final ok = await ref.read(onAirProvider.notifier).start(r.id,
+        camera: _camera, address: () async => r.simulated ? null : (await _ctrl.ingest()).webrtcUrl);
+    if (ok && mounted) await LiveStageScreen.open(context, r.id);
   }
 
   Future<void> _loadEncoder() async {
@@ -108,8 +87,9 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final r = widget.recital;
-    final pub = ref.watch(whipPublisherProvider);
-    final preview = pub.preview;
+    final air = ref.watch(onAirProvider);
+    final sending = air.sendingTo(r.id) && !air.asGuest;
+    final preview = ref.read(onAirProvider.notifier).publisher.preview;
     return Card(
       key: const Key('broadcast-panel'),
       margin: const EdgeInsets.only(top: NafarSpacing.md),
@@ -127,14 +107,14 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
           ],
           const SizedBox(height: NafarSpacing.md),
           if (r.fromPhone) ...<Widget>[
-            if (_sending)
+            if (sending)
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: ColoredBox(
                     color: NafarColors.stage,
-                    child: preview != null && _camera
+                    child: preview != null && air.camera
                         ? RtcStreamView(preview, mirror: true, key: const Key('broadcast-preview'))
                         : const Center(child: Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)),
                   ),
@@ -152,15 +132,19 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
                 onSelectionChanged: (v) => setState(() => _camera = v.first),
               ),
             const SizedBox(height: NafarSpacing.md),
-            if (_sending)
+            if (sending) ...<Widget>[
+              FilledButton.icon(
+                key: const Key('broadcast-fullscreen'),
+                icon: const Icon(Icons.fullscreen),
+                label: Text(l10n.liveFullScreen),
+                onPressed: () => LiveStageScreen.open(context, r.id),
+              ),
+              const SizedBox(height: NafarSpacing.sm),
               Row(children: <Widget>[
                 IconButton.filledTonal(
                   key: const Key('broadcast-mute'),
-                  icon: Icon(_muted ? Icons.mic_off : Icons.mic),
-                  onPressed: () async {
-                    await pub.setMicMuted(!_muted);
-                    setState(() => _muted = !_muted);
-                  },
+                  icon: Icon(air.muted ? Icons.mic_off : Icons.mic),
+                  onPressed: () => ref.read(onAirProvider.notifier).setMuted(!air.muted),
                 ),
                 const SizedBox(width: NafarSpacing.sm),
                 Expanded(
@@ -168,16 +152,16 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
                     key: const Key('broadcast-stop'),
                     icon: const Icon(Icons.stop),
                     label: Text(l10n.broadcastStop),
-                    onPressed: _stop,
+                    onPressed: () => ref.read(onAirProvider.notifier).stop(),
                   ),
                 ),
-              ])
-            else
+              ]),
+            ] else
               FilledButton.icon(
                 key: const Key('broadcast-start'),
                 icon: const Icon(Icons.podcasts),
                 label: Text(l10n.broadcastStart),
-                onPressed: _busy ? null : _start,
+                onPressed: air.busy ? null : _start,
               ),
           ] else ...<Widget>[
             if (_ingest == null)
@@ -198,6 +182,7 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
             ],
           ],
           if (_error != null) WatchErrorText(_error!),
+          if (air.error != null && air.recitalId == r.id) WatchErrorText(air.error!),
         ]),
       ),
     );

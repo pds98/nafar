@@ -272,6 +272,10 @@ class WatchRepository {
   Future<void> acceptInvitation(String id, {bool forMinor = false}) => _call(() => _dio.post<Object?>(
       '${_r(id)}/speak/accept',
       data: forMinor ? <String, dynamic>{'for_minor': true, 'consent': _consent} : null));
+  Future<GuestIngest> guestIngest(String id) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/speak/ingest');
+        return GuestIngest.fromJson(asJson(res.data));
+      });
   Future<void> stopSpeaking(String id) => _call(() => _dio.delete<Object?>('${_r(id)}/speak'));
 
   Future<List<Speaker>> speakers(String id) => _call(() async {

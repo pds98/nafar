@@ -926,5 +926,16 @@
   "learn3dNext": "Bi ci topp",
   "learn3dPlay": "Dawal ko boppam",
   "learn3dPause": "Taxawal",
-  "learn3dDone": "Jeexal"
+  "learn3dDone": "Jeexal",
+  "liveFullScreen": "Ecran bu mat",
+  "liveWaitingHost": "Nataal bi dina ñëw su ki yor live bi tàmbalee.",
+  "liveTapForSound": "Laal ngir dégg baat bi",
+  "liveGuestSend": "Taal sama kamera ak sama mikro",
+  "liveGuestSendSound": "Taal sama mikro (amul kamera)",
+  "liveYou": "Yow",
+  "liveSoundOnly": "Baat rekk",
+  "liveMuted": "Mikro bi dafa fey",
+  "liveMutedByHost": "Ki yor live bi fey na sa mikro.",
+  "liveStopSending": "Taxawal live bi",
+  "liveStillOnAir": "Yaa ngi ci live: nataal bi day wéy su nga soppi écran."
 }

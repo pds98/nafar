@@ -19,6 +19,7 @@ import 'package:nafar/features/watch/presentation/create_recital_screen.dart';
 import 'package:nafar/features/watch/presentation/explore_screen.dart';
 import 'package:nafar/features/watch/presentation/feed_screen.dart';
 import 'package:nafar/features/watch/presentation/live_hub_screen.dart';
+import 'package:nafar/features/watch/presentation/live_stage_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
 import 'package:nafar/features/watch/presentation/recital_screen.dart';
 import 'package:nafar/features/watch/presentation/regie_screen.dart';
@@ -236,6 +237,17 @@ class FakeWatchRepository extends WatchRepository {
 
   @override
   Future<void> acceptInvitation(String id, {bool forMinor = false}) async => calls.add('accept:$forMinor');
+
+  @override
+  Future<GuestIngest> guestIngest(String id) async {
+    calls.add('guestIngest');
+    return GuestIngest(webrtcUrl: 'https://example.test/GUEST/whip', cameraAllowed: !guestIsChild);
+  }
+
+  bool guestIsChild = false;
+
+  @override
+  Future<void> stopSpeaking(String id) async => calls.add('stopSpeaking');
 
   @override
   Future<RecitalIngest> ingest(String id) async {
@@ -494,8 +506,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(pub.calls, <String>['open:false', 'publish:null']);
     expect(repo.calls, isNot(contains('ingest'))); // simulated: no secret is fetched
-    await tester.ensureVisible(find.byKey(const Key('broadcast-mute')));
-    await tester.tap(find.byKey(const Key('broadcast-mute')));
+    // the live opens in full screen
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-mute')));
+    await tester.pumpAndSettle();
+    // closing the full screen does not cut the live
+    await tester.tap(find.byKey(const Key('live-close')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, isNot(contains('stop')));
+    await tester.ensureVisible(find.byKey(const Key('broadcast-stop')));
     await tester.tap(find.byKey(const Key('broadcast-stop')));
     await tester.pumpAndSettle();
     expect(pub.calls, containsAll(<String>['mute:true', 'stop']));
@@ -551,6 +570,123 @@ void main() {
     await tester.tap(find.byKey(const Key('recital-listen')));
     await tester.pumpAndSettle();
     expect(viewer.calls, <String>['play:https://example.test/in1/webRTC/play']);
+    expect(find.byKey(const Key('live-stage')), findsOneWidget); // full screen, like TikTok
+  });
+
+  testWidgets('the host\'s live goes on after leaving the control room', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    await _pump(tester, const _Leaving(), repo, extra: <Override>[whipPublisherProvider.overrideWithValue(pub)]);
+    await tester.tap(find.text('régie'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('broadcast-panel')), findsNothing);
+    expect(pub.calls, isNot(contains('stop')));
+  });
+
+  testWidgets('a guest on stage sends camera and microphone, is muted by the host, leaves', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final pub = FakePublisher();
+    final viewer = FakeViewer();
+    Speaker me({bool muted = false}) => Speaker.fromJson(<String, dynamic>{
+          'id': 'sp-me',
+          'user_id': 'u-me',
+          'display_name': 'Moi Démo',
+          'for_minor': false,
+          'camera_allowed': true,
+          'status': 'on_stage',
+          'muted': muted,
+          'is_me': true,
+          'whep_url': 'https://example.test/me/whep',
+        });
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false, extra: const <String, dynamic>{'my_speak_status': 'on_stage'})
+      ..speakersValue = <Speaker>[me()];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo, extra: <Override>[
+      whipPublisherProvider.overrideWithValue(pub),
+      whepViewerProvider.overrideWithValue(viewer),
+    ]);
+    expect(find.text('Vous'), findsOneWidget); // my own tile, no second player for me
+    await tester.tap(find.byKey(const Key('live-guest-send')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('guestIngest'));
+    expect(pub.calls, <String>['open:true', 'publish:https://example.test/GUEST/whip']);
+    // the host turns my microphone off
+    repo.speakersValue = <Speaker>[me(muted: true)];
+    await ProviderScope.containerOf(tester.element(find.byKey(const Key('live-stage'))))
+        .read(recitalControllerProvider('rc1').notifier)
+        .refresh();
+    await tester.pumpAndSettle();
+    expect(pub.calls, contains('mute:true'));
+    expect(find.text('L\'hôte a coupé votre micro.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-guest-leave')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, contains('stop'));
+    expect(repo.calls, contains('stopSpeaking'));
+  });
+
+  testWidgets('a child on stage sends sound only', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()
+      ..guestIsChild = true
+      ..recitalValue = _recital(simulated: false, extra: const <String, dynamic>{'my_speak_status': 'on_stage'})
+      ..speakersValue = <Speaker>[
+        Speaker.fromJson(const <String, dynamic>{
+          'id': 'sp-kid',
+          'user_id': 'u-me',
+          'display_name': 'Enfant Démo',
+          'for_minor': true,
+          'camera_allowed': false,
+          'status': 'on_stage',
+          'is_me': true,
+        }),
+      ];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo, extra: <Override>[
+      whipPublisherProvider.overrideWithValue(pub),
+      whepViewerProvider.overrideWithValue(FakeViewer()),
+    ]);
+    expect(find.text('Allumer mon micro (sans caméra)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-guest-send')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, <String>['open:false', 'publish:https://example.test/GUEST/whip']);
+  });
+
+  testWidgets('everyone inside watches and hears each guest on stage', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final guest = FakeViewer();
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false)
+      ..speakersValue = <Speaker>[
+        Speaker.fromJson(const <String, dynamic>{
+          'id': 'sp2',
+          'user_id': 'u2',
+          'display_name': 'Ami Démo',
+          'for_minor': false,
+          'camera_allowed': true,
+          'status': 'on_stage',
+          'whep_url': 'https://example.test/guest2/whep',
+        }),
+      ];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo, extra: <Override>[
+      whepViewerProvider.overrideWithValue(FakeViewer()),
+      guestViewerProvider.overrideWith((ref, id) => guest),
+    ]);
+    expect(find.text('Ami Démo'), findsOneWidget);
+    expect(guest.calls.first, 'play:https://example.test/guest2/whep');
+    expect(find.byKey(const Key('live-guest-send')), findsNothing); // not on stage
+    await tester.enterText(find.byKey(const Key('live-chat-field')), 'Salam');
+    await tester.tap(find.byKey(const Key('live-chat-send')));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('an ended recital links to its published replay; replays are marked in the feed', (tester) async {
@@ -695,4 +831,19 @@ void main() {
     expect(find.text('Moment fort'), findsOneWidget);
     expect(find.text('Replay'), findsNothing);
   });
+}
+
+/// A screen that opens the control room, to leave it again.
+class _Leaving extends StatelessWidget {
+  const _Leaving();
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: TextButton(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const RegieScreen(recitalId: 'rc1'))),
+            child: const Text('régie'),
+          ),
+        ),
+      );
 }

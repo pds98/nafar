@@ -198,13 +198,22 @@ class WebrtcWhepViewer implements WhepViewer {
   }
 }
 
-final whipPublisherProvider = Provider.autoDispose<WhipPublisher>((ref) {
+/// One sender per phone, kept while the app runs: leaving the control room or the stage never
+/// cuts the live. It stops only from Stop, the end of the recital, or leaving the stage.
+final whipPublisherProvider = Provider<WhipPublisher>((ref) {
   final p = WebrtcWhipPublisher();
   ref.onDispose(p.stop);
   return p;
 });
 
 final whepViewerProvider = Provider.autoDispose<WhepViewer>((ref) {
+  final v = WebrtcWhepViewer();
+  ref.onDispose(v.stop);
+  return v;
+});
+
+/// One player per guest on stage (by their stage request), while their tile is shown.
+final guestViewerProvider = Provider.autoDispose.family<WhepViewer, String>((ref, speakerId) {
   final v = WebrtcWhepViewer();
   ref.onDispose(v.stop);
   return v;

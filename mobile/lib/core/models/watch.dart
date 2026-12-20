@@ -465,6 +465,8 @@ class Speaker {
     required this.status,
     required this.muted,
     this.surpriseFrom = '',
+    this.whepUrl,
+    this.isMe = false,
   });
 
   factory Speaker.fromJson(Json j) => Speaker(
@@ -478,7 +480,18 @@ class Speaker {
         status: _speakStatus(jStringOrNull(j, 'status')) ?? SpeakStatus.pending,
         muted: j['muted'] == true,
         surpriseFrom: jString(j, 'surprise_from'),
+        whepUrl: jStringOrNull(j, 'whep_url'),
+        isMe: j['is_me'] == true,
       );
+
+  /// On stage and sending from their phone: where to watch and hear them (WebRTC).
+  final String? whepUrl;
+
+  /// This row is me (my own place on stage).
+  final bool isMe;
+
+  /// Their picture may be shown: never a child's (sound only).
+  bool get showsCamera => cameraAllowed && !forMinor;
 
   /// A Surprise guest: where they were live when invited.
   final String surpriseFrom;
@@ -644,6 +657,17 @@ class ClipCollection {
 }
 
 /// Where the host sends the recital (a secret, like a password). Read each time, never stored.
+/// A guest on stage: where to send my camera and microphone (a secret, never kept).
+class GuestIngest {
+  const GuestIngest({required this.webrtcUrl, required this.cameraAllowed});
+  factory GuestIngest.fromJson(Json j) =>
+      GuestIngest(webrtcUrl: jString(j, 'webrtc_url'), cameraAllowed: j['camera_allowed'] == true);
+  final String webrtcUrl;
+
+  /// False for a child: sound only, the camera stays off.
+  final bool cameraAllowed;
+}
+
 class RecitalIngest {
   const RecitalIngest({required this.webrtcUrl, required this.rtmpsUrl, required this.rtmpsKey,
       required this.srtUrl, required this.srtStreamId, required this.srtPassphrase});

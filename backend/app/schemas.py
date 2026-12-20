@@ -1603,6 +1603,17 @@ class SpeakerOut(BaseModel):
     muted: bool
     created_at: datetime
     surprise_from: str = ""  # a Surprise: where they were when invited
+    # On stage and sending: where to watch and hear them (WebRTC, the link expires). Never for a
+    # child's camera: the app shows a child sound only.
+    whep_url: str | None = None
+    is_me: bool = False  # this row is the caller (their own place on stage)
+
+
+class GuestIngestOut(BaseModel):
+    """Where a guest on stage sends their camera and microphone from the phone (WHIP)."""
+
+    webrtc_url: str
+    camera_allowed: bool
 
 
 class SpeakActionIn(BaseModel):

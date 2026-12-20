@@ -60,8 +60,8 @@ if [ "$SHARED" = "--shared-proxy" ]; then
 fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow 1935/tcp >/dev/null; ufw allow 8890/udp >/dev/null; ufw allow 8189/udp >/dev/null
-  echo "Firewall: ports 1935/tcp, 8890/udp and 8189/udp opened."
+  ufw allow 1935/tcp >/dev/null; ufw allow 8890/udp >/dev/null; ufw allow 8189/udp >/dev/null; ufw allow 8189/tcp >/dev/null
+  echo "Firewall: ports 1935/tcp, 8890/udp and 8189 (udp and tcp) opened."
 fi
 
 echo "Done. .env updated (copy kept as .env.avant-video.*)."
