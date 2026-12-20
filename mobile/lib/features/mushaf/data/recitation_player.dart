@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'web_recitation_player_stub.dart' if (dart.library.js_interop) 'web_recitation_player.dart';
+
 /// Plays a recitation: a list of files (one per verse, or one for the whole surah), gaplessly.
 /// Behind an interface so screens and tests never touch the platform audio plugin.
 abstract class RecitationPlayer {
@@ -65,7 +67,9 @@ class JustAudioRecitationPlayer implements RecitationPlayer {
 }
 
 final recitationPlayerProvider = Provider.autoDispose<RecitationPlayer>((ref) {
-  final player = JustAudioRecitationPlayer();
+  // In a browser, the audio element itself: Safari on iPhone plays a sound only when play() is
+  // called while the tap is being handled, and just_audio waits for the network first.
+  final player = webRecitationPlayer() ?? JustAudioRecitationPlayer();
   ref.onDispose(player.dispose);
   return player;
 });

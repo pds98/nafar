@@ -46,6 +46,8 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.gutter, NafarSpacing.xxxl),
         children: <Widget>[
+          const _OpenBookCard(),
+          const SizedBox(height: NafarSpacing.lg),
           Text(l10n.mushafIntro, style: const TextStyle(color: NafarColors.textMuted)),
           const SizedBox(height: NafarSpacing.md),
           SegmentedButton<String>(
@@ -91,6 +93,53 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
             error: (e, _) => WatchErrorText(e),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The way into the 3D book.
+class _OpenBookCard extends StatelessWidget {
+  const _OpenBookCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Material(
+      color: NafarBrand.navy,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: BorderRadius.circular(NafarRadius.card),
+      child: InkWell(
+        key: const Key('mushaf-open-book'),
+        onTap: () => context.push(Routes.quranBook),
+        child: Stack(children: <Widget>[
+          Positioned.fill(child: Image.asset('assets/images/quran-night.webp', fit: BoxFit.cover)),
+          Padding(
+            padding: const EdgeInsets.all(NafarSpacing.lg),
+            child: Row(children: <Widget>[
+              Container(
+                width: 66,
+                height: 88,
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(5), right: Radius.circular(2)),
+                  boxShadow: <BoxShadow>[BoxShadow(color: NafarBrand.gold.withValues(alpha: 0.45), blurRadius: 18)],
+                  image: const DecorationImage(image: AssetImage('assets/images/quran-cover.webp'), fit: BoxFit.cover),
+                ),
+              ),
+              const SizedBox(width: NafarSpacing.lg),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                  Text(l10n.bookOpenHero,
+                      style: const TextStyle(color: NafarBrand.ivory, fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: NafarSpacing.xs),
+                  Text(l10n.bookOpenHeroHint,
+                      style: TextStyle(color: NafarBrand.ivory.withValues(alpha: 0.8), fontSize: 13)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right, color: NafarBrand.goldLight),
+            ]),
+          ),
+        ]),
       ),
     );
   }

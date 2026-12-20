@@ -54,6 +54,10 @@ abstract final class Routes {
   static const mushaf = '/quran/read';
   static String mushafSurah(int surah, String riwaya) => '$mushaf/$surah?riwaya=$riwaya';
 
+  /// The Quran as a 3D book (Madani mushaf, Hafs), optionally open on [page].
+  static const quranBook = '/quran/book';
+  static String quranBookAt(int page) => '$quranBook?page=$page';
+
   /// "Apprendre l'islam": pillars, ablutions, prayer, farata and sunna, Mecca guide, prayer
   /// times, Waxtaan talks and the voice assistant.
   static const learn = '/quran/islam';

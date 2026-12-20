@@ -618,3 +618,11 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   fichiers Warsh d'EveryAyah suivent le découpage Hafs, donc non retenus). NAFAR ne garde aucune
   copie, cite la source, ne fait rien payer ; les droits restent aux récitateurs. Jamais de voix de
   synthèse ; Hafs et Warsh jamais mélangés ; pas de texte Hafs sous une récitation Warsh.
+
+## 22. Le Coran en livre 3D
+
+- **Écran** `mobile/lib/features/mushaf/presentation/quran_book_screen.dart` (route `/quran/book?page=`), ouvert depuis « Le Coran » (carte du haut) et depuis une sourate Hafs (« Voir dans le livre »). Le livre s'ouvre dans la lumière, la couverture tourne sur le dos (à droite, comme un mushaf), les pages se tournent en glissant vers la droite. Tout est dessiné par Flutter (`Transform` en perspective), sans moteur 3D. Couverture et fond de nuit : images Higgsfield, sans aucune écriture (`assets/images/quran-cover.webp`, `quran-night.webp`).
+- **Pages** : les 604 pages du mushaf de Médine (Hafs). `GET /quran/pages` donne le premier verset de chaque page (quran-meta, MIT), `GET /quran/page/{n}` le texte vérifié de la page avec ses traductions, le juz et les titres de sourate. La basmala vient du même texte vérifié (1:1). La taille du texte s'ajuste pour que la page tienne entière : le texte coranique n'est jamais coupé.
+- **Verset en lumière** : un verset touché s'allume. Le panneau montre le verset en grand, son sens en français (Hamidullah), en anglais (Saheeh International) ou en wolof (Sëriñ Seexunaa Lóo Ngaabu), et propose : écouter (récitateur humain, jusqu'à la fin de la sourate, la page suit la voix), répéter ×3 pour apprendre, écouter le sens (`GET /quran/meaning-voices` : voix humaines seulement, aujourd'hui l'anglais d'Ibrahim Walk sur EveryAyah ; pas de voix de synthèse).
+- **Wolof** : `tools/gen_quran_wolof.py` → `app/data/quran_text_wo.json.gz`. Un verset wolof n'est gardé que si son numéro est unique dans la source et si le français imprimé à côté correspond au verset français vérifié : 6 117 versets sur 6 236. Pour les autres, l'appli dit que la traduction arrive.
+- **Warsh** : pas de texte Warsh vérifié, donc pas de livre Warsh. Le Warsh s'écoute depuis la liste des sourates.

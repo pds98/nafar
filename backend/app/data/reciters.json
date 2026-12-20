@@ -265,5 +265,14 @@
    "source": "MP3Quran.net",
    "note": ""
   }
+ ],
+ "meaning_voices": [
+  {
+   "lang": "en",
+   "name": "Ibrahim Walk",
+   "translation": "Saheeh International",
+   "url": "https://everyayah.com/data/English/Sahih_Intnl_Ibrahim_Walk_192kbps/{sss}{aaa}.mp3",
+   "source": "EveryAyah.com"
+  }
  ]
 }

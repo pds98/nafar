@@ -82,3 +82,142 @@ class RecitationPlaylist {
     return RecitationPlaylist(urls, verses);
   }
 }
+
+/// A verse, by surah and number (Hafs counting).
+typedef VerseRef = ({int surah, int verse});
+
+int compareRefs(VerseRef a, VerseRef b) => a.surah != b.surah ? a.surah - b.surah : a.verse - b.verse;
+
+/// Where each of the 604 pages of the Madani mushaf (Hafs) begins.
+class MushafIndex {
+  const MushafIndex(this.starts, this.langs);
+
+  factory MushafIndex.fromJson(Json j) => MushafIndex(
+        <VerseRef>[
+          for (final p in (j['starts'] as List<Object?>? ?? const <Object?>[]))
+            if (p case [final num s, final num v]) (surah: s.toInt(), verse: v.toInt()),
+        ],
+        <String>[for (final l in (j['langs'] as List<Object?>? ?? const <Object?>[])) l! as String],
+      );
+
+  final List<VerseRef> starts;
+
+  /// Languages with a verified translation of the meanings.
+  final List<String> langs;
+
+  int get pages => starts.length;
+
+  /// The page (1..604) on which [ref] is printed.
+  int pageOf(VerseRef ref) {
+    var lo = 0, hi = starts.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) ~/ 2;
+      if (compareRefs(starts[mid], ref) <= 0) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo + 1;
+  }
+}
+
+class PageVerse {
+  const PageVerse({required this.surah, required this.number, required this.text, required this.translations});
+
+  factory PageVerse.fromJson(Json j) => PageVerse(
+        surah: jInt(j, 'surah'),
+        number: jInt(j, 'number'),
+        text: jString(j, 'text'),
+        translations: <String, String>{
+          for (final e in ((j['translations'] as Map<Object?, Object?>?) ?? const <Object?, Object?>{}).entries)
+            e.key! as String: e.value! as String,
+        },
+      );
+
+  final int surah;
+  final int number;
+
+  /// Verified Uthmani text (Hafs). Never generated.
+  final String text;
+
+  /// lang -> verified translation of the meaning.
+  final Map<String, String> translations;
+
+  VerseRef get ref => (surah: surah, verse: number);
+}
+
+class PageSurah {
+  const PageSurah({
+    required this.number,
+    required this.nameAr,
+    required this.nameTranslit,
+    required this.ayahs,
+    required this.starts,
+    required this.basmala,
+  });
+
+  factory PageSurah.fromJson(Json j) => PageSurah(
+        number: jInt(j, 'number'),
+        nameAr: jString(j, 'name_ar'),
+        nameTranslit: jString(j, 'name_translit'),
+        ayahs: jInt(j, 'ayahs'),
+        starts: j['starts'] == true,
+        basmala: jStringOrNull(j, 'basmala'),
+      );
+
+  final int number;
+  final String nameAr;
+  final String nameTranslit;
+  final int ayahs;
+
+  /// The surah begins on this page: its title (and basmala) is printed before its first verse.
+  final bool starts;
+  final String? basmala;
+}
+
+/// One page of the mushaf.
+class MushafPage {
+  const MushafPage({required this.page, required this.juz, required this.surahs, required this.verses,
+      required this.source});
+
+  factory MushafPage.fromJson(Json j) => MushafPage(
+        page: jInt(j, 'page'),
+        juz: jInt(j, 'juz'),
+        surahs: asJsonList(j['surahs']).map(PageSurah.fromJson).toList(),
+        verses: asJsonList(j['verses']).map(PageVerse.fromJson).toList(),
+        source: jString(j, 'source'),
+      );
+
+  final int page;
+  final int juz;
+  final List<PageSurah> surahs;
+  final List<PageVerse> verses;
+  final String source;
+
+  PageSurah surah(int n) => surahs.firstWhere((s) => s.number == n);
+}
+
+/// A human voice reading a translation of the meanings, verse by verse. Never a synthetic voice.
+class MeaningVoice {
+  const MeaningVoice({required this.lang, required this.name, required this.translation, required this.url,
+      required this.source});
+
+  factory MeaningVoice.fromJson(Json j) => MeaningVoice(
+        lang: jString(j, 'lang'),
+        name: jString(j, 'name'),
+        translation: jString(j, 'translation'),
+        url: jString(j, 'url'),
+        source: jString(j, 'source'),
+      );
+
+  final String lang;
+  final String name;
+  final String translation;
+  final String url;
+  final String source;
+
+  String verseUrl(VerseRef r) => url
+      .replaceAll('{sss}', r.surah.toString().padLeft(3, '0'))
+      .replaceAll('{aaa}', r.verse.toString().padLeft(3, '0'));
+}

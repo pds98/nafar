@@ -20,6 +20,25 @@ class MushafRepository {
       throw ApiException.from(e);
     }
   }
+
+  Future<T> _get<T>(String path, T Function(Object? data) parse) async {
+    try {
+      final res = await _dio.get<Object?>(path);
+      return parse(res.data);
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Where each page of the Madani mushaf (Hafs) begins.
+  Future<MushafIndex> pageIndex() => _get('/quran/pages', (d) => MushafIndex.fromJson(asJson(d)));
+
+  /// One page: verified Hafs text and every verified translation of its meaning.
+  Future<MushafPage> page(int page) => _get('/quran/page/$page', (d) => MushafPage.fromJson(asJson(d)));
+
+  /// Human voices reading a translation of the meanings.
+  Future<List<MeaningVoice>> meaningVoices() =>
+      _get('/quran/meaning-voices', (d) => asJsonList(d).map(MeaningVoice.fromJson).toList());
 }
 
 final mushafRepositoryProvider = Provider<MushafRepository>((ref) => MushafRepository(ref.watch(dioProvider)));

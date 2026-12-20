@@ -11,6 +11,7 @@ import 'package:nafar/features/academy/data/academy_repository.dart';
 import 'package:nafar/features/mushaf/data/mushaf_repository.dart';
 import 'package:nafar/features/mushaf/data/recitation_player.dart';
 import 'package:nafar/features/mushaf/presentation/mushaf_screen.dart';
+import 'package:nafar/features/mushaf/presentation/quran_book_screen.dart';
 import 'package:nafar/features/mushaf/presentation/surah_screen.dart';
 import 'package:nafar/features/watch/data/watch_repository.dart';
 
@@ -42,6 +43,45 @@ class FakeMushaf extends MushafRepository {
   FakeMushaf() : super(Dio());
   @override
   Future<List<Reciter>> reciters(String riwaya) async => riwaya == 'warsh' ? _warsh : _hafs;
+
+  // A three-page book: Al-Fatiha on page 1, then two pages of surah 2.
+  @override
+  Future<MushafIndex> pageIndex() async => const MushafIndex(
+      <VerseRef>[(surah: 1, verse: 1), (surah: 2, verse: 1), (surah: 2, verse: 3)], <String>['fr', 'en', 'wo']);
+
+  @override
+  Future<MushafPage> page(int page) async {
+    final refs = switch (page) {
+      1 => <VerseRef>[for (var v = 1; v <= 7; v++) (surah: 1, verse: v)],
+      2 => <VerseRef>[(surah: 2, verse: 1), (surah: 2, verse: 2)],
+      _ => <VerseRef>[(surah: 2, verse: 3)],
+    };
+    return MushafPage(
+      page: page,
+      juz: 1,
+      source: 'test',
+      surahs: <PageSurah>[
+        if (page == 1) const PageSurah(number: 1, nameAr: 'الفاتحة', nameTranslit: 'Al-Faatiha', ayahs: 7,
+            starts: true, basmala: null),
+        if (page > 1) PageSurah(number: 2, nameAr: 'البقرة', nameTranslit: 'Al-Baqara', ayahs: 3,
+            starts: page == 2, basmala: page == 2 ? '(basmala)' : null),
+      ],
+      verses: <PageVerse>[
+        for (final r in refs)
+          PageVerse(surah: r.surah, number: r.verse, text: '(texte ${r.surah}:${r.verse})', translations: <String, String>{
+            'fr': 'sens ${r.verse}',
+            'en': 'meaning ${r.verse}',
+            if (r != (surah: 2, verse: 3)) 'wo': 'firi ${r.verse}',
+          }),
+      ],
+    );
+  }
+
+  @override
+  Future<List<MeaningVoice>> meaningVoices() async => const <MeaningVoice>[
+        MeaningVoice(lang: 'en', name: 'Lecteur', translation: 'Test', url: 'https://audio.test/en/{sss}{aaa}.mp3',
+            source: 'EveryAyah.com'),
+      ];
 }
 
 class FakeWatch extends WatchRepository {
@@ -157,5 +197,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('mushaf-surah-2')), findsNothing);
     expect(find.byKey(const Key('mushaf-surah-1')), findsOneWidget);
+  });
+
+  group('the book', () {
+    Future<FakePlayer> openBook(WidgetTester tester, {int? page}) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final player = FakePlayer();
+      await tester.pumpWidget(testApp(QuranBookScreen(initialPage: page), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+        mushafRepositoryProvider.overrideWithValue(FakeMushaf()),
+        recitationPlayerProvider.overrideWithValue(player),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('book-cover')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('book-cover')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('book-cover')), findsNothing);
+      return player;
+    }
+
+    Future<void> touchFirstVerse(WidgetTester tester, String key) async {
+      final r = tester.getRect(find.byKey(Key(key)));
+      await tester.tapAt(Offset(r.right - 10, r.top + (r.height / 2).clamp(0, 20)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('opens, and a touched verse lights up with its meaning in three languages', (tester) async {
+      final player = await openBook(tester);
+      expect(find.text('Page 1 sur 3'), findsOneWidget);
+      expect(find.byKey(const Key('book-surah-title-1')), findsOneWidget);
+      expect(find.byKey(const Key('book-basmala-1')), findsNothing); // verse 1 of Al-Fatiha already
+      await touchFirstVerse(tester, 'book-text-1');
+      expect(find.byKey(const Key('book-light-panel')), findsOneWidget);
+      expect(find.text('Al-Faatiha, verset 1'), findsOneWidget);
+      expect(find.text('sens 1'), findsOneWidget);
+      // no human voice for the French meaning: the button says so instead of a synthetic voice
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('book-meaning-voice'))).onPressed, isNull);
+      expect(find.byKey(const Key('book-no-voice')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('book-lang-wo')));
+      await tester.pumpAndSettle();
+      expect(find.text('firi 1'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('book-lang-en')));
+      await tester.pumpAndSettle();
+      expect(find.text('meaning 1'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('book-meaning-voice')));
+      await tester.pumpAndSettle();
+      expect(player.loaded, <String>['https://audio.test/en/001001.mp3']);
+      // learn it: the same verse three times
+      await tester.tap(find.byKey(const Key('book-repeat')));
+      await tester.pumpAndSettle();
+      expect(player.loaded, List<String>.filled(3, 'https://audio.test/a/001001.mp3'));
+      // the reciter from this verse to the end of the surah
+      await tester.tap(find.byKey(const Key('book-recite')));
+      await tester.pumpAndSettle();
+      expect(player.loaded.length, 7);
+      await tester.tap(find.byKey(const Key('book-light-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('book-light-panel')), findsNothing);
+    });
+
+    testWidgets('a verse without a checked Wolof translation says so', (tester) async {
+      await openBook(tester, page: 3);
+      expect(find.byKey(const Key('book-basmala-2')), findsNothing); // the surah began on page 2
+      await touchFirstVerse(tester, 'book-text-2');
+      await tester.tap(find.byKey(const Key('book-lang-wo')));
+      await tester.pumpAndSettle();
+      expect(find.text('La traduction wolof vérifiée arrive bientôt.'), findsOneWidget);
+    });
+
+    testWidgets('pages turn by swiping right (Arabic books) and follow the reciter', (tester) async {
+      final player = await openBook(tester);
+      await tester.drag(find.byKey(const Key('book-page-1')), const Offset(250, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Page 2 sur 3'), findsOneWidget);
+      await tester.drag(find.byKey(const Key('book-page-2')), const Offset(-250, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Page 1 sur 3'), findsOneWidget);
+      // listening from page 2 turns to page 3 when the reciter gets there
+      await tester.drag(find.byKey(const Key('book-page-1')), const Offset(250, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('book-listen')));
+      await tester.pumpAndSettle();
+      expect(player.loaded.first, 'https://audio.test/a/001001.mp3'); // the basmala first
+      expect(player.loaded.length, 4);
+      player.index$.add(3); // verse 3, on page 3
+      await tester.pumpAndSettle();
+      expect(find.text('Page 3 sur 3'), findsOneWidget);
+    });
+
+    testWidgets('the contents open the book on a surah', (tester) async {
+      await openBook(tester);
+      await tester.tap(find.byKey(const Key('book-contents')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('book-contents-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('Page 2 sur 3'), findsOneWidget);
+    });
   });
 }
