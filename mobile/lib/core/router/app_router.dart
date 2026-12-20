@@ -8,6 +8,11 @@ import '../../features/academy/presentation/academy_screen.dart';
 import '../../features/academy/presentation/course_screen.dart';
 import '../../features/academy/presentation/enrollment_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
+import '../../features/learn/presentation/assistant_screen.dart';
+import '../../features/learn/presentation/learn_screen.dart';
+import '../../features/learn/presentation/learn_topic_screen.dart';
+import '../../features/learn/presentation/prayer_times_screen.dart';
+import '../../features/learn/presentation/waxtaan_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/phone_sign_in_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -274,6 +279,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                           surah: (int.tryParse(state.pathParameters['surah'] ?? '') ?? 1).clamp(1, 114),
                           riwaya: state.uri.queryParameters['riwaya'] == 'warsh' ? 'warsh' : 'hafs',
                         ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'islam',
+                    builder: (_, __) => const LearnScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(path: 'times', builder: (_, __) => const PrayerTimesScreen()),
+                      GoRoute(path: 'waxtaan', builder: (_, __) => const WaxtaanScreen()),
+                      GoRoute(path: 'ask', builder: (_, __) => const AssistantScreen()),
+                      GoRoute(
+                        path: 'guide/:topic',
+                        builder: (_, state) => LearnTopicScreen(topicId: state.pathParameters['topic']!),
                       ),
                     ],
                   ),

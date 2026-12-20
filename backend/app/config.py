@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     # Days after a live ends before its provider input and recordings are deleted (replays must be
     # validated and exported within that time).
     stream_retention_days: int = 30
+    # Voice assistant ("Apprendre l'islam"): questions on practice and help finding things in the app.
+    # Without a key the app answers offline from its own guides (free). With a key, Claude answers.
+    assistant_api_key: str = ""  # Anthropic API key, server .env only
+    assistant_model: str = "claude-opus-5-5"
+    assistant_per_hour: int = 30  # questions per member per hour
 
 
 _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-secret-change-me",
