@@ -1557,5 +1557,86 @@
   "mushafOpenHint": "114 sourates, grands récitateurs, Hafs et Warsh",
   "mushafAudioError": "La récitation ne se lance pas. Vérifiez votre connexion, puis réessayez.",
   "watchErrQuota": "Vous avez atteint la place prévue pour vos vidéos. Supprimez-en une pour en publier une autre.",
-  "watchErrServerFull": "Le serveur manque de place pour le moment. Réessayez un peu plus tard."
+  "watchErrServerFull": "Le serveur manque de place pour le moment. Réessayez un peu plus tard.",
+  "learnTitle": "Apprendre l'islam",
+  "learnSubtitle": "Prière, ablutions, piliers : l'essentiel, simplement",
+  "learnSchoolNote": "Repères de l'école malikite, la plus suivie au Sénégal. Pour un cas personnel, demandez à un imam ou à un oustaz.",
+  "learnListenFatiha": "Lire et écouter Al-Fâtiha",
+  "learnSeeRules": "Voir farata et sunna",
+  "learnSeeTimes": "Voir les heures de prière",
+  "learnSeeWudu": "Voir les ablutions",
+  "learnTimesTitle": "Heures de prière",
+  "learnTimesSubtitle": "Aujourd'hui, dans votre ville",
+  "learnTimesNext": "Prochaine prière : {prayer}, dans {delay}",
+  "@learnTimesNext": {
+    "placeholders": {
+      "prayer": {
+        "type": "String"
+      },
+      "delay": {
+        "type": "String"
+      }
+    }
+  },
+  "learnTimesDone": "Les prières du jour sont passées. Demain, Subh à {time}.",
+  "@learnTimesDone": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "learnDelayHm": "{h} h {m} min",
+  "@learnDelayHm": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      },
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "learnDelayM": "{m} min",
+  "@learnDelayM": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      }
+    }
+  },
+  "learnTimesSunrise": "Lever du soleil",
+  "learnTimesCity": "Ville",
+  "learnTimesMethod": "Calcul astronomique (aube 18°, nuit 17°, Asr malikite), à quelques minutes près. Suivez l'heure de votre mosquée.",
+  "learnTimesWhen": "Quand prier",
+  "prayerSubh": "Subh",
+  "prayerDhuhr": "Dhuhr",
+  "prayerAsr": "Asr",
+  "prayerMaghrib": "Maghrib",
+  "prayerIsha": "Icha",
+  "learnWhenSubh": "De l'aube jusqu'au lever du soleil.",
+  "learnWhenDhuhr": "Quand le soleil a passé le milieu du ciel.",
+  "learnWhenAsr": "Quand l'ombre d'un objet égale sa taille, jusqu'au jaunissement du soleil.",
+  "learnWhenMaghrib": "Juste après le coucher du soleil.",
+  "learnWhenIsha": "Quand la lueur rouge du ciel a disparu.",
+  "learnWaxtaanTitle": "Waxtaan",
+  "learnWaxtaanSubtitle": "Causeries religieuses de nos érudits",
+  "learnWaxtaanIntro": "Touchez un nom pour écouter ses causeries publiques.",
+  "learnWaxtaanThemes": "Par thème",
+  "learnWaxtaanSource": "Vidéos publiques sur YouTube. NAFAR n'en garde aucune copie.",
+  "learnAssistantTitle": "Poser une question",
+  "learnAssistantSubtitle": "À l'écrit ou à voix haute",
+  "learnAssistantHint": "Ex. : comment rattraper une prière oubliée ?",
+  "learnAssistantAsk": "Demander",
+  "learnAssistantMic": "Parler",
+  "learnAssistantListening": "Je vous écoute…",
+  "learnAssistantSpeak": "Écouter la réponse",
+  "learnAssistantStop": "Arrêter",
+  "learnAssistantOffline": "Voici les guides de l'appli qui en parlent :",
+  "learnAssistantNoMatch": "Je n'ai pas trouvé. Essayez avec d'autres mots, ou ouvrez un guide.",
+  "learnAssistantDisclaimer": "Réponses courtes pour s'orienter, pas une fatwa. Pour un cas personnel, demandez à un imam ou à un oustaz.",
+  "learnAssistantMicDenied": "Micro indisponible : écrivez votre question.",
+  "learnAssistantSeeAlso": "À voir dans l'appli",
+  "learnMenuGuides": "Les guides",
+  "learnMenuMore": "Écouter et demander"
 }

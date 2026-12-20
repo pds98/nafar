@@ -53,6 +53,14 @@ abstract final class Routes {
   /// Read and listen to the Quran (the 114 surahs, Hafs or Warsh).
   static const mushaf = '/quran/read';
   static String mushafSurah(int surah, String riwaya) => '$mushaf/$surah?riwaya=$riwaya';
+
+  /// "Apprendre l'islam": pillars, ablutions, prayer, farata and sunna, Mecca guide, prayer
+  /// times, Waxtaan talks and the voice assistant.
+  static const learn = '/quran/islam';
+  static const learnTimes = '/quran/islam/times';
+  static const learnWaxtaan = '/quran/islam/waxtaan';
+  static const learnAsk = '/quran/islam/ask';
+  static String learnTopic(String id) => '$learn/guide/${Uri.encodeComponent(id)}';
   static const mySpace = '/me';
 
   // Under "Mon espace"

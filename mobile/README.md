@@ -50,6 +50,8 @@ flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=ht
 ```
 
 Notes plateforme :
+- Assistant vocal (« Apprendre l'islam ») : après `flutter create`, ajouter `RECORD_AUDIO` (Android) et
+  `NSMicrophoneUsageDescription` + `NSSpeechRecognitionUsageDescription` (iOS, Info.plist).
 - Android en HTTP clair (dev) : ajouter `android:usesCleartextTraffic="true"`
   dans `android/app/src/debug/AndroidManifest.xml`. En production : HTTPS uniquement.
 - `flutter_secure_storage` requiert `minSdkVersion 18` (Android) et le
