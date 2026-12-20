@@ -1709,3 +1709,91 @@ class CollectionOut(BaseModel):
     active: bool
     clips: int
     preview: list[ClipOut]
+
+
+# --- Notifications and tours -------------------------------------------------------------------
+
+
+class NotificationOut(BaseModel):
+    """Written in the reader's language by the app, from `kind` and `params`."""
+
+    id: uuid.UUID
+    kind: Literal["live_followed", "clip_followed", "reminder_recital", "reminder_event", "invitation"]
+    params: dict
+    read: bool
+    created_at: datetime
+
+
+class NotificationPageOut(BaseModel):
+    unread: int
+    items: list[NotificationOut]
+
+
+class NotificationReadIn(BaseModel):
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=200)  # None: all
+
+
+class NotificationPrefsIO(BaseModel):
+    lives: bool = True
+    clips: bool = True
+    reminders: bool = True
+    invitations: bool = True
+
+
+class ReminderOut(BaseModel):
+    target_kind: Literal["recital", "event"]
+    target_id: uuid.UUID
+    remind_at: datetime
+    sent: bool
+
+
+class TourStopTalentOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+
+
+class TourStopOut(BaseModel):
+    id: uuid.UUID
+    position: int
+    city: str
+    region: str
+    country: str
+    latitude: float
+    longitude: float
+    visited_on: date | None
+    summary: str
+    talents_found: int
+    talents: list[TourStopTalentOut]
+    event_id: uuid.UUID | None
+
+
+class TourOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    description: str
+    status: Literal["draft", "published"]
+    published_at: datetime | None
+    stops: list[TourStopOut]
+    can_manage: bool
+
+
+class TourIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=4000)
+
+
+class TourStopIn(BaseModel):
+    city: str = Field(min_length=1, max_length=120)
+    region: str = Field(default="", max_length=120)
+    country: str = Field(default="SN", min_length=2, max_length=2, pattern="^[A-Z]{2}$")
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    visited_on: date | None = None
+    summary: str = Field(default="", max_length=2000)
+    talents_found: int = Field(default=0, ge=0, le=100000)
+    event_id: uuid.UUID | None = None
+
+
+class TourStopTalentsIn(BaseModel):
+    user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)

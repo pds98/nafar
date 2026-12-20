@@ -1777,3 +1777,139 @@ class RecitalMessage(Base):
     body: Mapped[str] = mapped_column(String(300))
     removed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------------------------
+# Notifications and tours (step 6)
+#
+# Notifications live in the app (a bell): a talent I follow goes live or publishes, a reminder I
+# set, an invitation to the stage. Text is never stored: a kind and a few values, written in the
+# reader's language by the app. Sending to many followers happens in the worker, in batches, so a
+# talent with millions of followers never slows a request down. Phone push comes with the stores.
+
+
+class NotificationKind(str, enum.Enum):
+    LIVE_FOLLOWED = "live_followed"  # a host I follow is on air
+    CLIP_FOLLOWED = "clip_followed"  # a talent I follow published a recitation
+    REMINDER_RECITAL = "reminder_recital"
+    REMINDER_EVENT = "reminder_event"
+    INVITATION = "invitation"  # to the stage, a Surprise, or to co-host
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_user_time", "user_id", "created_at"),
+        Index("uq_notification_once", "user_id", "kind", "ref", unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[NotificationKind] = mapped_column(_enum(NotificationKind, "notification_kind"))
+    ref: Mapped[str] = mapped_column(String(80))  # what it is about (once per person): recital id...
+    params: Mapped[dict] = mapped_column(JSON, default=dict)  # names and titles, no personal data
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NotificationPrefs(Base):
+    """What a person wants to hear about. No row: everything on."""
+
+    __tablename__ = "notification_prefs"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    lives: Mapped[bool] = mapped_column(Boolean, default=True)
+    clips: Mapped[bool] = mapped_column(Boolean, default=True)
+    reminders: Mapped[bool] = mapped_column(Boolean, default=True)
+    invitations: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NotificationFanout(Base):
+    """'Tell the followers of X': sent by the worker in batches, resumable (`cursor`)."""
+
+    __tablename__ = "notification_fanouts"
+    __table_args__ = (Index("ix_fanouts_pending", "done_at", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[NotificationKind] = mapped_column(_enum(NotificationKind, "notification_kind"))
+    ref: Mapped[str] = mapped_column(String(80))
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    followers_of: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    cursor: Mapped[uuid.UUID | None] = mapped_column()  # last follower reached
+    sent: Mapped[int] = mapped_column(Integer, default=0)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Reminder(Base):
+    """'Remind me': a recital (10 minutes before) or an event (30 minutes before)."""
+
+    __tablename__ = "reminders"
+    __table_args__ = (
+        CheckConstraint("target_kind IN ('recital', 'event')", name="reminder_target_kind"),
+        Index("ix_reminders_due", "sent_at", "remind_at"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    target_kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    target_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TourStatus(str, enum.Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+
+
+class Tour(Base):
+    """A tour of the team through towns and daaras, to discover voices. Shown as a map."""
+
+    __tablename__ = "tours"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[TourStatus] = mapped_column(_enum(TourStatus, "tour_status"), default=TourStatus.DRAFT)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    stops: Mapped[list["TourStop"]] = relationship(
+        back_populates="tour", cascade="all, delete-orphan", order_by="TourStop.position")
+
+
+class TourStop(Base):
+    """A town on the tour. `talents_found` counts every voice heard there, children included, but only
+    verified adult talents are named (each one linked to their page)."""
+
+    __tablename__ = "tour_stops"
+    __table_args__ = (
+        UniqueConstraint("tour_id", "position", name="uq_tour_stop_position"),
+        CheckConstraint("latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180", name="tour_stop_coords"),
+        CheckConstraint("talents_found >= 0", name="tour_stop_talents_positive"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tour_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tours.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    city: Mapped[str] = mapped_column(String(120))
+    region: Mapped[str] = mapped_column(String(120), default="")
+    country: Mapped[str] = mapped_column(String(2), default="SN")
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    visited_on: Mapped[date | None] = mapped_column(Date)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    talents_found: Mapped[int] = mapped_column(Integer, default=0)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("events.id", ondelete="SET NULL"))
+
+    tour: Mapped[Tour] = relationship(back_populates="stops")
+
+
+class TourStopTalent(Base):
+    __tablename__ = "tour_stop_talents"
+
+    stop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tour_stops.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

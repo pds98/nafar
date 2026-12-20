@@ -571,3 +571,25 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
 - **Relais** : sur la grande scène, une route animée de ville en ville (`relay_route.dart`), la ligne dorée
   avance jusqu'à la ville au micro ; cachée pendant la récitation et immobile si le téléphone demande
   moins d'animations.
+
+## 20. Notifications, rappels et carte des tournées
+
+- **Notifications dans l'appli** (`notifications`, `notification_prefs`, migration 0020) : direct d'une
+  personne suivie, nouvelle vidéo validée d'une personne suivie, rappel, invitation (scène, Surprise,
+  co-animation). Une seule notification par personne, type et objet (contrainte unique). La cloche du
+  fil et de l'onglet Live montre le nombre de non lues ; Réglages > Notifications coupe chaque type.
+- **Envoi aux abonnés par lots** (`notification_fanouts`, `app/services/notify.py`) : l'API ne fait
+  qu'enregistrer « prévenir les abonnés de X » ; le worker (job `notified`) parcourt les abonnés par lots
+  de 5 000 (curseur sur l'id), en respectant les préférences. Ainsi un talent très suivi ne bloque pas
+  la requête qui lance le direct. Les récitals sur invitation ne préviennent personne.
+- **Rappels** (`reminders`) : « Me le rappeler » sur un récital prévu (10 min avant) ou un événement à
+  venir (30 min avant), et tout de suite quand le récital démarre. Purge des notifications après 60 jours.
+- **Push téléphone plus tard** : il faut l'étape App Store / Play Store (APNs, FCM). Tout est prêt côté
+  serveur ; le réglage le dit.
+- **Tournées** (`tours`, `tour_stops`, `tour_stop_talents`) : l'équipe (permission `clip:review`) crée
+  une tournée et ses étapes (ville, lieu, coordonnées, date, résumé, lien vers un événement) et relie
+  les talents rencontrés, seulement s'ils ont un profil vérifié ; un talent qui perd sa vérification
+  disparaît de la carte. Page admin `/tours`. Dans l'appli, Explorer > Tournées : carte dessinée du
+  Sénégal et de la Gambie (contours Natural Earth 1:50m, domaine public, `outline_data.dart`), route
+  dorée tracée étape après étape (immobile si le téléphone demande moins d'animations), étapes à
+  l'étranger listées à part. Ordre des étapes = dates, jamais un classement.

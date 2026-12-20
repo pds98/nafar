@@ -60,6 +60,13 @@ class SettingsScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.interests),
           ),
+          ListTile(
+            key: const Key('settings-notifications'),
+            leading: const Icon(Icons.notifications_none),
+            title: Text(l10n.notifSettingsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.notificationSettings),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),

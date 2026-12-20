@@ -7,6 +7,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../notifications/presentation/notifications_screen.dart';
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
 import 'watch_widgets.dart';
@@ -31,6 +32,7 @@ class LiveHubScreen extends ConsumerWidget {
         title: Text(l10n.navLive,
             style: const TextStyle(fontFamily: NafarTypography.displayFamily, fontSize: 28, fontWeight: FontWeight.w600)),
         actions: <Widget>[
+          const NotificationBell(color: NafarBrand.ivory),
           IconButton(
             key: const Key('live-hub-code'),
             tooltip: l10n.liveHubCode,

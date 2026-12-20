@@ -13,10 +13,12 @@ from app.api import (
     jury,
     live,
     night,
+    notifications,
     operations,
     quran,
     recitals,
     talents,
+    tours,
     venues,
     watch,
 )
@@ -38,7 +40,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
-          connect, impact, watch, recitals, quran, night):
+          connect, impact, watch, recitals, quran, night, notifications, tours):
     app.include_router(r.router)
 
 

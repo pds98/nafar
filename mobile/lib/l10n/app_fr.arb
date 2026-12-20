@@ -1386,5 +1386,134 @@
   "highlightSkipped": "Pas de replay",
   "highlightFailed": "Découpe impossible",
   "highlightBadge": "Moment fort",
-  "relayRouteHint": "Le micro passe de ville en ville"
+  "relayRouteHint": "Le micro passe de ville en ville",
+  "notificationsTitle": "Notifications",
+  "notificationsEmpty": "Rien de nouveau. Suivez des talents et mettez des rappels : on vous préviendra ici.",
+  "notificationsReadAll": "Tout marquer comme lu",
+  "notifLiveFollowed": "{name} est en direct : {title}",
+  "@notifLiveFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifClipFollowed": "{name} a publié une récitation : {title}",
+  "@notifClipFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifHighlightFollowed": "Un moment fort de {name} : {title}",
+  "@notifHighlightFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderRecital": "Rappel : « {title} » commence bientôt",
+  "@notifReminderRecital": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderRecitalLive": "C'est parti : « {title} » est en direct",
+  "@notifReminderRecitalLive": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderEvent": "Rappel : « {title} » commence dans 30 minutes",
+  "@notifReminderEvent": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationStage": "{name} vous invite sur scène : {title}",
+  "@notifInvitationStage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationSurprise": "Surprise ! {name} vous invite sur scène : {title}",
+  "@notifInvitationSurprise": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationCohost": "{name} vous propose de co-animer : {title}",
+  "@notifInvitationCohost": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifSettingsTitle": "Notifications",
+  "notifSettingsHint": "Dans l'appli pour l'instant. Les notifications sur le téléphone arriveront avec l'App Store et Google Play.",
+  "notifPrefLives": "Directs des talents que je suis",
+  "notifPrefClips": "Nouvelles récitations des talents que je suis",
+  "notifPrefReminders": "Mes rappels",
+  "notifPrefInvitations": "Invitations sur scène",
+  "remindMe": "Me rappeler",
+  "reminderOn": "Rappel mis",
+  "reminderSetRecital": "On vous préviendra 10 minutes avant.",
+  "reminderSetEvent": "On vous préviendra 30 minutes avant, à votre heure.",
+  "toursTitle": "Tournées",
+  "toursHint": "Les villes et les daaras visités pour découvrir des voix.",
+  "toursEmpty": "Aucune tournée publiée pour l'instant.",
+  "tourStops": "{count} étapes",
+  "@tourStops": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tourVoices": "{count} voix entendues",
+  "@tourVoices": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tourStopUpcoming": "À venir",
+  "tourStopTalents": "Talents découverts",
+  "tourStopNoNames": "Les voix d'enfants ne sont jamais nommées.",
+  "tourStopEvent": "Voir l'événement",
+  "tourAbroad": "Ailleurs dans le monde",
+  "exploreTours": "Tournées",
+  "exploreToursHint": "La carte des villes visitées"
 }

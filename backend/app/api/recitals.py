@@ -47,6 +47,7 @@ from app.models import (
     ConnectProfile,
     Follow,
     HighlightState,
+    NotificationKind,
     Recital,
     RecitalAudience,
     RecitalBan,
@@ -56,6 +57,7 @@ from app.models import (
     RecitalModerator,
     RecitalSeat,
     RecitalStatus,
+    Reminder,
     Room,
     RoomLive,
     RoomLiveStatus,
@@ -101,6 +103,7 @@ from app.schemas import (
     SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.notify import fanout, notify
 
 router = APIRouter(prefix="/recitals", tags=["recitals"])
 log = logging.getLogger("nafar.recitals")
@@ -217,6 +220,12 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         cohost_invited_me=r.cohost_id == p.id and not r.cohost_accepted and r.status in OPEN,
         my_invite_note=mine.note if mine and speak == SpeakStatus.INVITED else "",
         my_surprise_from=mine.surprise_from if mine else "")
+
+
+def _invited(db: Session, r: Recital, user_id: uuid.UUID, kind: str, ref: str) -> None:
+    notify(db, user_id, NotificationKind.INVITATION, ref, {
+        "recital_id": str(r.id), "title": r.title, "host_name": _names(db, {r.host_id}).get(r.host_id, ""),
+        "invitation": kind})
 
 
 def _consent(c: ConsentIn | None) -> str:
@@ -454,6 +463,11 @@ def start(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
         r.provider, r.provider_ref = "cloudflare", ref
     r.status, r.started_at = RecitalStatus.LIVE, utcnow()
     audit(db, p.id, "recital.started", "recital", r.id)
+    if r.audience != RecitalAudience.INVITE:  # an invite-only recital is never announced
+        fanout(db, r.host_id, NotificationKind.LIVE_FOLLOWED, f"recital:{r.id}",
+               {"recital_id": str(r.id), "title": r.title, "host_name": _names(db, {r.host_id}).get(r.host_id, "")})
+    db.execute(update(Reminder).where(Reminder.target_kind == "recital", Reminder.target_id == r.id,
+                                      Reminder.sent_at.is_(None)).values(remind_at=utcnow()))
     try:
         db.commit()
     except IntegrityError:
@@ -721,6 +735,7 @@ def invite_speaker(recital_id: uuid.UUID, data: InviteSpeakerIn, p: Principal = 
         db.rollback()
         raise conflict("already_asked", "This person already has a request or invitation open") from None
     audit(db, p.id, "speak.invited", "speak_request", req.id, recital_id=r.id)
+    _invited(db, r, data.user_id, "stage", f"stage:{req.id}")
     db.commit()
     return _speakers_out(db, [req])[0]
 
@@ -892,6 +907,7 @@ def invite_cohost(recital_id: uuid.UUID, data: CohostIn, p: Principal = Depends(
         raise not_found("user")
     r.cohost_id, r.cohost_accepted = data.user_id, False
     audit(db, p.id, "recital.cohost_invited", "recital", r.id, user_id=str(data.user_id))
+    _invited(db, r, data.user_id, "cohost", f"cohost:{r.id}:{int(utcnow().timestamp())}")
     db.commit()
     return _out(db, r, p)
 
@@ -983,6 +999,7 @@ def surprise(recital_id: uuid.UUID, data: SurpriseIn, p: Principal = Depends(cur
         db.rollback()
         raise conflict("already_asked", "This person already has a request or invitation open") from None
     audit(db, p.id, "speak.surprise", "speak_request", req.id, recital_id=r.id)
+    _invited(db, r, data.user_id, "surprise", f"stage:{req.id}")
     db.commit()
     return _speakers_out(db, [req])[0]
 

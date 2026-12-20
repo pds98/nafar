@@ -16,6 +16,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
+import '../../notifications/data/notifications_repository.dart';
 import '../data/watch_repository.dart';
 import 'verse_panel.dart';
 import 'watch_widgets.dart';
@@ -99,6 +100,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   tooltip: l10n.exploreTitle,
                   onTap: () => context.push(Routes.watchExplore),
                 ),
+                Consumer(builder: (context, ref, _) {
+                  final unread = ref.watch(notificationsProvider).valueOrNull?.unread ?? 0;
+                  return _TopIcon(
+                    key: const Key('notification-bell'),
+                    icon: unread > 0 ? Icons.notifications : Icons.notifications_none,
+                    tooltip: l10n.notificationsTitle,
+                    dot: unread > 0,
+                    onTap: () => context.push(Routes.notifications),
+                  );
+                }),
               ]),
             ),
             if (live > 0)

@@ -24,7 +24,9 @@ import '../../features/my_applications/presentation/my_applications_screen.dart'
 import '../../features/my_space/presentation/my_space_screen.dart';
 import '../../features/scan/presentation/gate_screen.dart';
 import '../../features/scan/presentation/gates_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tours/presentation/tours_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
 import '../../features/talents/presentation/apply_talent_screen.dart';
@@ -121,6 +123,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.register,
         builder: (_, __) => const RegisterScreen(),
       ),
+      GoRoute(
+        path: Routes.notifications,
+        parentNavigatorKey: rootKey,
+        builder: (_, __) => const NotificationsScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => HomeShell(navigationShell: shell),
         branches: <StatefulShellBranch>[
@@ -139,6 +146,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'explore',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const ExploreScreen(),
+                  ),
+                  GoRoute(
+                    path: 'tours',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const ToursScreen(),
                   ),
                   GoRoute(
                     path: 'clips/:clipId',
@@ -289,6 +301,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'settings',
                     builder: (_, __) => const SettingsScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'notifications',
+                        builder: (_, __) => const NotificationSettingsScreen(),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: 'talents',

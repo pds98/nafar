@@ -27,6 +27,13 @@ abstract final class Routes {
       '/feed/collections/${Uri.encodeComponent(id)}${start > 0 ? '?start=$start' : ''}';
   static String watchCreator(String userId) => '/feed/creators/${Uri.encodeComponent(userId)}';
 
+  /// Tours on a map of Senegal.
+  static const tours = '/feed/tours';
+
+  /// The bell (notifications in the app) and what to hear about.
+  static const notifications = '/notifications';
+  static const notificationSettings = '/me/settings/notifications';
+
   /// Événements (Grand Théâtre, Arena… with free reservation and live gauge).
   static const events = '/events';
 

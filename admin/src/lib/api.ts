@@ -738,6 +738,48 @@ export interface CreatorOut {
   clips: number;
 }
 
+export interface TourStopTalentOut {
+  user_id: string;
+  display_name: string;
+  region: string;
+}
+
+export interface TourStopOut {
+  id: string;
+  position: number;
+  city: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  visited_on: string | null;
+  summary: string;
+  talents_found: number;
+  talents: TourStopTalentOut[];
+  event_id: string | null;
+}
+
+export interface TourOut {
+  id: string;
+  title: string;
+  description: string;
+  status: "draft" | "published";
+  published_at: string | null;
+  stops: TourStopOut[];
+  can_manage: boolean;
+}
+
+export interface TourStopIn {
+  city: string;
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  visited_on: string | null;
+  summary: string;
+  talents_found: number;
+}
+
 export interface WaveOut {
   id: string;
   gate: string;
@@ -1536,4 +1578,17 @@ export const api = {
       method: "PUT",
       body: { verified, discovered_note: discoveredNote },
     }),
+  verifiedCreators: () => request<CreatorOut[]>("/watch/creators"),
+  tours: () => request<TourOut[]>("/tours"),
+  createTour: (title: string, description: string) =>
+    request<TourOut>("/tours", { method: "POST", body: { title, description } }),
+  updateTour: (id: string, title: string, description: string) =>
+    request<TourOut>(`/tours/${enc(id)}`, { method: "PUT", body: { title, description } }),
+  publishTour: (id: string, publish: boolean) =>
+    request<TourOut>(`/tours/${enc(id)}/${publish ? "publish" : "unpublish"}`, { method: "POST" }),
+  addStop: (id: string, body: TourStopIn) => request<TourOut>(`/tours/${enc(id)}/stops`, { method: "POST", body }),
+  deleteStop: (id: string, stopId: string) =>
+    request<void>(`/tours/${enc(id)}/stops/${enc(stopId)}`, { method: "DELETE" }),
+  setStopTalents: (id: string, stopId: string, userIds: string[]) =>
+    request<TourOut>(`/tours/${enc(id)}/stops/${enc(stopId)}/talents`, { method: "PUT", body: { user_ids: userIds } }),
 };

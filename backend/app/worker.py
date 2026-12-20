@@ -16,6 +16,8 @@ from app.services.clips import process_pending_clips
 from app.services.live import purge_live_inputs, purge_recital_inputs, purge_room_live_inputs, snapshot_lights
 from app.services.media import process_pending, purge_deletions
 from app.services.notifications import dispatch_outbox
+from app.services.notify import purge_old as purge_notifications
+from app.services.notify import send_fanouts, send_reminders
 from app.services.replays import import_replays
 from app.services.reservations import release_expired
 
@@ -24,7 +26,8 @@ log = logging.getLogger("nafar.worker")
 
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
-    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "clips": 0, "replays": 0, "deleted": 0, "live_purged": 0}
+    out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "clips": 0, "replays": 0, "deleted": 0, "live_purged": 0,
+           "notified": 0}
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)
@@ -87,6 +90,19 @@ def run_once() -> dict[str, int]:
         except Exception:
             db.rollback()
             log.exception("purge_recital_inputs failed")
+    with SessionLocal() as db:
+        try:
+            out["notified"] = send_fanouts(db)  # followers of a talent who went live or published
+            out["notified"] += send_reminders(db)
+        except Exception:
+            db.rollback()
+            log.exception("notifications failed")
+    with SessionLocal() as db:
+        try:
+            purge_notifications(db)
+        except Exception:
+            db.rollback()
+            log.exception("purge of old notifications failed")
     return out
 
 

@@ -10,6 +10,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
+import '../../notifications/presentation/remind_button.dart';
 import '../application/watch_controllers.dart';
 import 'rtc_view.dart';
 import 'watch_widgets.dart';
@@ -99,6 +100,10 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
                     PlacesBar(r),
                     if (s.error != null) WatchErrorText(s.error!, onDark: true),
                     const SizedBox(height: NafarSpacing.lg),
+                    if (r.status == RecitalStatus.scheduled) ...<Widget>[
+                      RemindButton(kind: 'recital', id: r.id, onDark: true),
+                      const SizedBox(height: NafarSpacing.md),
+                    ],
                     ..._body(context, s, ctrl, r),
                   ]),
                 ),

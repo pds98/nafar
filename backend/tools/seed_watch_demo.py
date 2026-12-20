@@ -37,6 +37,10 @@ from app.models import (
     RoleAssignment,
     ScopeType,
     SpeakPolicy,
+    Tour,
+    TourStatus,
+    TourStop,
+    TourStopTalent,
     User,
     utcnow,
 )
@@ -118,11 +122,50 @@ def _selection(db) -> None:
     print("Demo team selection added.")
 
 
+TOUR_TITLE = f"Tournée des daaras 2026 {MARK}"
+# city, region, latitude, longitude, days ago, voices heard, talent index named (verified only)
+TOUR_STOPS = [
+    ("Saint-Louis", "Saint-Louis", 16.026, -16.489, 40, 6, 1),
+    ("Louga", "Louga", 15.619, -16.224, 36, 3, None),
+    ("Touba", "Diourbel", 14.850, -15.883, 31, 9, None),
+    ("Thiès", "Thiès", 14.789, -16.926, 26, 7, 0),
+    ("Kaolack", "Kaolack", 14.152, -16.073, 20, 5, None),
+    ("Ziguinchor", "Ziguinchor", 12.564, -16.264, 12, 4, None),
+]
+
+
+def _tour(db) -> None:
+    """A fictional tour with its map (added once, also on an older demo)."""
+    if db.scalars(select(Tour).where(Tour.title == TOUR_TITLE)).first():
+        return
+    talents = [db.scalars(select(User).where(User.email == t[0])).first() for t in TALENTS]
+    author = talents[0]
+    if author is None:
+        return
+    now = utcnow()
+    tour = Tour(title=TOUR_TITLE, description="Tournée fictive pour la démonstration : villes, daaras visités, "
+                "voix entendues. Seuls les talents vérifiés sont nommés.", status=TourStatus.PUBLISHED,
+                created_by=author.id, published_at=now)
+    db.add(tour)
+    db.flush()
+    for i, (city, region, lat, lng, ago, heard, named) in enumerate(TOUR_STOPS, start=1):
+        stop = TourStop(tour_id=tour.id, position=i, city=city, region=region, country="SN", latitude=lat,
+                        longitude=lng, visited_on=(now - timedelta(days=ago)).date(), talents_found=heard,
+                        summary=f"Étape fictive : daaras de {city} visités, {heard} voix écoutées.")
+        db.add(stop)
+        db.flush()
+        if named is not None and talents[named] is not None:
+            db.add(TourStopTalent(stop_id=stop.id, user_id=talents[named].id))
+    db.commit()
+    print("Demo tour added.")
+
+
 def main() -> int:
     with SessionLocal() as db:
         if db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"))).first():
             print("Nafar Watch demo already present.")
             _selection(db)
+            _tour(db)
             return 0
         now = utcnow()
         people = []
@@ -182,6 +225,7 @@ def main() -> int:
         ])
         db.commit()
         _selection(db)
+        _tour(db)
         print(f"Nafar Watch demo added: {len(TALENTS)} talents, {len(clips) - len(failed)} videos, 3 recitals.")
         if failed:
             print("Not processed: " + ", ".join(failed), file=sys.stderr)

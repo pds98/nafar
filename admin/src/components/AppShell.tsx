@@ -20,6 +20,7 @@ const NAV: { href: string; label: string; roles?: string[] }[] = [
   { href: "/community", label: "Communauté (modération)", roles: ["committee", "platform_admin", "regional_coord"] },
   { href: "/impact", label: "Impact (daaras)", roles: ["committee", "platform_admin"] },
   { href: "/videos", label: "Vidéos (vérification)", roles: ["committee", "platform_admin", "media_team"] },
+  { href: "/tours", label: "Tournées (carte)", roles: ["committee", "platform_admin", "media_team"] },
 ];
 
 /** Authenticated layout: sidebar + auth guard. The login page renders without it. */
