@@ -1713,5 +1713,23 @@
   },
   "bookOpenHero": "Ouvrir le Coran",
   "bookOpenHeroHint": "Le livre en 3D : feuilletez les 604 pages, touchez un verset pour sa traduction et sa récitation",
-  "bookSeeInBook": "Voir dans le livre"
+  "bookSeeInBook": "Voir dans le livre",
+  "learn3dOpen": "Voir en 3D, étape par étape",
+  "learn3dOpenHint": "Un guide en 3D montre chaque geste, mis en lumière.",
+  "learn3dStep": "Étape {n} sur {total}",
+  "@learn3dStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "learn3dPrev": "Précédent",
+  "learn3dNext": "Suivant",
+  "learn3dPlay": "Lecture automatique",
+  "learn3dPause": "Pause",
+  "learn3dDone": "Terminer"
 }

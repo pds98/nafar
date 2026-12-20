@@ -9,6 +9,7 @@ import 'package:nafar/features/learn/data/prayer_times.dart';
 import 'package:nafar/features/learn/data/voice.dart';
 import 'package:nafar/features/learn/data/waxtaan.dart';
 import 'package:nafar/features/learn/presentation/assistant_screen.dart';
+import 'package:nafar/features/learn/presentation/guide_3d_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_topic_screen.dart';
 import 'package:nafar/features/learn/presentation/prayer_times_screen.dart';
@@ -153,6 +154,7 @@ void main() {
       await tester.pumpWidget(testApp(const LearnTopicScreen(topicId: LearnIds.wudu), locale: const Locale('wo')));
       await tester.pump();
       expect(find.text('Jàpp (woudou)'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('1'), 200);
       expect(find.text('1'), findsOneWidget);
       expect(find.text(Formula.bismillah), findsOneWidget);
     });
@@ -216,6 +218,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('assistant-offline')), findsOneWidget);
       expect(find.byKey(const Key('assistant-open-wudu')), findsOneWidget);
+    });
+  });
+  group('3D guide', () {
+    test('one picture per step for ablutions and prayer, in every language', () {
+      for (final lang in <String>['fr', 'en', 'ar', 'wo']) {
+        expect(guide3dSteps(learnTopic(lang, LearnIds.wudu)!).length, 9, reason: lang);
+        expect(guide3dSteps(learnTopic(lang, LearnIds.salat)!).length, 9, reason: lang);
+      }
+      expect(hasGuide3d(LearnIds.pillars), isFalse);
+    });
+
+    testWidgets('ablutions guide offers the 3D view', (tester) async {
+      await tester.pumpWidget(testApp(const LearnTopicScreen(topicId: LearnIds.wudu)));
+      await tester.pump();
+      expect(find.byKey(const Key('learn-open-3d')), findsOneWidget);
+      expect(find.text('Voir en 3D, étape par étape'), findsOneWidget);
+    });
+
+    testWidgets('3D prayer guide pages through every step', (tester) async {
+      await tester.pumpWidget(testApp(const Guide3dScreen(topicId: LearnIds.salat)));
+      await tester.pump();
+      expect(find.text('Étape 1 sur 9'), findsOneWidget);
+      expect(find.byKey(const Key('guide3d-image-1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guide3d-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Étape 2 sur 9'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guide3d-prev')));
+      await tester.pumpAndSettle();
+      expect(find.text('Étape 1 sur 9'), findsOneWidget);
+      for (var i = 0; i < 8; i++) {
+        await tester.tap(find.byKey(const Key('guide3d-next')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Étape 9 sur 9'), findsOneWidget);
+      expect(find.text('Terminer'), findsOneWidget);
+    });
+
+    testWidgets('3D guide autoplay moves on by itself', (tester) async {
+      await tester.pumpWidget(testApp(const Guide3dScreen(topicId: LearnIds.wudu), locale: const Locale('wo')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('guide3d-auto')));
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('guide3d-image-2')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guide3d-auto')));
+      await tester.pump();
     });
   });
 }
