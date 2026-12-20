@@ -931,5 +931,13 @@
   "bookVoiceBy": "Read by {name} ({translation}), shared free of charge by {source}",
   "bookOpenHero": "Open the Quran",
   "bookOpenHeroHint": "The book in 3D: turn its 604 pages, touch a verse for its meaning and recitation",
-  "bookSeeInBook": "See in the book"
+  "bookSeeInBook": "See in the book",
+  "learn3dOpen": "See it in 3D, step by step",
+  "learn3dOpenHint": "A 3D guide shows each movement, highlighted in light.",
+  "learn3dStep": "Step {n} of {total}",
+  "learn3dPrev": "Previous",
+  "learn3dNext": "Next",
+  "learn3dPlay": "Autoplay",
+  "learn3dPause": "Pause",
+  "learn3dDone": "Done"
 }

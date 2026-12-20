@@ -7,6 +7,7 @@ import '../../../core/prefs/app_prefs.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../data/learn_content.dart';
+import 'guide_3d_screen.dart';
 import 'learn_widgets.dart';
 
 /// One guide: a short intro, then numbered steps, one idea per line.
@@ -39,6 +40,10 @@ class LearnTopicScreen extends StatelessWidget {
             const SizedBox(height: NafarSpacing.lg),
           ],
           Text(t.intro, style: const TextStyle(fontSize: 16, height: 1.5)),
+          if (hasGuide3d(t.id)) ...<Widget>[
+            const SizedBox(height: NafarSpacing.lg),
+            _Open3d(topicId: t.id),
+          ],
           for (final section in t.sections) ...<Widget>[
             LearnHeading(section.title),
             for (var i = 0; i < section.steps.length; i++)
@@ -156,6 +161,57 @@ class _Step extends ConsumerWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// The way into the 3D guide: a dark card with the first 3D picture.
+class _Open3d extends StatelessWidget {
+  const _Open3d({required this.topicId});
+
+  final String topicId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final first = guide3dImages[topicId]!.values.first.first;
+    return Material(
+      color: NafarColors.stage,
+      borderRadius: BorderRadius.circular(NafarRadius.card),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('learn-open-3d'),
+        onTap: () => context.push(Routes.learnTopic3d(topicId)),
+        child: Row(children: <Widget>[
+          SizedBox(
+            width: 92,
+            height: 116,
+            child: Image.asset(guide3dAsset(first),
+                fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(NafarSpacing.lg),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                Row(children: <Widget>[
+                  const Icon(Icons.view_in_ar_outlined, color: NafarBrand.gold, size: 20),
+                  const SizedBox(width: NafarSpacing.sm),
+                  Expanded(
+                    child: Text(l10n.learn3dOpen,
+                        style: const TextStyle(color: NafarColors.onStage, fontWeight: FontWeight.w800)),
+                  ),
+                ]),
+                const SizedBox(height: NafarSpacing.xs),
+                Text(l10n.learn3dOpenHint, style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 13)),
+              ]),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsetsDirectional.only(end: NafarSpacing.md),
+            child: Icon(Icons.chevron_right, color: NafarColors.onStageMuted),
+          ),
+        ]),
+      ),
     );
   }
 }

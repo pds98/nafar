@@ -918,5 +918,13 @@
   "bookVoiceBy": "{name} moo ko jàng ({translation}), {source} moo ko joxe ci dara",
   "bookOpenHero": "Ubbi Alxuraan",
   "bookOpenHeroHint": "Téere bi ci 3D: walbatil 604 xët yi, laal aaya ngir am firi wi ak jàng bi",
-  "bookSeeInBook": "Xool ko ci téere bi"
+  "bookSeeInBook": "Xool ko ci téere bi",
+  "learn3dOpen": "Xool ko ci 3D, ndànk-ndànk",
+  "learn3dOpenHint": "Ab gindikat ci 3D dafay won bépp jëf, ak leer.",
+  "learn3dStep": "Tolluwaay {n} ci {total}",
+  "learn3dPrev": "Bi jiitu",
+  "learn3dNext": "Bi ci topp",
+  "learn3dPlay": "Dawal ko boppam",
+  "learn3dPause": "Taxawal",
+  "learn3dDone": "Jeexal"
 }

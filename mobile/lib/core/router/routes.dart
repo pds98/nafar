@@ -65,6 +65,7 @@ abstract final class Routes {
   static const learnWaxtaan = '/quran/islam/waxtaan';
   static const learnAsk = '/quran/islam/ask';
   static String learnTopic(String id) => '$learn/guide/${Uri.encodeComponent(id)}';
+  static String learnTopic3d(String id) => '${learnTopic(id)}/3d';
   static const mySpace = '/me';
 
   // Under "Mon espace"
