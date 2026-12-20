@@ -55,7 +55,7 @@ from app.models import (
     RoomStatus,
     utcnow,
 )
-from app.providers.stream import StreamError
+from app.providers.stream import PROVIDER, StreamError
 from app.providers.stream import stream as live_stream
 from app.rbac import P, Target, roles_with
 from app.schemas import (
@@ -88,6 +88,7 @@ from app.schemas import (
     RoomUpdateIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.live import disconnect
 
 router = APIRouter(prefix="/connect", tags=["connect"])
 log = logging.getLogger("nafar.connect")
@@ -783,9 +784,9 @@ def start_live(live_id: uuid.UUID, p: Principal = Depends(current_principal), db
             try:
                 live_stream().delete_live_input(ref)
             except StreamError:
-                log.warning("orphan Cloudflare live input %s; delete it by hand", ref)
+                log.warning("could not stop live path %s", ref)
             raise conflict("bad_status", f"Cannot start a {live.status.value} live")
-        live.provider, live.provider_ref = "cloudflare", ref
+        live.provider, live.provider_ref = PROVIDER, ref
     live.status, live.started_at = RoomLiveStatus.LIVE, utcnow()
     audit(db, p.id, "room_live.started", "room_live", live.id)
     try:
@@ -810,6 +811,7 @@ def end_live(live_id: uuid.UUID, data: ModerationNoteIn | None = None, p: Princi
     audit(db, p.id, "room_live.ended", "room_live", live.id, by_moderator=not host,
           reason=(data.reason if data else "").strip())
     db.commit()
+    disconnect(live.provider, live.provider_ref)
     return _live_out(db, live, room, p)
 
 
@@ -833,7 +835,7 @@ def live_ingest(live_id: uuid.UUID, response: Response, p: Principal = Depends(c
     live, _ = _host_live(db, live_id, p)
     if live.status != RoomLiveStatus.LIVE:
         raise conflict("not_live", "Start the live first")
-    if live.provider != "cloudflare":
+    if live.provider != PROVIDER:
         raise conflict("simulated", "This live uses the simulated provider: there is nothing to send")
     if get_settings().streaming_simulated:
         raise DomainError(503, "stream_unavailable", "The live provider is switched off")
@@ -862,7 +864,7 @@ def live_playback(live_id: uuid.UUID, request: Request, data: PlaybackIn | None 
     else:
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(live.id, uuid.uuid4())
-    if live.provider == "cloudflare":
+    if live.provider == PROVIDER:
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
         try:

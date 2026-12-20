@@ -19,7 +19,7 @@ from app.models import (
     RoomLiveStatus,
     utcnow,
 )
-from app.providers.stream import StreamError
+from app.providers.stream import PROVIDER, StreamError
 from app.providers.stream import stream as live_stream
 
 log = logging.getLogger("nafar.live")
@@ -42,6 +42,17 @@ def snapshot_lights(db: Session) -> int:
     return n
 
 
+def disconnect(provider: str, ref: str | None) -> None:
+    """After a live ends: cut whoever still sends to it (best effort, after the commit). MediaMTX
+    already refuses any new publish once the live is closed in the database."""
+    if provider != PROVIDER or not ref or get_settings().streaming_simulated:
+        return
+    try:
+        live_stream().stop(ref)
+    except StreamError as e:
+        log.warning("could not disconnect the sender of %s (%s)", ref, e)
+
+
 def purge_live_inputs(db: Session, limit: int = 20) -> int:
     """Delete provider inputs and recordings of lives ended more than stream_retention_days ago.
     Provider calls run outside any row lock; nothing leaves the platform while streaming is simulated."""
@@ -50,7 +61,7 @@ def purge_live_inputs(db: Session, limit: int = 20) -> int:
         return 0
     cutoff = utcnow() - timedelta(days=s.stream_retention_days)
     due = db.execute(select(LiveSession.id, LiveSession.provider_ref).where(
-        LiveSession.provider == "cloudflare", LiveSession.status == LiveStatus.ENDED,
+        LiveSession.provider == PROVIDER, LiveSession.status == LiveStatus.ENDED,
         LiveSession.ended_at < cutoff, LiveSession.provider_purged_at.is_(None)).limit(limit)).all()
     db.rollback()
     n = 0
@@ -72,7 +83,7 @@ def purge_room_live_inputs(db: Session, limit: int = 20) -> int:
     if get_settings().streaming_simulated:
         return 0
     due = db.execute(select(RoomLive.id, RoomLive.provider_ref).where(
-        RoomLive.provider == "cloudflare", RoomLive.status.in_((RoomLiveStatus.ENDED, RoomLiveStatus.REJECTED)),
+        RoomLive.provider == PROVIDER, RoomLive.status.in_((RoomLiveStatus.ENDED, RoomLiveStatus.REJECTED)),
         RoomLive.provider_purged_at.is_(None)).limit(limit)).all()
     db.rollback()
     n = 0
@@ -94,7 +105,7 @@ def purge_recital_inputs(db: Session, limit: int = 20) -> int:
     if get_settings().streaming_simulated:
         return 0
     due = db.execute(select(Recital.id, Recital.provider_ref).where(
-        Recital.provider == "cloudflare", Recital.status.in_((RecitalStatus.ENDED, RecitalStatus.CANCELLED)),
+        Recital.provider == PROVIDER, Recital.status.in_((RecitalStatus.ENDED, RecitalStatus.CANCELLED)),
         Recital.provider_purged_at.is_(None),
         (Recital.keep_replay.is_(False)) | (Recital.status == RecitalStatus.CANCELLED)
         | (Recital.replay_state.in_(("imported", "none", "failed")))).limit(limit)).all()

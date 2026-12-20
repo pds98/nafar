@@ -9634,6 +9634,91 @@
     }
    }
   },
+  "/watch/quota": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "My Quota",
+    "operationId": "my_quota_watch_quota_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/QuotaOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/watch/clips/{clip_id}/visibility": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Set Visibility",
+    "description": "The author keeps a video for themselves, or offers it to everyone (reviewed first).",
+    "operationId": "set_visibility_watch_clips__clip_id__visibility_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipVisibilityIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClipOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/watch/clips": {
    "post": {
     "tags": [
@@ -13322,6 +13407,60 @@
     }
    }
   },
+  "/quran/reciters": {
+   "get": {
+    "tags": [
+     "quran"
+    ],
+    "summary": "Reciters",
+    "description": "Hafs and Warsh are never mixed: a Warsh reciter is only offered with the Warsh reading.",
+    "operationId": "reciters_quran_reciters_get",
+    "parameters": [
+     {
+      "name": "riwaya",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Riwaya"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Riwaya"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/ReciterOut"
+         },
+         "title": "Response Reciters Quran Reciters Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/events/{event_id}/tonight": {
    "get": {
     "tags": [
@@ -15626,6 +15765,11 @@
         "type": "null"
        }
       ]
+     },
+     "private": {
+      "type": "boolean",
+      "title": "Private",
+      "default": false
      }
     },
     "type": "object",
@@ -15829,6 +15973,11 @@
       ],
       "title": "Kind",
       "default": "upload"
+     },
+     "private": {
+      "type": "boolean",
+      "title": "Private",
+      "default": false
      }
     },
     "type": "object",
@@ -15914,10 +16063,24 @@
      "processing",
      "pending_review",
      "published",
+     "private",
      "rejected",
      "removed"
     ],
     "title": "ClipStatus"
+   },
+   "ClipVisibilityIn": {
+    "properties": {
+     "private": {
+      "type": "boolean",
+      "title": "Private"
+     }
+    },
+    "type": "object",
+    "required": [
+     "private"
+    ],
+    "title": "ClipVisibilityIn"
    },
    "CohostIn": {
     "properties": {
@@ -20182,6 +20345,29 @@
     ],
     "title": "PublicConfigOut"
    },
+   "QuotaOut": {
+    "properties": {
+     "used_bytes": {
+      "type": "integer",
+      "title": "Used Bytes"
+     },
+     "quota_bytes": {
+      "type": "integer",
+      "title": "Quota Bytes"
+     },
+     "uploads_paused": {
+      "type": "boolean",
+      "title": "Uploads Paused"
+     }
+    },
+    "type": "object",
+    "required": [
+     "used_bytes",
+     "quota_bytes",
+     "uploads_paused"
+    ],
+    "title": "QuotaOut"
+   },
    "QuotaTransferIn": {
     "properties": {
      "from_code": {
@@ -20739,6 +20925,66 @@
      "active"
     ],
     "title": "RecitationIn"
+   },
+   "ReciterOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "name_ar": {
+      "type": "string",
+      "title": "Name Ar"
+     },
+     "riwaya": {
+      "$ref": "#/components/schemas/Riwaya"
+     },
+     "style": {
+      "type": "string",
+      "title": "Style"
+     },
+     "mode": {
+      "type": "string",
+      "title": "Mode"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     },
+     "low_data_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Low Data Url"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "name_ar",
+     "riwaya",
+     "style",
+     "mode",
+     "url",
+     "low_data_url",
+     "source"
+    ],
+    "title": "ReciterOut",
+    "description": "A human reciter whose recordings are distributed freely online. The app plays the files from\ntheir source; NAFAR keeps no copy. `mode`: \"ayah\" (one file per verse, follows the text verse by\nverse) or \"surah\" (one file per surah). Templates: {sss} surah, {aaa} verse, both on 3 digits."
    },
    "RecuseIn": {
     "properties": {

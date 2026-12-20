@@ -256,3 +256,60 @@ def test_team_selections_and_young_talents(client):
     # verified talents, by name
     client.put(f"/watch/creators/{author.id}/verify", headers=reviewer.h, json={"verified": True})
     assert [c["display_name"] for c in client.get("/watch/creators", headers=viewer.h).json()] == ["Talent fictif"]
+
+
+def test_private_videos_stay_with_their_author_and_need_review_to_go_public(client):
+    author, other = member(client, "Talent fictif"), member(client, "Voisin")
+    reviewer = make_user(Role.COMMITTEE)
+    cid = post_clip(client, author, video_file(4.0), private=True)
+    process()
+    mine = client.get(f"/watch/clips/{cid}", headers=author.h).json()
+    assert mine["status"] == "private" and mine["private"] and mine["video_url"]  # ready, no review needed
+    assert client.get(f"/watch/clips/{cid}", headers=other.h).status_code == 404
+    assert client.get(f"/watch/clips/{cid}", headers=reviewer.h).status_code == 404  # not even reviewers
+    assert all(c["id"] != cid for c in client.get("/watch/feed", headers=other.h).json())
+    # the author plays it from the disk, with seeking (Range)
+    video = client.get(mine["video_url"], headers={"Range": "bytes=0-99"})
+    assert video.status_code == 206 and len(video.content) == 100 and video.headers["content-type"] == "video/mp4"
+    assert client.get(mine["poster_url"]).headers["content-type"] == "image/jpeg"
+    # going public: a person listens first
+    r = client.put(f"/watch/clips/{cid}/visibility", headers=author.h, json={"private": False})
+    assert r.json()["status"] == "pending_review" and not r.json()["private"]
+    assert client.put(f"/watch/clips/{cid}/visibility", headers=other.h, json={"private": True}).status_code == 404
+    publish(client, reviewer, cid)
+    assert any(c["id"] == cid for c in client.get("/watch/feed", headers=other.h).json())
+    # and back to private at any time
+    assert client.put(f"/watch/clips/{cid}/visibility", headers=author.h, json={"private": True}).json()["status"] == "private"
+    assert client.get(f"/watch/clips/{cid}", headers=other.h).status_code == 404
+
+
+def test_upload_quota_and_disk_floor(client, monkeypatch):
+    from app.api import watch as watch_api
+    from app.config import get_settings
+
+    author = member(client, "Talent fictif")
+    monkeypatch.setattr(get_settings(), "upload_quota_mb", 1)
+    q = client.get("/watch/quota", headers=author.h).json()
+    assert q == {"used_bytes": 0, "quota_bytes": 1024 * 1024, "uploads_paused": False}
+    body = {"title": "Trop lourde (démo)", "riwaya": "hafs", "upload_length": 2 * 1024 * 1024}
+    r = client.post("/watch/clips", headers=author.h, json=body)
+    assert r.status_code == 413 and r.json()["detail"]["code"] == "quota_exceeded"
+    monkeypatch.setattr(watch_api, "_disk_low", lambda: True)
+    r = client.post("/watch/clips", headers=author.h, json=body | {"upload_length": 1000})
+    assert r.status_code == 507 and r.json()["detail"]["code"] == "server_full"
+
+
+def test_free_human_recitations_never_mix_hafs_and_warsh(client):
+    every = client.get("/quran/reciters").json()
+    assert len(every) >= 20 and len({r["id"] for r in every}) == len(every)
+    hafs = client.get("/quran/reciters", params={"riwaya": "hafs"}).json()
+    warsh = client.get("/quran/reciters", params={"riwaya": "warsh"}).json()
+    assert hafs and warsh and len(hafs) + len(warsh) == len(every)
+    assert all(r["riwaya"] == "hafs" and r["mode"] == "ayah" for r in hafs)
+    assert all(r["riwaya"] == "warsh" and r["mode"] == "surah" for r in warsh)  # follows no Hafs verse split
+    for r in every:
+        assert r["url"].startswith("https://") and "{sss}" in r["url"]
+        assert ("{aaa}" in r["url"]) == (r["mode"] == "ayah")
+        assert r["source"] in ("EveryAyah.com", "MP3Quran.net")
+    alafasy = next(r for r in hafs if r["id"] == "alafasy")
+    assert alafasy["url"].format(sss="067", aaa="001") == "https://everyayah.com/data/Alafasy_128kbps/067001.mp3"

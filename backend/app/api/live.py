@@ -36,7 +36,7 @@ from app.models import (
     RoomLiveStatus,
     utcnow,
 )
-from app.providers.stream import StreamError
+from app.providers.stream import PROVIDER, StreamError
 from app.providers.stream import stream as live_stream
 from app.rbac import P, Target
 from app.schemas import (
@@ -54,6 +54,7 @@ from app.schemas import (
     RenditionOut,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.live import disconnect
 
 router = APIRouter(tags=["live"])
 
@@ -163,7 +164,7 @@ def playback(session_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
     else:
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(s.id, uuid.uuid4())
-    if s.provider == "cloudflare":
+    if s.provider == PROVIDER:
         if get_settings().streaming_simulated:  # provider switched off by an operator
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
         try:
@@ -218,8 +219,8 @@ def create_session(event_id: uuid.UUID, data: LiveSessionIn, p: Principal = Depe
     if get_settings().streaming_simulated:
         provider, ref = "simulated", f"sim-{uuid.uuid4().hex[:12]}"
     else:
-        try:  # one live input per session; its ingest keys stay at Cloudflare (see /ingest)
-            provider, ref = "cloudflare", live_stream().create_live_input(f"NAFAR {event.id} {data.title}")
+        try:  # one live input per session; its publish key is derived, never stored (see /ingest)
+            provider, ref = PROVIDER, live_stream().create_live_input(f"NAFAR {event.id} {data.title}")
         except StreamError:
             raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
     s = LiveSession(event_id=event.id, title=data.title, scheduled_at=data.scheduled_at, created_by=p.id,
@@ -235,11 +236,11 @@ def create_session(event_id: uuid.UUID, data: LiveSessionIn, p: Principal = Depe
         db.commit()
     except Exception:
         db.rollback()
-        if provider == "cloudflare":  # do not leave an orphan input at the provider
+        if provider == PROVIDER:  # do not leave an orphan input at the provider
             try:
                 live_stream().delete_live_input(ref)
             except StreamError:
-                log.warning("orphan Cloudflare live input %s; delete it by hand", ref)
+                log.warning("could not stop live path %s", ref)
         raise
     return _session_out(_load(db, s.id), p)
 
@@ -251,7 +252,7 @@ def ingest(session_id: uuid.UUID, response: Response, p: Principal = Depends(cur
     never stored by NAFAR (fetched from the provider each time)."""
     s = _load(db, session_id)
     p.require(P.STREAM_MANAGE, _target(s))
-    if s.provider != "cloudflare":
+    if s.provider != PROVIDER:
         raise conflict("simulated", "This session uses the simulated provider: there is nothing to send")
     if get_settings().streaming_simulated:
         raise DomainError(503, "stream_unavailable", "The live provider is switched off")
@@ -302,7 +303,9 @@ def end(session_id: uuid.UUID, p: Principal = Depends(current_principal), db: Se
                                                      RelaySegment.status == RelayStatus.ON_AIR)):
         seg.status, seg.ended_at = RelayStatus.DONE, now
     audit(db, p.id, "live.ended", "live_session", s.id)
-    return _done(db, s, p)
+    out = _done(db, s, p)
+    disconnect(s.provider, s.provider_ref)
+    return out
 
 
 @router.put("/live-sessions/{session_id}/recitation", response_model=LiveSessionOut)

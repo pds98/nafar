@@ -1515,5 +1515,47 @@
   "tourStopEvent": "Voir l'événement",
   "tourAbroad": "Ailleurs dans le monde",
   "exploreTours": "Tournées",
-  "exploreToursHint": "La carte des villes visitées"
+  "exploreToursHint": "La carte des villes visitées",
+  "postPrivate": "Vidéo privée",
+  "postPrivateHint": "Visible par vous seul. Vous pourrez la rendre publique plus tard.",
+  "postPublicHint": "Publique : l'équipe l'écoute, puis tout le monde peut la voir.",
+  "clipPrivate": "Privée",
+  "clipMakePublic": "Rendre publique (vérifiée d'abord)",
+  "clipMakePrivate": "Rendre privée",
+  "mushafTitle": "Le Coran",
+  "mushafIntro": "Les 114 sourates, à lire et à écouter avec de grands récitateurs. Voix humaines, diffusées gratuitement.",
+  "mushafSearch": "Chercher une sourate (nom ou numéro)",
+  "mushafVerses": "{count} versets",
+  "@mushafVerses": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mushafReciter": "Choisir le récitateur",
+  "mushafPlay": "Écouter",
+  "mushafPause": "Pause",
+  "mushafLowData": "Économiser les données",
+  "mushafWarshNote": "Lecture Warsh ({count} versets). Le texte Warsh vérifié arrive bientôt, et le texte Hafs n'est jamais montré à sa place : écoutez la sourate entière.",
+  "@mushafWarshNote": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mushafCredit": "Diffusé gratuitement par {source}",
+  "@mushafCredit": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "mushafOpen": "Lire et écouter le Coran",
+  "mushafOpenHint": "114 sourates, grands récitateurs, Hafs et Warsh",
+  "mushafAudioError": "La récitation ne se lance pas. Vérifiez votre connexion, puis réessayez.",
+  "watchErrQuota": "Vous avez atteint la place prévue pour vos vidéos. Supprimez-en une pour en publier une autre.",
+  "watchErrServerFull": "Le serveur manque de place pour le moment. Réessayez un peu plus tard."
 }

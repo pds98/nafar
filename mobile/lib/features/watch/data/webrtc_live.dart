@@ -8,10 +8,10 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 /// standards. The provider gives a WHIP address to the host only; people with a place get the
 /// WHEP address. Behind interfaces so screens and tests never touch the camera.
 
+// No third-party STUN server: the NAFAR live server has a public address and answers on its
+// own UDP port (MediaMTX, see deploy/staging/mediamtx.yml), so the phone's own candidates suffice.
 const _ice = <String, dynamic>{
-  'iceServers': <Map<String, dynamic>>[
-    <String, dynamic>{'urls': 'stun:stun.cloudflare.com:3478'},
-  ],
+  'iceServers': <Map<String, dynamic>>[],
   'bundlePolicy': 'max-bundle',
   'sdpSemantics': 'unified-plan',
 };

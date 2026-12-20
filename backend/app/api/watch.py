@@ -11,15 +11,19 @@ Rules
   recitation in progress), but nothing is ever ranked: no "top", no leaderboard.
 - Three reports hide a clip until a reviewer looks at it again.
 - Files are served through short-lived signed links (players cannot send a header).
+- Private videos are kept for their author only: nobody else, reviewers included, sees them; making
+  one public sends it to review first.
+- Quotas: a total size per member (NAFAR_UPLOAD_QUOTA_MB), and uploads pause while the server's
+  disk has less than NAFAR_MIN_FREE_DISK_MB free.
 """
 
 import logging
+import shutil
 import uuid
-from collections import OrderedDict
 from datetime import datetime
-from threading import Lock
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -30,6 +34,7 @@ from app.api.connect import CONSENT_TEXT_VERSION, _names, _profile
 from app.api.deps import Principal, current_principal
 from app.api.talents import TUS_VERSION, _require_tus, _tus_headers
 from app.audit import audit
+from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
@@ -57,6 +62,7 @@ from app.schemas import (
     ClipOut,
     ClipReportIn,
     ClipReviewIn,
+    ClipVisibilityIn,
     CollectionIn,
     CollectionOut,
     CommentIn,
@@ -65,6 +71,7 @@ from app.schemas import (
     CreatorOut,
     CreatorUpdateIn,
     CreatorVerifyIn,
+    QuotaOut,
 )
 from app.security import parse_playback_token, playback_token
 from app.services import clips as clip_media
@@ -144,7 +151,7 @@ def _clips_out(db: Session, clips: list[Clip], p: Principal, request: Request) -
             views=views.get(c.id, 0), likes=likes.get(c.id, 0), comments=comments.get(c.id, 0),
             liked_by_me=c.id in liked, saved_by_me=c.id in saved, following_author=c.author_id in following,
             can_manage=manage, published_at=c.published_at, created_at=c.created_at, recital_id=c.recital_id,
-            kind=c.kind))
+            kind=c.kind, private=c.private))
     return out
 
 
@@ -158,6 +165,8 @@ def _load_clip(db: Session, clip_id: uuid.UUID, p: Principal, lock: bool = False
     clip = db.scalars(q.with_for_update() if lock else q).first()
     if clip is None or (clip.status not in VISIBLE and clip.author_id != p.id and not _reviewer(p)):
         raise not_found("clip")
+    if clip.status == ClipStatus.PRIVATE and clip.author_id != p.id:
+        raise not_found("clip")  # private: its author only
     return clip
 
 
@@ -169,6 +178,54 @@ def _published(db: Session, clip_id: uuid.UUID, p: Principal) -> Clip:
 
 
 # ------------------------------------------------------------------ posting
+def _used_bytes(db: Session, user_id: uuid.UUID) -> int:
+    return int(db.scalar(select(func.coalesce(func.sum(Clip.upload_length), 0)).where(
+        Clip.author_id == user_id, Clip.kind == "upload",
+        Clip.status.not_in((ClipStatus.REMOVED, ClipStatus.REJECTED)))) or 0)
+
+
+def _disk_low() -> bool:
+    s = get_settings()
+    try:
+        free = shutil.disk_usage(s.media_dir).free
+    except OSError:
+        return False
+    return free < s.min_free_disk_mb * 1024 * 1024
+
+
+def _check_quota(db: Session, user_id: uuid.UUID, size: int) -> None:
+    quota = get_settings().upload_quota_mb * 1024 * 1024
+    if _used_bytes(db, user_id) + size > quota:
+        raise DomainError(413, "quota_exceeded", f"Your videos may take at most {get_settings().upload_quota_mb} MB: "
+                                                 "delete one to post another")
+    if _disk_low():
+        raise DomainError(507, "server_full", "The server is short of space: try again later")
+
+
+@router.get("/quota", response_model=QuotaOut)
+def my_quota(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    return QuotaOut(used_bytes=_used_bytes(db, p.id), quota_bytes=get_settings().upload_quota_mb * 1024 * 1024,
+                    uploads_paused=_disk_low())
+
+
+@router.put("/clips/{clip_id}/visibility", response_model=ClipOut)
+def set_visibility(clip_id: uuid.UUID, data: ClipVisibilityIn, request: Request,
+                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """The author keeps a video for themselves, or offers it to everyone (reviewed first)."""
+    clip = _my_upload(db, clip_id, p, lock=True)
+    if clip.status in (ClipStatus.REMOVED, ClipStatus.REJECTED):
+        raise conflict("bad_status", f"Cannot change a {clip.status.value} video")
+    if clip.private != data.private:
+        clip.private = data.private
+        if data.private and clip.status in (ClipStatus.PUBLISHED, ClipStatus.PENDING_REVIEW):
+            clip.status = ClipStatus.PRIVATE
+        elif not data.private and clip.status == ClipStatus.PRIVATE:
+            clip.status = ClipStatus.PENDING_REVIEW  # a person listens before anyone else sees it
+        audit(db, p.id, "clip.visibility", "clip", clip.id, private=data.private)
+        db.commit()
+    return _clip_out(db, clip, p, request)
+
+
 @router.post("/clips", response_model=ClipCreatedOut, status_code=201)
 def create_clip(data: ClipIn, request: Request, p: Principal = Depends(current_principal),
                 db: Session = Depends(get_db)):
@@ -187,6 +244,7 @@ def create_clip(data: ClipIn, request: Request, p: Principal = Depends(current_p
         if data.consent.text_version != CONSENT_TEXT_VERSION:
             raise conflict("consent_outdated", f"Please read and accept consent text version {CONSENT_TEXT_VERSION}")
         consent = data.consent.text_version
+    _check_quota(db, p.id, data.upload_length)
     ratelimit.hit("clip_create", str(p.id), limit=20, window_s=3600)
     if db.scalar(select(func.count()).select_from(Clip).where(Clip.author_id == p.id, Clip.status.in_(
             (ClipStatus.UPLOADING, ClipStatus.PROCESSING, ClipStatus.PENDING_REVIEW)))) >= MAX_OPEN_UPLOADS:
@@ -194,7 +252,8 @@ def create_clip(data: ClipIn, request: Request, p: Principal = Depends(current_p
     clip = Clip(author_id=p.id, title=data.title.strip(), description=data.description.strip(), riwaya=data.riwaya,
                 surah=data.surah, ayah_from=data.ayah_from,
                 ayah_to=data.ayah_to or data.ayah_from, region=(data.region or prof.region).strip(),
-                features_minor=data.features_minor, consent_text_version=consent, upload_length=data.upload_length)
+                features_minor=data.features_minor, consent_text_version=consent, upload_length=data.upload_length,
+                private=data.private)
     db.add(clip)
     db.flush()
     clip.raw_path = clip_media.raw_relpath(clip.id)
@@ -324,53 +383,26 @@ def get_clip(clip_id: uuid.UUID, request: Request, p: Principal = Depends(curren
     return _clip_out(db, _load_clip(db, clip_id, p), p, request)
 
 
-_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
-_CACHE_LOCK = Lock()
-_CACHE_MAX = 6  # whole files kept in memory; Range requests then cost nothing
-
-
-def _file(key: str) -> bytes:
-    with _CACHE_LOCK:
-        if key in _CACHE:
-            _CACHE.move_to_end(key)
-            return _CACHE[key]
-    data = storage().get(key)
-    with _CACHE_LOCK:
-        _CACHE[key] = data
-        while len(_CACHE) > _CACHE_MAX:
-            _CACHE.popitem(last=False)
-    return data
-
-
 @router.get("/media/{clip_id}/{kind}", name="clip_media", include_in_schema=False)
-def clip_media_file(clip_id: uuid.UUID, kind: str, t: str = Query(max_length=300),
-                    range_: str | None = Header(default=None, alias="Range"), db: Session = Depends(get_db)):
-    """The video (or poster) behind a signed link. Supports Range, so players can seek."""
+def clip_media_file(clip_id: uuid.UUID, kind: str, t: str = Query(max_length=300), db: Session = Depends(get_db)):
+    """The video (or poster) behind a signed link. Served from the disk with Range support (players
+    seek without loading the whole file in memory), or a short link to the S3-compatible store."""
     if kind not in ("video", "poster") or parse_playback_token(t, clip_id) is None:
         raise DomainError(403, "invalid_media_token", "Link invalid or expired")
     clip = db.get(Clip, clip_id)
     key = (clip.video_key if kind == "video" else clip.poster_key) if clip is not None else None
     if clip is None or key is None or clip.status in (ClipStatus.REMOVED, ClipStatus.REJECTED):
         raise not_found("media")
-    db.rollback()
-    data = _file(key)
     ctype = "image/jpeg" if kind == "poster" else ("audio/mp4" if clip.audio_only else "video/mp4")
-    headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600"}
-    if range_ and range_.startswith("bytes="):
-        try:
-            start_s, end_s = range_[6:].split(",")[0].split("-")
-            if start_s:
-                start = int(start_s)
-                end = min(int(end_s), len(data) - 1) if end_s else len(data) - 1
-            else:  # suffix range: the last N bytes
-                start, end = max(0, len(data) - int(end_s)), len(data) - 1
-        except ValueError:
-            start, end = 0, len(data) - 1
-        if start >= len(data) or start > end:
-            return Response(status_code=416, headers={"Content-Range": f"bytes */{len(data)}"})
-        headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
-        return Response(data[start:end + 1], status_code=206, media_type=ctype, headers=headers)
-    return Response(data, media_type=ctype, headers=headers)
+    db.rollback()
+    store = storage()
+    local = store.local_path(key)
+    if local is not None:
+        if not local.is_file():
+            raise not_found("media")
+        return FileResponse(local, media_type=ctype, headers={"Cache-Control": "private, max-age=3600"})
+    return RedirectResponse(store.temporary_url(key, ctype, 3600), status_code=307,
+                            headers={"Cache-Control": "no-store"})
 
 
 @router.post("/clips/{clip_id}/view", response_model=CountOut)

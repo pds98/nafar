@@ -1,0 +1,14 @@
+# Only for a server whose HTTPS proxy (Caddy) is shared with another project and runs outside this
+# Compose project, on the external Docker network "web-proxy". Enabled by install-video.sh
+# --shared-proxy (COMPOSE_FILE in .env). The proxy then reaches MediaMTX as nafar-mediamtx;
+# the API must already be on web-proxy as nafar-api (see deploy/README.md).
+services:
+  mediamtx:
+    networks:
+      default: {}
+      web-proxy:
+        aliases: [nafar-mediamtx]
+
+networks:
+  web-proxy:
+    external: true

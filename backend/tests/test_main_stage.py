@@ -10,7 +10,7 @@ from app.services.replays import import_replays
 from tests.conftest import make_user
 from tests.test_connect import SOON, member, room
 from tests.test_recitals import CONSENT, join, recital
-from tests.test_replays import _cloudflare, _settle, reset_stream, settings  # noqa: F401 - fixtures
+from tests.test_replays import _mediamtx, _settle, reset_stream, settings  # noqa: F401 - fixtures
 from tests.test_watch import process, video_file
 
 
@@ -86,7 +86,7 @@ def test_surprise_invites_someone_live_elsewhere_who_accepts_and_can_watch(clien
 
 
 def test_highlights_are_cut_from_the_replay_and_reviewed_first(client, settings):  # noqa: F811
-    _cloudflare(settings, video_file(30.0))
+    _mediamtx(settings, video_file(30.0))
     host, viewer = member(client, "Hôte fictif"), member(client, "Auditeur")
     rid = recital(client, host, broadcast="encoder", keep_replay=True)["id"]
     assert client.post(f"/recitals/{rid}/highlights", headers=host.h, json={"title": "x"}).status_code == 409

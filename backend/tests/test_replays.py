@@ -1,14 +1,13 @@
 """Recitals sent from the phone (WebRTC) or an encoder, and replays reviewed before publication."""
 
-import base64
-import json
+import os
+import tempfile
+import time
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
-import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import select, update
 
 from app.config import get_settings
@@ -39,59 +38,42 @@ def reset_stream():
     stream_mod.set_stream(None)
 
 
-class FakeCloudflare:
-    """Live inputs with WHIP/WHEP, one recording, and an MP4 download that is ready on the 2nd ask."""
+class FakeMediaMTX:
+    """The real MediaMTX provider with its control API mocked and a temporary recordings folder.
+    `mp4`: what the encoder (or the phone) "sent" to each recorded path, written as MediaMTX would."""
 
-    def __init__(self, mp4: bytes):
-        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.public = key.public_key()
-        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                serialization.NoEncryption())
-        self.real = stream_mod.CloudflareStream(httpx.Client(transport=httpx.MockTransport(self.api)))
-        self.real.customer, self.real.key_id, self.real._pem = "customer-demo", "kid1", base64.b64encode(pem).decode()
-        self.real.base = "https://api.cloudflare.com/client/v4/accounts/acc/stream"
-        self.mp4, self.modes, self.asks, self.deleted, self.fetched = mp4, [], 0, [], []
-        self.recordings = [{"uid": "vid-short", "duration": 3, "status": {"state": "ready"}},
-                           {"uid": "vid-main", "duration": 4, "status": {"state": "ready"}}]
+    def __init__(self, mp4: bytes, root: Path):
+        self.calls, self.mp4, self.root = [], mp4, root
+        self.real = stream_mod.MediaMTXStream(httpx.Client(base_url="http://mediamtx:9997",
+                                                           transport=httpx.MockTransport(self.api)))
+        self.real.recordings_dir, self.real.public, self.real.ingest_host = root, "live.example.org", "live.example.org"
+        self.paths: list[str] = []
+        create = self.real.create_live_input
+
+        def create_and_record(name, record=True):
+            path = create(name, record)
+            self.paths.append(path)
+            if record and mp4:
+                for i, data in enumerate((mp4[: len(mp4) // 3], mp4)):  # a short piece, then the main one
+                    f = root / path / f"2026-12-20_20-0{i}-00-000000.mp4"
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_bytes(data)
+                    os.utime(f, (time.time() - 600, time.time() - 600))
+            return path
+        self.real.create_live_input = create_and_record
 
     def api(self, req: httpx.Request):
-        path = req.url.path.removeprefix("/client/v4/accounts/acc/stream")
-        ok = lambda result: httpx.Response(200, json={"success": True, "result": result})  # noqa: E731
-        if req.method == "DELETE":
-            self.deleted.append(path)
-            if path.startswith("/vid"):
-                self.recordings = [v for v in self.recordings if f"/{v['uid']}" != path]
-            return ok(None)
-        if path == "/live_inputs" and req.method == "POST":
-            self.modes.append(json.loads(req.content)["recording"]["mode"])
-            return ok({"uid": f"in{len(self.modes)}"})
-        if path.endswith("/videos"):
-            return ok(self.recordings)
-        if path.endswith("/downloads"):
-            self.asks += 1
-            status = "ready" if self.asks >= 2 else "inprogress"
-            return ok({"default": {"status": status, "percentComplete": 100.0 if status == "ready" else 40.0,
-                                   "url": "https://customer-demo.cloudflarestream.com/vid-main/downloads/default.mp4"}})
-        uid = path.rsplit("/", 1)[-1]
-        return ok({"uid": uid, "rtmps": {"url": "rtmps://live.cloudflare.com:443/live/", "streamKey": "KEY"},
-                   "srt": {"url": "srt://live.cloudflare.com:778", "streamId": "SID", "passphrase": "PASS"},
-                   "webRTC": {"url": f"https://customer-demo.cloudflarestream.com/SECRET{uid}/webRTC/publish"},
-                   "webRTCPlayback": {"url": f"https://customer-demo.cloudflarestream.com/{uid}/webRTC/play"}})
-
-    def download(self, url, dest, max_bytes):
-        token = url.split("/")[3]
-        claims = jwt.decode(token, self.public, algorithms=["RS256"])
-        assert claims["sub"] == "vid-main" and claims["downloadable"] is True
-        self.fetched.append(url)
-        dest.write_bytes(self.mp4)
-        return len(self.mp4)
+        self.calls.append((req.method, req.url.path))
+        if req.url.path.startswith("/v3/paths/get/"):
+            return httpx.Response(200, json={"name": req.url.path[14:], "source": {"type": "rtmpConn", "id": "c1"}})
+        return httpx.Response(200, json={})
 
 
-def _cloudflare(settings, mp4=b""):
-    fake = FakeCloudflare(mp4)
-    fake.real.download = fake.download
+def _mediamtx(settings, mp4=b""):
+    root = Path(tempfile.mkdtemp(prefix="nafar-rec-"))
+    fake = FakeMediaMTX(mp4, root)
     stream_mod.set_stream(fake.real)
-    settings(streaming_simulated=False)
+    settings(streaming_simulated=False, live_stream_secret="s" * 40)
     return fake
 
 
@@ -102,49 +84,62 @@ def _settle(rid):
 
 
 def test_phone_recital_publishes_with_whip_and_plays_with_whep(client, settings):
-    fake = _cloudflare(settings)
+    fake = _mediamtx(settings)
     host, viewer, other = member(client, "Hôte fictif"), member(client, "Auditeur"), member(client, "Curieux")
     r = recital(client, host)
     assert r["broadcast"] == "phone" and r["keep_replay"] is False
     rid = r["id"]
     assert client.post(f"/recitals/{rid}/start", headers=host.h).status_code == 200
-    assert fake.modes == ["off"]  # a phone input cannot be recorded
+    path = fake.paths[0]
+    assert path.startswith("live/")  # no replay asked: not recorded
     # the WHIP address is a secret: host only, never cached, audited
     assert client.get(f"/recitals/{rid}/ingest", headers=viewer.h).status_code == 403
     ing = client.get(f"/recitals/{rid}/ingest", headers=host.h)
     assert ing.status_code == 200 and ing.headers["cache-control"] == "no-store"
-    assert ing.json()["webrtc_url"].endswith("/webRTC/publish") and ing.json()["rtmps_key"] == ""
+    whip = ing.json()["webrtc_url"]
+    assert whip == f"https://live.example.org/webrtc/{stream_mod.publish_key(path)}/{path}/whip"
+    assert ing.json()["rtmps_key"] == ""
     with SessionLocal() as db:
         assert db.scalars(select(AuditLog).where(AuditLog.action == "recital.ingest_viewed")).first() is not None
-    # people with a place play it with WebRTC
+    # people with a place play it with WebRTC, through a link that expires
     join(client, viewer, rid)
     pb = client.post(f"/recitals/{rid}/playback", headers=viewer.h).json()
-    assert pb["webrtc_url"] == "https://customer-demo.cloudflarestream.com/in1/webRTC/play"
+    assert pb["webrtc_url"].startswith("https://live.example.org/webrtc/") and pb["webrtc_url"].endswith(f"/{path}/whep")
     assert pb["renditions"][0]["kind"] == "webrtc" and pb["simulated"] is False
     assert client.post(f"/recitals/{rid}/playback", headers=other.h).json()["detail"]["code"] == "no_place"
-    # a phone recital cannot keep a replay
-    bad = client.post("/recitals", headers=host.h, json={
-        "title": "Sans encodeur", "scheduled_at": r["scheduled_at"], "riwaya": "hafs", "capacity": 5,
+    # Caddy lets the phone publish, and the viewer play
+    gate = lambda uri, m="POST": client.get("/internal/live-gate", headers={  # noqa: E731
+        "X-Forwarded-Uri": uri, "X-Forwarded-Method": m}).status_code
+    assert gate(whip.removeprefix("https://live.example.org")) == 200
+    assert gate(pb["webrtc_url"].removeprefix("https://live.example.org")) == 200
+    assert gate(f"/webrtc/{'0' * 32}/{path}/whip") == 403
+    # a phone recital can keep a replay now (MediaMTX records WebRTC too)
+    ok = client.post("/recitals", headers=host.h, json={
+        "title": "Depuis le téléphone", "scheduled_at": r["scheduled_at"], "riwaya": "hafs", "capacity": 5,
         "keep_replay": True})
-    assert bad.status_code == 409 and bad.json()["detail"]["code"] == "replay_needs_encoder"
-    # after the end, nothing stays at the provider
+    assert ok.status_code == 201, ok.text
+    # after the end the phone is cut off and cannot publish again
     client.post(f"/recitals/{rid}/end", headers=host.h)
+    assert ("POST", "/v3/rtmpconns/kick/c1") in fake.calls
+    assert gate(whip.removeprefix("https://live.example.org")) == 403
     with SessionLocal() as db:
         assert purge_recital_inputs(db) == 1
-    assert "/live_inputs/in1" in fake.deleted
 
 
 def test_encoder_replay_is_imported_sound_only_with_a_child_and_reviewed_first(client, settings):
-    fake = _cloudflare(settings, video_file(4.0))
+    fake = _mediamtx(settings, video_file(4.0))
     host, viewer = member(client, "Hôte fictif"), member(client, "Parent fictif")
     rid = recital(client, host, broadcast="encoder", keep_replay=True)["id"]
     client.post(f"/recitals/{rid}/start", headers=host.h)
-    assert fake.modes == ["automatic"]
+    path = fake.paths[0]
+    assert path.startswith("rec/")
     ing = client.get(f"/recitals/{rid}/ingest", headers=host.h).json()
-    assert ing["rtmps_key"] == "KEY" and ing["webrtc_url"] == ""
+    app_, _, name = path.partition("/")
+    assert ing["rtmps_url"] == f"rtmp://live.example.org:1935/{app_}"
+    assert ing["rtmps_key"] == f"{name}?key={stream_mod.publish_key(path)}" and ing["webrtc_url"] == ""
     join(client, viewer, rid)
     pb = client.post(f"/recitals/{rid}/playback", headers=viewer.h).json()
-    assert pb["webrtc_url"] is None and pb["master_url"].endswith("/manifest/video.m3u8")
+    assert pb["webrtc_url"] is None and pb["master_url"].endswith(f"/{path}/index.m3u8")
     # a child is heard (through the parent's request, with consent)
     req = client.post(f"/recitals/{rid}/speak", headers=viewer.h, json={"for_minor": True, "consent": CONSENT})
     assert req.status_code in (200, 201), req.text
@@ -154,11 +149,10 @@ def test_encoder_replay_is_imported_sound_only_with_a_child_and_reviewed_first(c
         assert purge_recital_inputs(db) == 0  # kept until the replay is imported
     _settle(rid)
     with SessionLocal() as db:
-        assert import_replays(db) == 0  # asked for the MP4 (longest recording)
+        assert import_replays(db) == 0  # picked the longest recording
         assert db.get(Recital, rid).replay_state == "downloading"
-        assert db.get(Recital, rid).replay_ref == "vid-main"
-        assert import_replays(db) == 1  # ready: downloaded once with a signed URL
-    assert len(fake.fetched) == 1
+        assert db.get(Recital, rid).replay_ref == f"{path}/2026-12-20_20-01-00-000000.mp4"
+        assert import_replays(db) == 1  # copied once from the recordings folder
     process()
     with SessionLocal() as db:
         clip = db.scalars(select(Clip).where(Clip.recital_id == rid)).one()
@@ -166,7 +160,7 @@ def test_encoder_replay_is_imported_sound_only_with_a_child_and_reviewed_first(c
         assert clip.features_minor and clip.author_id == host.id
         cid = clip.id
         assert purge_recital_inputs(db) == 1
-    assert "/live_inputs/in1" in fake.deleted
+    assert not (fake.root / path).exists()  # the recording is deleted once imported
     # nobody sees it before a person publishes it
     assert client.get(f"/recitals/{rid}", headers=viewer.h).json()["replay_clip_id"] is None
     reviewer = make_user(Role.COMMITTEE)
@@ -177,8 +171,7 @@ def test_encoder_replay_is_imported_sound_only_with_a_child_and_reviewed_first(c
 
 
 def test_nothing_recorded_gives_up_and_simulation_calls_nobody(client, settings):
-    fake = _cloudflare(settings)
-    fake.recordings = []
+    _mediamtx(settings)  # the encoder never sent anything
     host = member(client, "Hôte fictif")
     rid = recital(client, host, broadcast="encoder", keep_replay=True)["id"]
     client.post(f"/recitals/{rid}/start", headers=host.h)

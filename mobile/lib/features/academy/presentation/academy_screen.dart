@@ -31,6 +31,22 @@ class AcademyScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter,
                     NafarSpacing.md, NafarSpacing.gutter, NafarSpacing.xxxl),
                 children: <Widget>[
+                  Card(
+                    key: const Key('academy-read-quran'),
+                    color: NafarColors.primary,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: NafarSpacing.lg, vertical: NafarSpacing.sm),
+                      leading: const Icon(Icons.auto_stories_outlined, color: NafarBrand.ivory),
+                      title: Text(l10n.mushafOpen,
+                          style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.mushafOpenHint,
+                          style: const TextStyle(color: NafarBrand.ivory)),
+                      trailing: const Icon(Icons.chevron_right, color: NafarBrand.ivory),
+                      onTap: () => context.push(Routes.mushaf),
+                    ),
+                  ),
+                  const SizedBox(height: NafarSpacing.lg),
                   Text(l10n.academyIntro,
                       style: const TextStyle(color: NafarColors.textMuted)),
                   if (s.error != null) ...<Widget>[

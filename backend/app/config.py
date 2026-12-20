@@ -44,19 +44,28 @@ class Settings(BaseSettings):
     # Bot check before a sign-in SMS (Cloudflare Turnstile). Empty secret = no check (dev only).
     turnstile_secret: str = ""
     turnstile_site_key: str = ""  # public, served to the apps by /config/public
-    # Audition files after anonymisation: "local" (media_dir) or "s3" (any S3-compatible store, e.g. R2).
+    # Where processed files live (auditions, videos, posters): "local" (media_dir, served by the API)
+    # or "s3" (any S3-compatible store: MinIO, Garage, Scaleway, AWS...) for a later migration.
     storage_backend: str = "local"
     s3_endpoint_url: str = ""
     s3_region: str = "auto"
     s3_bucket: str = ""
     s3_access_key_id: str = ""
     s3_secret_access_key: str = ""
-    # Live (Cloudflare Stream) when streaming_simulated is false.
-    cloudflare_account_id: str = ""
-    cloudflare_stream_token: str = ""  # API token with Stream:Edit
-    cloudflare_stream_customer_code: str = ""  # the "customer-XXXX" part of playback hostnames
-    cloudflare_stream_key_id: str = ""  # signing key id (POST /stream/keys)
-    cloudflare_stream_key_pem: str = ""  # that signing key: its "pem" field as Cloudflare returns it (base64) or the PEM
+    # Live with MediaMTX (self-hosted, free) when streaming_simulated is false. The encoder (OBS) or the
+    # phone sends to MediaMTX; viewers go through Caddy, which asks the API (/internal/live-gate)
+    # whether each link is valid. MediaMTX asks the API (/internal/mediamtx/auth) before every publish.
+    live_public_host: str = ""  # e.g. live.example.org: HLS and WebRTC (WHIP/WHEP) over HTTPS via Caddy
+    live_ingest_host: str = ""  # where OBS sends RTMP/SRT (defaults to live_public_host); ports 1935 and 8890
+    live_stream_secret: str = ""  # signs publish keys and viewing links (32+ characters)
+    mediamtx_api_url: str = "http://mediamtx:9997"
+    mediamtx_api_password: str = ""  # MediaMTX control API (user "nafar"), checked by /internal/mediamtx/auth
+    recordings_dir: str = "/recordings"  # MediaMTX recordings (shared volume, read by the worker)
+    # Quotas: per member (total of their videos), and a floor of free disk below which uploads wait.
+    upload_quota_mb: int = 2048
+    min_free_disk_mb: int = 5120
+    # ffmpeg runs one job at a time in the worker, niced, with this many threads (VPS-friendly).
+    ffmpeg_threads: int = 2
     # Days after a live ends before its provider input and recordings are deleted (replays must be
     # validated and exported within that time).
     stream_retention_days: int = 30
@@ -130,11 +139,8 @@ def _check_providers(s: Settings) -> None:
     if s.storage_backend == "s3":
         missing += _missing(s, "s3_bucket", "s3_access_key_id", "s3_secret_access_key")
     if not s.streaming_simulated:
-        missing += _missing(s, "cloudflare_account_id", "cloudflare_stream_token", "cloudflare_stream_customer_code",
-                            "cloudflare_stream_key_id", "cloudflare_stream_key_pem")
+        missing += _missing(s, "live_public_host", "live_stream_secret", "mediamtx_api_password")
+        if s.live_stream_secret and len(s.live_stream_secret) < 32:
+            raise RuntimeError("NAFAR_LIVE_STREAM_SECRET must be at least 32 characters")
     if missing:
         raise RuntimeError("Missing provider settings: " + ", ".join(missing))
-    if not s.streaming_simulated:
-        from app.providers.stream import load_signing_key
-
-        load_signing_key(s.cloudflare_stream_key_pem)  # raises now rather than at the first listener

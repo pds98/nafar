@@ -68,7 +68,7 @@ from app.models import (
     SpeakStatus,
     utcnow,
 )
-from app.providers.stream import StreamError
+from app.providers.stream import PROVIDER, StreamError
 from app.providers.stream import stream as live_stream
 from app.rbac import P
 from app.schemas import (
@@ -103,6 +103,7 @@ from app.schemas import (
     SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.live import disconnect
 from app.services.notify import fanout, notify
 
 router = APIRouter(prefix="/recitals", tags=["recitals"])
@@ -273,8 +274,6 @@ def create_recital(data: RecitalIn, p: Principal = Depends(current_principal), d
     if db.scalar(select(func.count()).select_from(Recital).where(
             Recital.host_id == p.id, Recital.status.in_(OPEN))) >= MAX_OPEN_RECITALS:
         raise conflict("too_many_recitals", f"At most {MAX_OPEN_RECITALS} planned recitals at a time")
-    if data.keep_replay and data.broadcast != RecitalBroadcast.ENCODER:
-        raise conflict("replay_needs_encoder", "A replay can only be kept when sending from an encoder (OBS)")
     ratelimit.hit("recital_create", str(p.id), limit=10, window_s=3600)
     r = Recital(broadcast=data.broadcast, keep_replay=data.keep_replay, host_id=p.id, title=data.title.strip(), description=data.description.strip(),
                 scheduled_at=data.scheduled_at, riwaya=data.riwaya, audience=data.audience, capacity=data.capacity,
@@ -458,9 +457,9 @@ def start(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
             try:
                 live_stream().delete_live_input(ref)
             except StreamError:
-                log.warning("orphan Cloudflare live input %s; delete it by hand", ref)
+                log.warning("could not stop live path %s", ref)
             raise conflict("bad_status", f"Cannot start a {r.status.value} recital")
-        r.provider, r.provider_ref = "cloudflare", ref
+        r.provider, r.provider_ref = PROVIDER, ref
     r.status, r.started_at = RecitalStatus.LIVE, utcnow()
     audit(db, p.id, "recital.started", "recital", r.id)
     if r.audience != RecitalAudience.INVITE:  # an invite-only recital is never announced
@@ -489,13 +488,14 @@ def end(recital_id: uuid.UUID, data: ModerationNoteIn | None = None, p: Principa
     r.status = RecitalStatus.ENDED if r.status == RecitalStatus.LIVE else RecitalStatus.CANCELLED
     r.ended_at, r.recitation_active = utcnow(), False
     r.ended_by_moderator = not host
-    if r.keep_replay and r.status == RecitalStatus.ENDED and r.provider == "cloudflare":
+    if r.keep_replay and r.status == RecitalStatus.ENDED and r.provider == PROVIDER:
         r.replay_state = "waiting"  # the worker imports the recording for review
     db.execute(update(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.status.in_(OPEN_SPEAK))
                .values(status=SpeakStatus.DONE, decided_at=utcnow()))
     audit(db, p.id, "recital.ended", "recital", r.id, by_moderator=not host,
           reason=(data.reason if data else "").strip())
     db.commit()
+    disconnect(r.provider, r.provider_ref)
     return _out(db, r, p)
 
 
@@ -507,7 +507,7 @@ def ingest(recital_id: uuid.UUID, request: Request, response: Response, p: Princ
     r = _host(db, recital_id, p)
     if r.status != RecitalStatus.LIVE:
         raise conflict("not_live", "Start the recital first")
-    if r.provider != "cloudflare":
+    if r.provider != PROVIDER:
         raise conflict("simulated", "This recital uses the simulated provider: there is nothing to send")
     if get_settings().streaming_simulated:
         raise DomainError(503, "stream_unavailable", "The live provider is switched off")
@@ -557,13 +557,13 @@ def playback(recital_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
     else:
         ratelimit.hit("playback", client_ip(request), limit=30, window_s=60)
         token, exp = playback_token(r.id, uuid.uuid4())
-    if r.provider == "cloudflare" and r.broadcast == RecitalBroadcast.PHONE:
+    if r.provider == PROVIDER and r.broadcast == RecitalBroadcast.PHONE:
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
-        url = live_stream().whep_url(r.provider_ref)
+        url = live_stream().whep_url(r.provider_ref, int(exp.timestamp()))
         return PlaybackOut(token=token, expires_at=exp, master_url=url, webrtc_url=url,
                            renditions=[RenditionOut(name="webrtc", kind="webrtc", kbps=0, url=url)], simulated=False)
-    if r.provider == "cloudflare":
+    if r.provider == PROVIDER:
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
         try:

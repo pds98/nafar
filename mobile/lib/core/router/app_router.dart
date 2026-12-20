@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/mushaf/presentation/mushaf_screen.dart';
+import '../../features/mushaf/presentation/surah_screen.dart';
 import '../../features/academy/presentation/academy_screen.dart';
 import '../../features/academy/presentation/course_screen.dart';
 import '../../features/academy/presentation/enrollment_screen.dart';
@@ -262,6 +264,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.quran,
                 builder: (_, __) => const AcademyScreen(),
                 routes: <RouteBase>[
+                  GoRoute(
+                    path: 'read',
+                    builder: (_, __) => const MushafScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: ':surah',
+                        builder: (_, state) => SurahScreen(
+                          surah: (int.tryParse(state.pathParameters['surah'] ?? '') ?? 1).clamp(1, 114),
+                          riwaya: state.uri.queryParameters['riwaya'] == 'warsh' ? 'warsh' : 'hafs',
+                        ),
+                      ),
+                    ],
+                  ),
                   GoRoute(
                     path: 'courses/:courseId',
                     builder: (_, state) => CourseScreen(

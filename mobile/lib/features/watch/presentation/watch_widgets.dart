@@ -28,6 +28,8 @@ String watchError(BuildContext context, Object error) {
     'already_asked' => l10n.recitalAskSent,
     'bad_reference' => l10n.watchErrReference,
     'too_large' => l10n.watchErrTooLarge,
+    'quota_exceeded' => l10n.watchErrQuota,
+    'server_full' => l10n.watchErrServerFull,
     _ => errorMessage(context, error),
   };
 }

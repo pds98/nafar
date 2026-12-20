@@ -1,0 +1,72 @@
+# MediaMTX (free, open source) for NAFAR lives. Pinned image: see compose.yml.
+# MediaMTX never transcodes: it receives a live and repackages it (HLS, WebRTC), so it costs little
+# CPU. Recordings are converted once, later, by the NAFAR worker (ffmpeg, one at a time).
+#
+# Who may do what is decided by the NAFAR API (/internal/mediamtx/auth) for every publish and read:
+#  - publish (OBS in RTMP/SRT, the host's phone in WebRTC) needs the live's key and a live still open;
+#  - viewers come through Caddy only (https://live.<domain>/hls/... and /webrtc/...), which checks
+#    their link with the API first. Ports 8888, 8889 and 9997 are never published to the internet.
+# Values that differ per server come from the environment (MTX_... variables, see compose.yml).
+
+logLevel: info
+readTimeout: 10s
+writeTimeout: 10s
+writeQueueSize: 1024
+
+authMethod: http
+authHTTPAddress: http://api:8000/internal/mediamtx/auth
+authHTTPExclude: []
+
+# Control API: used by NAFAR to cut a sender when a live ends (user "nafar", password checked by the API).
+api: true
+apiAddress: :9997
+metrics: false
+pprof: false
+playback: false
+moq: false
+
+# Inputs. RTSP is not used.
+rtsp: false
+rtmp: true
+rtmpAddress: :1935
+srt: true
+srtAddress: :8890
+
+# HLS for encoder lives (OBS: H.264 + AAC). fMP4 segments of 2 s: plays on iPhone, Android and the web.
+hls: true
+hlsAddress: :8888
+hlsAllowOrigins: ["*"]
+hlsVariant: fmp4
+hlsSegmentCount: 7
+hlsSegmentDuration: 2s
+hlsMuxerCloseAfter: 60s
+
+# WebRTC for lives sent from a phone (WHIP) and watched in the app (WHEP). Signalling goes through
+# Caddy (HTTPS); the media flows over UDP 8189 straight to the server's public address
+# (MTX_WEBRTCADDITIONALHOSTS). No third-party STUN/TURN server.
+webrtc: true
+webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
+webrtcLocalUDPAddress: :8189
+webrtcLocalTCPAddress: ""
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: []
+webrtcICEServers2: []
+
+pathDefaults:
+  record: false
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 4h   # one file per live (recitals last 3 h at most)
+  recordDeleteAfter: 31d      # safety net: NAFAR deletes them itself after import or retention
+  overridePublisher: false    # a second sender cannot take over a live
+
+paths:
+  # Recorded lives (main stage, recitals with a replay).
+  "~^rec/[0-9a-f]{24}$":
+    record: true
+  # Lives that are never recorded (room lives, recitals without a replay).
+  "~^live/[0-9a-f]{24}$":
+    record: false
+  # Any other path does not exist.

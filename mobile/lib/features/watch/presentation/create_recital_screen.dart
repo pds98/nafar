@@ -77,7 +77,7 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
             capacity: _cap!,
             speakPolicy: _speak,
             broadcast: _broadcast,
-            keepReplay: _broadcast == 'encoder' && _replay,
+            keepReplay: _replay,
           );
       ref.invalidate(myRecitalsProvider);
       if (mounted) context.pushReplacement(Routes.watchRegie(r.id));
@@ -199,8 +199,7 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
             subtitle: Text(l10n.createBroadcastEncoderHint),
             onChanged: (v) => setState(() => _broadcast = v!),
           ),
-          if (_broadcast == 'encoder')
-            SwitchListTile(
+          SwitchListTile(
               key: const Key('create-replay'),
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.createReplay),

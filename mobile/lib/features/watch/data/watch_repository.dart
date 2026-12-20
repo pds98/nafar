@@ -96,9 +96,11 @@ class WatchRepository {
     int? ayahFrom,
     int? ayahTo,
     bool featuresMinor = false,
+    bool private = false,
   }) =>
       _call(() async {
         final res = await _dio.post<Object?>('/watch/clips', data: <String, dynamic>{
+          'private': private,
           'title': title,
           'description': description,
           'riwaya': riwaya,
@@ -115,6 +117,12 @@ class WatchRepository {
 
   /// Sends the video in resumable pieces to the URL [createClip] gave.
   TusUploader uploader(String url) => TusUploader(ClipTusTransport(_dio, url));
+
+  /// Private: for the author only. Public: the team listens first, then everyone sees it.
+  Future<WatchClip> setVisibility(String id, {required bool private}) => _call(() async {
+        final res = await _dio.put<Object?>('${_clip(id)}/visibility', data: <String, dynamic>{'private': private});
+        return WatchClip.fromJson(asJson(res.data));
+      });
 
   Future<void> deleteClip(String id) => _call(() => _dio.delete<Object?>(_clip(id)));
 
