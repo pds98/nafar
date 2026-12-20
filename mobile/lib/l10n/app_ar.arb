@@ -233,7 +233,7 @@
   "livePlay": "استمع",
   "liveStop": "إيقاف",
   "liveAudioError": "توقف التشغيل (الاتصال؟). اضغط على استمع للمتابعة.",
-  "liveConnecting": "جارٍ الاتصال…",
+  "liveConnecting": "جارٍ الاتصال بالبث…",
   "liveQuality": "جودة الصوت",
   "liveQualityLow": "توفير · 48 ك.ب/ث (3G)",
   "liveQualityMid": "عادي · 96 ك.ب/ث",
@@ -931,5 +931,16 @@
   "bookVoiceBy": "بصوت {name} ({translation})، تنشره {source} مجانًا",
   "bookOpenHero": "افتح المصحف",
   "bookOpenHeroHint": "المصحف ثلاثي الأبعاد: قلّب صفحاته الـ604 والمس آية لمعناها وتلاوتها",
-  "bookSeeInBook": "اعرض في المصحف"
+  "bookSeeInBook": "اعرض في المصحف",
+  "liveFullScreen": "ملء الشاشة",
+  "liveWaitingHost": "تظهر الصورة حين يبدأ المضيف البث.",
+  "liveTapForSound": "المس لتشغيل الصوت",
+  "liveGuestSend": "تشغيل الكاميرا والميكروفون",
+  "liveGuestSendSound": "تشغيل الميكروفون (بلا كاميرا)",
+  "liveYou": "أنت",
+  "liveSoundOnly": "صوت فقط",
+  "liveMuted": "الميكروفون مغلق",
+  "liveMutedByHost": "أغلق المضيف الميكروفون.",
+  "liveStopSending": "إيقاف البث",
+  "liveStillOnAir": "أنت على الهواء: يستمر البث حتى لو غيّرت الشاشة."
 }

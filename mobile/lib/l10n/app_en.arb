@@ -233,7 +233,7 @@
   "livePlay": "Listen",
   "liveStop": "Stop",
   "liveAudioError": "Playback stopped (connection?). Tap Listen to resume.",
-  "liveConnecting": "Connecting…",
+  "liveConnecting": "Connecting to the live…",
   "liveQuality": "Audio quality",
   "liveQualityLow": "Data saver · 48 kb/s (3G)",
   "liveQualityMid": "Standard · 96 kb/s",
@@ -931,5 +931,16 @@
   "bookVoiceBy": "Read by {name} ({translation}), shared free of charge by {source}",
   "bookOpenHero": "Open the Quran",
   "bookOpenHeroHint": "The book in 3D: turn its 604 pages, touch a verse for its meaning and recitation",
-  "bookSeeInBook": "See in the book"
+  "bookSeeInBook": "See in the book",
+  "liveFullScreen": "Full screen",
+  "liveWaitingHost": "The picture appears as soon as the host broadcasts.",
+  "liveTapForSound": "Tap for sound",
+  "liveGuestSend": "Turn on my camera and microphone",
+  "liveGuestSendSound": "Turn on my microphone (no camera)",
+  "liveYou": "You",
+  "liveSoundOnly": "Sound only",
+  "liveMuted": "Microphone off",
+  "liveMutedByHost": "The host turned your microphone off.",
+  "liveStopSending": "Stop the live",
+  "liveStillOnAir": "You are live: the picture goes on even if you change screens."
 }

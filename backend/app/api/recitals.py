@@ -79,6 +79,7 @@ from app.schemas import (
     ChatPageOut,
     CohostIn,
     ConsentIn,
+    GuestIngestOut,
     HeartbeatIn,
     HighlightIn,
     HighlightOut,
@@ -490,12 +491,17 @@ def end(recital_id: uuid.UUID, data: ModerationNoteIn | None = None, p: Principa
     r.ended_by_moderator = not host
     if r.keep_replay and r.status == RecitalStatus.ENDED and r.provider == PROVIDER:
         r.replay_state = "waiting"  # the worker imports the recording for review
+    guests = list(db.scalars(select(SpeakRequest.media_ref).where(
+        SpeakRequest.recital_id == r.id, SpeakRequest.status == SpeakStatus.ON_STAGE,
+        SpeakRequest.media_ref.is_not(None))).all())
     db.execute(update(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.status.in_(OPEN_SPEAK))
                .values(status=SpeakStatus.DONE, decided_at=utcnow()))
     audit(db, p.id, "recital.ended", "recital", r.id, by_moderator=not host,
           reason=(data.reason if data else "").strip())
     db.commit()
     disconnect(r.provider, r.provider_ref)
+    for ref in guests:
+        disconnect(r.provider, ref)
     return _out(db, r, p)
 
 
@@ -601,14 +607,29 @@ def light(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
 
 
 # ------------------------------------------------------------------ the stage
-def _speakers_out(db: Session, rows: list[SpeakRequest]) -> list[SpeakerOut]:
+GUEST_LINK_S = 6 * 3600
+
+
+def _guest_whep(r: Recital | None, x: SpeakRequest) -> str | None:
+    """Where to watch and hear a guest on stage: for people inside a recital on air only."""
+    if r is None or x.status != SpeakStatus.ON_STAGE or not x.media_ref or r.status != RecitalStatus.LIVE \
+            or r.provider != PROVIDER or get_settings().streaming_simulated:
+        return None
+    return live_stream().whep_url(x.media_ref, int(utcnow().timestamp()) + GUEST_LINK_S)
+
+
+def _speakers_out(db: Session, rows: list[SpeakRequest], watch: Recital | None = None,
+                  me: uuid.UUID | None = None) -> list[SpeakerOut]:
+    """`watch`: the recital, when the caller may watch the stage (inside or staff); `me`: the caller."""
     ids = {x.user_id for x in rows}
     profs = {pr.user_id: pr for pr in db.scalars(select(ConnectProfile).where(ConnectProfile.user_id.in_(ids))).all()} \
         if ids else {}
     return [SpeakerOut(id=x.id, user_id=x.user_id, display_name=profs[x.user_id].display_name if x.user_id in profs
                        else "", region=profs[x.user_id].region if x.user_id in profs else "", note=x.note,
                        for_minor=x.for_minor, camera_allowed=not x.for_minor, status=x.status, muted=x.muted,
-                       created_at=x.created_at, surprise_from=x.surprise_from) for x in rows]
+                       created_at=x.created_at, surprise_from=x.surprise_from, whep_url=_guest_whep(watch, x),
+                       is_me=me is not None and x.user_id == me)
+            for x in rows]
 
 
 @router.post("/{recital_id}/speak", response_model=SpeakerOut, status_code=201)
@@ -663,11 +684,16 @@ def accept_invitation(recital_id: uuid.UUID, data: SpeakIn | None = None, p: Pri
 def stop_speaking(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Withdraw my request, decline an invitation, or leave the stage."""
     r = _load(db, recital_id, p)
+    gone = []
     for req in db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id,
                                                      SpeakRequest.status.in_(OPEN_SPEAK)).with_for_update()).all():
+        if req.status == SpeakStatus.ON_STAGE and req.media_ref:
+            gone.append(req.media_ref)
         req.status = SpeakStatus.DONE if req.status == SpeakStatus.ON_STAGE else SpeakStatus.CANCELLED
         req.decided_at = utcnow()
     db.commit()
+    for ref in gone:
+        disconnect(PROVIDER, ref)
     return Response(status_code=204)
 
 
@@ -678,7 +704,30 @@ def speakers(recital_id: uuid.UUID, p: Principal = Depends(current_principal), d
     shown = OPEN_SPEAK if _staff(db, r, p) else (SpeakStatus.ON_STAGE,)
     rows = db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.status.in_(shown))
                       .order_by(SpeakRequest.created_at)).all()
-    return _speakers_out(db, list(rows))
+    watch = r if _staff(db, r, p) or _inside(db, r, p) else None
+    return _speakers_out(db, list(rows), watch, p.id)
+
+
+@router.post("/{recital_id}/speak/ingest", response_model=GuestIngestOut)
+def guest_ingest(recital_id: uuid.UUID, response: Response, p: Principal = Depends(current_principal),
+                 db: Session = Depends(get_db)):
+    """A guest on stage: where to send my camera and microphone from this phone (a secret, never
+    cached). A child is heard with the camera off: the app sends sound only."""
+    r = _load(db, recital_id, p, lock=True)
+    if r.status != RecitalStatus.LIVE:
+        raise conflict("not_live", "This recital is not on air")
+    if r.provider != PROVIDER or get_settings().streaming_simulated:
+        raise DomainError(503, "stream_unavailable", "The live provider is switched off")
+    req = db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id,
+                                                SpeakRequest.status == SpeakStatus.ON_STAGE).with_for_update()).first()
+    if req is None:
+        raise conflict("not_on_stage", "You are not on stage")
+    if not req.media_ref:
+        req.media_ref = live_stream().create_live_input(f"NAFAR guest {req.id}", record=False)
+    audit(db, p.id, "speak.ingest_viewed", "speak_request", req.id, recital_id=r.id)
+    db.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return GuestIngestOut(webrtc_url=live_stream().ingest(req.media_ref).webrtc_url, camera_allowed=not req.for_minor)
 
 
 def _stage_room(db: Session, r: Recital) -> None:
@@ -713,7 +762,9 @@ def decide_speaker(recital_id: uuid.UUID, request_id: uuid.UUID, data: SpeakActi
     req.decided_by, req.decided_at = p.id, utcnow()
     audit(db, p.id, f"speak.{data.action}", "speak_request", req.id, recital_id=r.id)
     db.commit()
-    return _speakers_out(db, [req])[0]
+    if data.action == "remove":
+        disconnect(PROVIDER, req.media_ref)  # off the stage: their phone is cut off
+    return _speakers_out(db, [req], r)[0]
 
 
 @router.post("/{recital_id}/speakers/invite", response_model=SpeakerOut, status_code=201)

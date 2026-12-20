@@ -12269,6 +12269,55 @@
     }
    }
   },
+  "/recitals/{recital_id}/speak/ingest": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Guest Ingest",
+    "description": "A guest on stage: where to send my camera and microphone from this phone (a secret, never\ncached). A child is heard with the camera off: the app sends sound only.",
+    "operationId": "guest_ingest_recitals__recital_id__speak_ingest_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GuestIngestOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/recitals/{recital_id}/speakers/{request_id}": {
    "put": {
     "tags": [
@@ -18655,6 +18704,25 @@
     "title": "GateOut",
     "description": "A venue entrance the current staff member may control."
    },
+   "GuestIngestOut": {
+    "properties": {
+     "webrtc_url": {
+      "type": "string",
+      "title": "Webrtc Url"
+     },
+     "camera_allowed": {
+      "type": "boolean",
+      "title": "Camera Allowed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "webrtc_url",
+     "camera_allowed"
+    ],
+    "title": "GuestIngestOut",
+    "description": "Where a guest on stage sends their camera and microphone from the phone (WHIP)."
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -23043,6 +23111,22 @@
       "type": "string",
       "title": "Surprise From",
       "default": ""
+     },
+     "whep_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Whep Url"
+     },
+     "is_me": {
+      "type": "boolean",
+      "title": "Is Me",
+      "default": false
      }
     },
     "type": "object",

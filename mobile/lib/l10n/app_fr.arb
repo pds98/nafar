@@ -382,7 +382,7 @@
   "livePlay": "Écouter",
   "liveStop": "Arrêter",
   "liveAudioError": "La lecture s'est interrompue (connexion ?). Touchez Écouter pour reprendre.",
-  "liveConnecting": "Connexion…",
+  "liveConnecting": "Connexion au direct…",
   "liveQuality": "Qualité audio",
   "liveQualityLow": "Économie · 48 kb/s (3G)",
   "liveQualityMid": "Standard · 96 kb/s",
@@ -1713,5 +1713,16 @@
   },
   "bookOpenHero": "Ouvrir le Coran",
   "bookOpenHeroHint": "Le livre en 3D : feuilletez les 604 pages, touchez un verset pour sa traduction et sa récitation",
-  "bookSeeInBook": "Voir dans le livre"
+  "bookSeeInBook": "Voir dans le livre",
+  "liveFullScreen": "Plein écran",
+  "liveWaitingHost": "L'image arrive dès que l'hôte diffuse.",
+  "liveTapForSound": "Touchez pour le son",
+  "liveGuestSend": "Allumer ma caméra et mon micro",
+  "liveGuestSendSound": "Allumer mon micro (sans caméra)",
+  "liveYou": "Vous",
+  "liveSoundOnly": "Son seul",
+  "liveMuted": "Micro coupé",
+  "liveMutedByHost": "L'hôte a coupé votre micro.",
+  "liveStopSending": "Arrêter le direct",
+  "liveStillOnAir": "Vous êtes en direct : l'image continue même si vous changez d'écran."
 }

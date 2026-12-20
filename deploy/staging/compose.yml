@@ -52,7 +52,7 @@ services:
       api: {condition: service_healthy}
 
   # Lives (free, open source): OBS sends RTMP (1935/tcp) or SRT (8890/udp), phones send WebRTC
-  # (signalling through Caddy, media on 8189/udp). Viewers only come through Caddy (HLS, WebRTC).
+  # (signalling through Caddy, media on 8189/udp, or 8189/tcp). Viewers only come through Caddy (HLS, WebRTC).
   mediamtx:
     image: bluenviron/mediamtx:1.22.1
     restart: unless-stopped
@@ -64,6 +64,7 @@ services:
       - "1935:1935"      # RTMP from OBS
       - "8890:8890/udp"  # SRT from OBS
       - "8189:8189/udp"  # WebRTC media (phones)
+      - "8189:8189/tcp"  # the same over TCP, where UDP is blocked
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
       - recordings:/recordings

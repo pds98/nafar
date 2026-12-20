@@ -185,3 +185,56 @@ def test_nothing_recorded_gives_up_and_simulation_calls_nobody(client, settings)
     settings(streaming_simulated=True)
     with SessionLocal() as db:
         assert import_replays(db) == 0
+
+
+def test_a_guest_on_stage_sends_their_camera_and_everyone_inside_sees_them(client, settings):
+    fake = _mediamtx(settings)
+    host, guest, viewer, outsider = (member(client, n) for n in ("Hôte fictif", "Invité", "Auditeur", "Dehors"))
+    rid = recital(client, host, capacity=5)["id"]
+    for who in (guest, viewer):
+        join(client, who, rid)
+    client.post(f"/recitals/{rid}/start", headers=host.h)
+    req = client.post(f"/recitals/{rid}/speak", headers=guest.h, json={"note": "Al-Ikhlas"}).json()
+    # not on stage yet: no address to send to
+    assert client.post(f"/recitals/{rid}/speak/ingest", headers=guest.h).json()["detail"]["code"] == "not_on_stage"
+    client.put(f"/recitals/{rid}/speakers/{req['id']}", headers=host.h, json={"action": "accept"})
+    ing = client.post(f"/recitals/{rid}/speak/ingest", headers=guest.h)
+    assert ing.status_code == 200 and ing.headers["cache-control"] == "no-store"
+    assert ing.json()["camera_allowed"] is True
+    whip = ing.json()["webrtc_url"]
+    gpath = fake.paths[-1]
+    assert gpath.startswith("live/") and gpath != fake.paths[0]  # its own path, never recorded
+    assert whip == f"https://live.example.org/webrtc/{stream_mod.publish_key(gpath)}/{gpath}/whip"
+    # the same address when asked again
+    assert client.post(f"/recitals/{rid}/speak/ingest", headers=guest.h).json()["webrtc_url"] == whip
+    gate = lambda uri, m="POST": client.get("/internal/live-gate", headers={  # noqa: E731
+        "X-Forwarded-Uri": uri, "X-Forwarded-Method": m}).status_code
+    assert gate(whip.removeprefix("https://live.example.org")) == 200
+    # people inside (and the host) get a link to watch the guest; someone outside does not
+    for who in (host, viewer):
+        on = [s for s in client.get(f"/recitals/{rid}/speakers", headers=who.h).json() if s["status"] == "on_stage"]
+        assert on[0]["whep_url"].endswith(f"/{gpath}/whep")
+        assert gate(on[0]["whep_url"].removeprefix("https://live.example.org")) == 200
+        assert on[0]["is_me"] is False
+    mine = client.get(f"/recitals/{rid}/speakers", headers=guest.h).json()
+    assert [s["is_me"] for s in mine if s["status"] == "on_stage"] == [True]
+    out = client.get(f"/recitals/{rid}/speakers", headers=outsider.h).json()
+    assert all(s["whep_url"] is None for s in out)
+    # off the stage: the guest's phone is cut off and cannot send again
+    client.put(f"/recitals/{rid}/speakers/{req['id']}", headers=host.h, json={"action": "remove"})
+    assert gate(whip.removeprefix("https://live.example.org")) == 403
+    assert ("GET", f"/v3/paths/get/{gpath}") in fake.calls
+
+
+def test_a_child_on_stage_is_heard_with_the_camera_off(client, settings):
+    _mediamtx(settings)
+    host, parent = member(client, "Hôte fictif"), member(client, "Parent fictif")
+    rid = recital(client, host, capacity=5)["id"]
+    join(client, parent, rid)
+    client.post(f"/recitals/{rid}/start", headers=host.h)
+    req = client.post(f"/recitals/{rid}/speak", headers=parent.h, json={"for_minor": True, "consent": CONSENT}).json()
+    client.put(f"/recitals/{rid}/speakers/{req['id']}", headers=host.h, json={"action": "accept"})
+    assert client.post(f"/recitals/{rid}/speak/ingest", headers=parent.h).json()["camera_allowed"] is False
+    # the guest's path closes with the recital
+    client.post(f"/recitals/{rid}/end", headers=host.h)
+    assert client.post(f"/recitals/{rid}/speak/ingest", headers=parent.h).json()["detail"]["code"] == "not_live"

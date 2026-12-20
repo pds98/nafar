@@ -405,6 +405,9 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// Host only: where to send the recital (read when needed, never kept).
   Future<RecitalIngest> ingest() => _repo.ingest(_id);
 
+  /// A guest on stage: where to send my camera and microphone.
+  Future<GuestIngest> guestIngest() => _repo.guestIngest(_id);
+
   Future<void> light() => _act(() => _repo.light(_id));
   Future<void> askToSpeak({String note = '', bool forMinor = false}) =>
       _act(() => _repo.askToSpeak(_id, note: note, forMinor: forMinor));

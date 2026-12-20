@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
@@ -12,6 +14,8 @@ import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../../notifications/presentation/remind_button.dart';
 import '../application/watch_controllers.dart';
+import '../data/page_audio.dart';
+import 'live_stage_screen.dart';
 import 'rtc_view.dart';
 import 'watch_widgets.dart';
 
@@ -41,6 +45,8 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     final s = ref.watch(recitalControllerProvider(widget.recitalId));
     final ctrl = ref.read(recitalControllerProvider(widget.recitalId).notifier);
     final r = s.recital;
+    ref.listen<RecitalViewState>(
+        recitalControllerProvider(widget.recitalId), (_, next) => syncOnAir(ref, widget.recitalId, next));
     return Scaffold(
       backgroundColor: NafarColors.stage,
       appBar: AppBar(
@@ -70,7 +76,12 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
                     recital: r,
                     playing: s.playing,
                     starting: s.starting,
-                    onPlay: ctrl.play,
+                    // Listening opens the live in full screen (picture, guests, chat).
+                    onPlay: () {
+                      resumePageAudio();
+                      if (!s.playing) unawaited(ctrl.play());
+                      unawaited(LiveStageScreen.open(context, widget.recitalId));
+                    },
                     onStop: ctrl.stop,
                     onStage: s.onStage,
                     video: s.playing && s.webrtc ? ctrl.remote : null),
@@ -505,7 +516,9 @@ class _Stage extends StatelessWidget {
       decoration: const BoxDecoration(gradient: recitalGradient),
       padding: EdgeInsets.all(video != null ? 0 : NafarSpacing.md),
       child: Stack(children: <Widget>[
-        if (video != null) Positioned.fill(child: RtcStreamView(video, key: const Key('recital-video'))),
+        if (video != null)
+          Positioned.fill(
+              child: GestureDetector(onTap: onPlay, child: RtcStreamView(video, key: const Key('recital-video')))),
         if (video != null)
           Positioned(
             left: NafarSpacing.md,
@@ -514,6 +527,12 @@ class _Stage extends StatelessWidget {
             child: Row(children: <Widget>[
               if (r.onAir) const LiveBadge(),
               const Spacer(),
+              IconButton.filledTonal(
+                key: const Key('recital-fullscreen'),
+                onPressed: onPlay,
+                icon: const Icon(Icons.fullscreen),
+              ),
+              const SizedBox(width: NafarSpacing.sm),
               IconButton.filledTonal(
                 key: const Key('recital-listen'),
                 onPressed: onStop,
@@ -560,9 +579,17 @@ class _Stage extends StatelessWidget {
                   key: const Key('recital-listen'),
                   style: FilledButton.styleFrom(
                       backgroundColor: const Color(0x33FAF8F1), foregroundColor: NafarBrand.ivory),
-                  icon: Icon(playing ? Icons.stop : Icons.play_arrow),
-                  label: Text(playing ? l10n.recitalStop : l10n.recitalListen),
-                  onPressed: starting ? null : (playing ? onStop : onPlay),
+                  icon: const Icon(Icons.fullscreen),
+                  label: Text(l10n.liveFullScreen),
+                  onPressed: starting ? null : onPlay,
+                ),
+              if (r.onAir && r.inside && playing)
+                TextButton.icon(
+                  key: const Key('recital-stop'),
+                  style: TextButton.styleFrom(foregroundColor: NafarColors.onStageMuted),
+                  icon: const Icon(Icons.stop),
+                  label: Text(l10n.recitalStop),
+                  onPressed: onStop,
                 ),
             ]),
           ),

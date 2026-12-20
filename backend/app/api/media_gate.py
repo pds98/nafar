@@ -19,7 +19,16 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import LiveSession, LiveStatus, Recital, RecitalStatus, RoomLive, RoomLiveStatus
+from app.models import (
+    LiveSession,
+    LiveStatus,
+    Recital,
+    RecitalStatus,
+    RoomLive,
+    RoomLiveStatus,
+    SpeakRequest,
+    SpeakStatus,
+)
 from app.providers.stream import PATH_RE, PROVIDER, check_publish_key, check_read_token
 
 router = APIRouter(prefix="/internal", include_in_schema=False)
@@ -28,7 +37,8 @@ DENY = Response(status_code=401)
 
 
 def live_open(db: Session, path: str) -> bool:
-    """A publish is accepted only while the live it belongs to is planned or on air."""
+    """A publish is accepted only while the live it belongs to is planned or on air (or, for a
+    guest's own path, while they are on the stage of a recital on air)."""
     if db.scalar(select(LiveSession.id).where(
             LiveSession.provider == PROVIDER, LiveSession.provider_ref == path,
             LiveSession.status.in_((LiveStatus.SCHEDULED, LiveStatus.LIVE)))):
@@ -37,8 +47,13 @@ def live_open(db: Session, path: str) -> bool:
             RoomLive.provider == PROVIDER, RoomLive.provider_ref == path,
             RoomLive.status.in_((RoomLiveStatus.SCHEDULED, RoomLiveStatus.LIVE)))):
         return True
-    return bool(db.scalar(select(Recital.id).where(
-        Recital.provider == PROVIDER, Recital.provider_ref == path, Recital.status == RecitalStatus.LIVE)))
+    if db.scalar(select(Recital.id).where(
+            Recital.provider == PROVIDER, Recital.provider_ref == path, Recital.status == RecitalStatus.LIVE)):
+        return True
+    # A guest on the stage of a recital on air sends their own camera and microphone.
+    return bool(db.scalar(select(SpeakRequest.id).join(Recital, Recital.id == SpeakRequest.recital_id).where(
+        SpeakRequest.media_ref == path, SpeakRequest.status == SpeakStatus.ON_STAGE,
+        Recital.provider == PROVIDER, Recital.status == RecitalStatus.LIVE)))
 
 
 def _query(q: str) -> dict[str, str]:
