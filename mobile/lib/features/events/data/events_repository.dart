@@ -6,6 +6,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/models/application.dart';
 import '../../../core/models/event.dart';
 import '../../../core/models/json.dart';
+import '../../../core/models/tonight.dart';
 
 class EventsRepository {
   EventsRepository(this._dio);
@@ -22,6 +23,16 @@ class EventsRepository {
           return da.compareTo(db);
         });
       return events;
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Door status and fill of every venue tonight (public aggregates).
+  Future<Tonight> tonight(String id) async {
+    try {
+      final res = await _dio.get<Object?>('/events/${Uri.encodeComponent(id)}/tonight');
+      return Tonight.fromJson(asJson(res.data));
     } on DioException catch (e) {
       throw ApiException.from(e);
     }
@@ -94,3 +105,12 @@ final eventDetailProvider =
     FutureProvider.autoDispose.family<NafarEvent, String>(
   (ref, id) => ref.watch(eventsRepositoryProvider).get(id),
 );
+
+/// Refreshed every 30 s while the screen is open.
+final tonightProvider = StreamProvider.autoDispose.family<Tonight, String>((ref, id) async* {
+  final repo = ref.watch(eventsRepositoryProvider);
+  while (true) {
+    yield await repo.tonight(id);
+    await Future<void>.delayed(const Duration(seconds: 30));
+  }
+});

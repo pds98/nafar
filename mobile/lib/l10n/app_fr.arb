@@ -1194,5 +1194,326 @@
         "type": "int"
       }
     }
-  }
+  },
+  "welcomeSkip": "Passer",
+  "welcome1Title": "Des voix qui touchent le cœur",
+  "welcome1Body": "Écoutez des récitations de talents, des daaras de Touba jusqu'à Montréal.",
+  "welcome2Title": "Chaque talent a sa place",
+  "welcome2Body": "Publiez votre récitation, suivez ceux qui vous inspirent. Ici, personne n'est classé.",
+  "welcome3Title": "En famille, où que vous soyez",
+  "welcome3Body": "Rejoignez un récital en direct depuis le salon, à Dakar, Paris ou Tokyo.",
+  "welcome4Title": "Les grandes soirées, sans bousculade",
+  "welcome4Body": "Réservez votre place gratuitement, ou regardez d'ici quand la salle est pleine.",
+  "welcomeStart": "Commencer",
+  "welcomeHaveAccount": "J'ai déjà un compte",
+  "interestsTitle": "Qu'est-ce qui vous touche ?",
+  "interestsSubtitle": "Deux choix rapides pour que l'accueil vous ressemble. Vous pourrez changer plus tard.",
+  "interestsRiwaya": "Votre lecture",
+  "interestsRiwayaBoth": "Les deux",
+  "interestsLike": "Ce que vous aimez",
+  "interestRecitations": "Récitations",
+  "interestYoung": "Jeunes talents",
+  "interestLive": "Récitals en direct",
+  "interestLearn": "Apprendre le Coran",
+  "interestDaaras": "Soutenir les daaras",
+  "interestNights": "Grandes soirées",
+  "interestsContinue": "C'est parti",
+  "interestsSaved": "Préférences enregistrées",
+  "settingsPreferences": "Mes préférences",
+  "lightsConstellation": "{count} lumières allumées en silence",
+  "@lightsConstellation": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lightsYours": "La vôtre brille en or",
+  "welcomeNext": "Suivant",
+  "broadcastTitle": "Diffusion",
+  "broadcastPhoneHint": "Le récital part de ce téléphone : caméra et micro, ou le son seul.",
+  "broadcastEncoderHint": "Le récital part d'un logiciel comme OBS. Copiez ces réglages dans le logiciel.",
+  "broadcastSimulated": "Mode simulation : la caméra s'allume ici, mais personne ne vous reçoit encore.",
+  "broadcastCamera": "Caméra",
+  "broadcastSoundOnly": "Son seul",
+  "broadcastStart": "Diffuser depuis ce téléphone",
+  "broadcastStop": "Arrêter la diffusion",
+  "broadcastShowEncoder": "Afficher les réglages OBS",
+  "broadcastSecret": "Secret : ne partagez jamais la clé, elle permet de diffuser à votre place.",
+  "broadcastServer": "Serveur (RTMPS)",
+  "broadcastKey": "Clé de diffusion",
+  "broadcastShowKey": "Afficher la clé",
+  "broadcastCopy": "Copier",
+  "broadcastCopied": "Copié",
+  "broadcastReplayNote": "Le replay sera vérifié par l'équipe avant d'être publié.",
+  "createBroadcast": "Comment vous diffusez",
+  "createBroadcastPhone": "Depuis mon téléphone",
+  "createBroadcastPhoneHint": "Le plus simple. Pas de replay pour l'instant.",
+  "createBroadcastEncoder": "Avec un logiciel (OBS)",
+  "createBroadcastEncoderHint": "Pour une salle, une caméra et une table de mixage. Replay possible.",
+  "createReplay": "Garder un replay",
+  "createReplayHint": "Enregistré, puis vérifié par l'équipe avant publication. Son seul si un enfant récite.",
+  "replayBadge": "Replay",
+  "replayWatch": "Voir le replay",
+  "replayPreparing": "Le replay est en préparation.",
+  "replayInReview": "Le replay attend la vérification de l'équipe.",
+  "replayNone": "Aucun replay n'a pu être gardé.",
+  "replayPublished": "Le replay est publié.",
+  "tonightTitle": "Ce soir, en direct",
+  "tonightFullTitle": "Complet : sans billet, ne venez pas",
+  "tonightFullBody": "Toutes les places sont prises. Regardez d'ici, en direct, ou allez dans un centre partenaire avec écran géant.",
+  "tonightWatchHere": "Regarder d'ici",
+  "tonightWatchNow": "Regarder maintenant, en direct",
+  "tonightScreens": "Où regarder sur grand écran",
+  "tonightScreensHint": "Centres partenaires, entrée libre dans la limite des places.",
+  "tonightInside": "{percent} % de la salle remplie",
+  "@tonightInside": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "tonightSoldOut": "toutes les places sont prises",
+  "doorOpen": "Entrée ouverte",
+  "doorFilling": "Se remplit",
+  "doorFull": "Plein",
+  "doorClosed": "Portes fermées",
+  "ticketArrivalTitle": "Votre heure d'arrivée",
+  "ticketArrival": "{gate}, entre {from} et {until}",
+  "@ticketArrival": {
+    "placeholders": {
+      "gate": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "until": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketArrivalHint": "Inutile de venir plus tôt : votre place vous est gardée.",
+  "recitalHostedWith": "Animé par {host} avec {cohost}",
+  "@recitalHostedWith": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "cohost": {
+        "type": "String"
+      }
+    }
+  },
+  "cohostInviteTitle": "Co-animer ce récital ?",
+  "cohostInviteBody": "{host} vous propose de co-animer : vous gérerez la régie avec lui ou elle, sans pouvoir terminer le récital.",
+  "@cohostInviteBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "cohostAccept": "Accepter",
+  "cohostDecline": "Refuser",
+  "regieStageTitle": "Grande scène",
+  "regieCohost": "Co-hôte",
+  "regieCohostNone": "Personne pour l'instant. Choisissez quelqu'un dans le public.",
+  "regieCohostPending": "{name}, invitation envoyée",
+  "@regieCohostPending": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "regieCohostOn": "{name} co-anime avec vous",
+  "@regieCohostOn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "regieCohostRemove": "Retirer",
+  "regieMakeCohost": "Inviter comme co-hôte",
+  "regieYouCohost": "Vous co-animez ce récital",
+  "regieLeaveCohost": "Ne plus co-animer",
+  "surpriseButton": "Surprise",
+  "surpriseTitle": "Inviter une Surprise",
+  "surpriseHint": "Ces personnes sont en direct en ce moment dans un salon public ou un autre récital. Rien ne se passe tant qu'elles n'acceptent pas.",
+  "surpriseNone": "Personne n'est en direct ailleurs pour l'instant.",
+  "surpriseInvite": "Inviter",
+  "surpriseSent": "Invitation envoyée",
+  "surpriseFrom": "Surprise · depuis {where}",
+  "@surpriseFrom": {
+    "placeholders": {
+      "where": {
+        "type": "String"
+      }
+    }
+  },
+  "stageInviteTitle": "{host} vous invite sur scène",
+  "@stageInviteTitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "stageInviteChild": "Accepter pour mon enfant (son seul)",
+  "stageInviteChildHint": "En acceptant pour votre enfant, vous donnez votre accord de parent : il sera entendu caméra coupée.",
+  "invitationsTitle": "Invitations pour vous",
+  "invitationCohost": "{host} vous propose de co-animer",
+  "@invitationCohost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "invitationOpen": "Voir",
+  "highlightMark": "Moment fort",
+  "highlightPrompt": "Qu'est-ce qui vient de se passer ?",
+  "highlightDefault": "Moment fort",
+  "highlightSave": "Marquer",
+  "highlightsTitle": "Moments forts",
+  "highlightsEmpty": "Marquez un beau moment juste après qu'il a eu lieu : il sera coupé du replay, puis relu par l'équipe avant d'être publié.",
+  "highlightsNoReplay": "Sans replay, les moments ne peuvent pas être coupés.",
+  "highlightMarked": "Sera coupé du replay",
+  "highlightCut": "Vidéo en vérification",
+  "highlightSkipped": "Pas de replay",
+  "highlightFailed": "Découpe impossible",
+  "highlightBadge": "Moment fort",
+  "relayRouteHint": "Le micro passe de ville en ville",
+  "notificationsTitle": "Notifications",
+  "notificationsEmpty": "Rien de nouveau. Suivez des talents et mettez des rappels : on vous préviendra ici.",
+  "notificationsReadAll": "Tout marquer comme lu",
+  "notifLiveFollowed": "{name} est en direct : {title}",
+  "@notifLiveFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifClipFollowed": "{name} a publié une récitation : {title}",
+  "@notifClipFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifHighlightFollowed": "Un moment fort de {name} : {title}",
+  "@notifHighlightFollowed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderRecital": "Rappel : « {title} » commence bientôt",
+  "@notifReminderRecital": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderRecitalLive": "C'est parti : « {title} » est en direct",
+  "@notifReminderRecitalLive": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifReminderEvent": "Rappel : « {title} » commence dans 30 minutes",
+  "@notifReminderEvent": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationStage": "{name} vous invite sur scène : {title}",
+  "@notifInvitationStage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationSurprise": "Surprise ! {name} vous invite sur scène : {title}",
+  "@notifInvitationSurprise": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationCohost": "{name} vous propose de co-animer : {title}",
+  "@notifInvitationCohost": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifSettingsTitle": "Notifications",
+  "notifSettingsHint": "Dans l'appli pour l'instant. Les notifications sur le téléphone arriveront avec l'App Store et Google Play.",
+  "notifPrefLives": "Directs des talents que je suis",
+  "notifPrefClips": "Nouvelles récitations des talents que je suis",
+  "notifPrefReminders": "Mes rappels",
+  "notifPrefInvitations": "Invitations sur scène",
+  "remindMe": "Me rappeler",
+  "reminderOn": "Rappel mis",
+  "reminderSetRecital": "On vous préviendra 10 minutes avant.",
+  "reminderSetEvent": "On vous préviendra 30 minutes avant, à votre heure.",
+  "toursTitle": "Tournées",
+  "toursHint": "Les villes et les daaras visités pour découvrir des voix.",
+  "toursEmpty": "Aucune tournée publiée pour l'instant.",
+  "tourStops": "{count} étapes",
+  "@tourStops": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tourVoices": "{count} voix entendues",
+  "@tourVoices": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tourStopUpcoming": "À venir",
+  "tourStopTalents": "Talents découverts",
+  "tourStopNoNames": "Les voix d'enfants ne sont jamais nommées.",
+  "tourStopEvent": "Voir l'événement",
+  "tourAbroad": "Ailleurs dans le monde",
+  "exploreTours": "Tournées",
+  "exploreToursHint": "La carte des villes visitées"
 }

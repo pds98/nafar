@@ -89,13 +89,15 @@ def purge_room_live_inputs(db: Session, limit: int = 20) -> int:
 
 
 def purge_recital_inputs(db: Session, limit: int = 20) -> int:
-    """Community recitals (Nafar Watch) are not recorded yet: their provider input is deleted once
-    the recital has ended or was cancelled."""
+    """Community recitals (Nafar Watch): the provider input (and any recording) is deleted once the
+    recital has ended or was cancelled, and its replay, if kept, has been imported (or given up)."""
     if get_settings().streaming_simulated:
         return 0
     due = db.execute(select(Recital.id, Recital.provider_ref).where(
         Recital.provider == "cloudflare", Recital.status.in_((RecitalStatus.ENDED, RecitalStatus.CANCELLED)),
-        Recital.provider_purged_at.is_(None)).limit(limit)).all()
+        Recital.provider_purged_at.is_(None),
+        (Recital.keep_replay.is_(False)) | (Recital.status == RecitalStatus.CANCELLED)
+        | (Recital.replay_state.in_(("imported", "none", "failed")))).limit(limit)).all()
     db.rollback()
     n = 0
     for recital_id, ref in due:

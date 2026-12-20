@@ -12,9 +12,13 @@ import 'package:nafar/features/live/data/live_player.dart';
 import 'package:nafar/features/talents/data/tus_uploader.dart';
 import 'package:nafar/features/watch/application/watch_controllers.dart';
 import 'package:nafar/features/watch/data/watch_repository.dart';
+import 'package:nafar/features/watch/data/webrtc_live.dart';
+import 'package:nafar/core/models/live.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 import 'package:nafar/features/watch/presentation/create_recital_screen.dart';
 import 'package:nafar/features/watch/presentation/explore_screen.dart';
 import 'package:nafar/features/watch/presentation/feed_screen.dart';
+import 'package:nafar/features/watch/presentation/live_hub_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
 import 'package:nafar/features/watch/presentation/recital_screen.dart';
 import 'package:nafar/features/watch/presentation/regie_screen.dart';
@@ -22,7 +26,10 @@ import 'package:nafar/features/watch/presentation/regie_screen.dart';
 import 'helpers.dart';
 
 // All data below is fictional.
-WatchClip _clip(String id, {bool minor = false, int likes = 3}) => WatchClip.fromJson(<String, dynamic>{
+WatchClip _clip(String id, {bool minor = false, int likes = 3}) =>
+    WatchClip.fromJson(_clipJson(id, minor: minor, likes: likes));
+
+Map<String, dynamic> _clipJson(String id, {bool minor = false, int likes = 3}) => <String, dynamic>{
       'id': id,
       'author_id': 'u-$id',
       'author_name': 'Moussa Démo',
@@ -40,7 +47,7 @@ WatchClip _clip(String id, {bool minor = false, int likes = 3}) => WatchClip.fro
       'views': 12,
       'likes': likes,
       'comments': 0,
-    });
+    };
 
 Recital _recital({
   String status = 'live',
@@ -49,6 +56,12 @@ Recital _recital({
   bool host = false,
   int capacity = 50,
   int? taken = 10,
+  bool simulated = true,
+  String broadcast = 'phone',
+  bool keepReplay = false,
+  String? replayClip,
+  Map<String, dynamic> extra = const <String, dynamic>{},
+  String? replayState,
 }) =>
     Recital.fromJson(<String, dynamic>{
       'id': 'rc1',
@@ -72,7 +85,12 @@ Recital _recital({
       'my_seat': seat,
       'can_host': host,
       'can_moderate': host,
-      'simulated': true,
+      'simulated': simulated,
+      'broadcast': broadcast,
+      'keep_replay': keepReplay,
+      'replay_clip_id': replayClip,
+      'replay_state': replayState,
+      ...extra,
     });
 
 class FakeWatchRepository extends WatchRepository {
@@ -95,7 +113,11 @@ class FakeWatchRepository extends WatchRepository {
 
   @override
   Future<VersePassage> verses(
-          {required int surah, required int first, required int last, required String riwaya, required String lang}) async =>
+          {required int surah,
+          required int first,
+          required int last,
+          required String riwaya,
+          required String lang}) async =>
       VersePassage.fromJson(<String, dynamic>{
         'surah': surah,
         'name_ar': 'الملك',
@@ -171,10 +193,90 @@ class FakeWatchRepository extends WatchRepository {
     required int capacity,
     required SpeakPolicy speakPolicy,
     String description = '',
+    String broadcast = 'phone',
+    bool keepReplay = false,
   }) async {
     calls.add('create:$title:$capacity:${audience.wire}:${speakPolicy.wire}');
+    calls.add('broadcast:$broadcast:$keepReplay');
     return recitalValue;
   }
+
+  Playback? playbackValue;
+
+  @override
+  Future<Playback> playback(String id, {String? renew}) async => playbackValue!;
+
+  @override
+  Future<void> heartbeat(String id, String token) async {}
+
+  List<Highlight> highlightsValue = const <Highlight>[];
+  List<StageInvitation> invitationsValue = const <StageInvitation>[];
+  List<SurpriseCandidate> candidatesValue = const <SurpriseCandidate>[];
+
+  @override
+  Future<List<Highlight>> highlights(String id) async => highlightsValue;
+
+  @override
+  Future<List<SurpriseCandidate>> surpriseCandidates(String id) async => candidatesValue;
+
+  @override
+  Future<void> surprise(String id, String userId, {String note = ''}) async => calls.add('surprise:$userId');
+
+  @override
+  Future<void> markHighlight(String id, String title) async => calls.add('highlight:$title');
+
+  @override
+  Future<void> inviteCohost(String id, String userId) async => calls.add('cohost:$userId');
+
+  @override
+  Future<void> acceptCohost(String id) async => calls.add('cohost-accept');
+
+  @override
+  Future<void> removeCohost(String id) async => calls.add('cohost-remove');
+
+  @override
+  Future<void> acceptInvitation(String id, {bool forMinor = false}) async => calls.add('accept:$forMinor');
+
+  @override
+  Future<RecitalIngest> ingest(String id) async {
+    calls.add('ingest');
+    return RecitalIngest.fromJson(const <String, dynamic>{
+      'webrtc_url': 'https://example.test/SECRET/webRTC/publish',
+      'rtmps_url': 'rtmps://example.test/live/',
+      'rtmps_key': 'SECRETKEY',
+      'srt_url': '',
+      'srt_stream_id': '',
+      'srt_passphrase': '',
+    });
+  }
+}
+
+class FakePublisher implements WhipPublisher {
+  final calls = <String>[];
+  @override
+  MediaStream? get preview => null;
+  @override
+  Stream<Object> get errors => const Stream<Object>.empty();
+  @override
+  Future<void> open({required bool camera}) async => calls.add('open:$camera');
+  @override
+  Future<void> publish(String? whipUrl) async => calls.add('publish:$whipUrl');
+  @override
+  Future<void> setMicMuted(bool muted) async => calls.add('mute:$muted');
+  @override
+  Future<void> stop() async => calls.add('stop');
+}
+
+class FakeViewer implements WhepViewer {
+  final calls = <String>[];
+  @override
+  MediaStream? get remote => null;
+  @override
+  Stream<Object> get errors => const Stream<Object>.empty();
+  @override
+  Future<void> play(String whepUrl) async => calls.add('play:$whepUrl');
+  @override
+  Future<void> stop() async => calls.add('stop');
 }
 
 class _Academy extends AcademyRepository {
@@ -209,6 +311,7 @@ List<Override> testOverrides(FakeWatchRepository repo) => <Override>[
       livePlayerProvider.overrideWithValue(_Player()),
       clipPlayerFactoryProvider.overrideWithValue((_) => null),
       openRecitalsProvider.overrideWith((ref) => Stream<List<Recital>>.value(<Recital>[_recital()])),
+      invitationsProvider.overrideWith((ref) => Stream<List<StageInvitation>>.value(repo.invitationsValue)),
     ];
 
 Future<void> _pump(WidgetTester tester, Widget child, FakeWatchRepository repo,
@@ -343,8 +446,15 @@ void main() {
 
   testWidgets('no Hafs text under a Warsh recitation', (tester) async {
     final warsh = WatchClip.fromJson(<String, dynamic>{
-      'id': 'w', 'author_id': 'u', 'author_name': 'Démo', 'title': 'Warsh (démo)', 'riwaya': 'warsh',
-      'surah': 1, 'ayah_from': 1, 'ayah_to': 7, 'status': 'published',
+      'id': 'w',
+      'author_id': 'u',
+      'author_name': 'Démo',
+      'title': 'Warsh (démo)',
+      'riwaya': 'warsh',
+      'surah': 1,
+      'ayah_from': 1,
+      'ayah_to': 7,
+      'status': 'published',
     });
     final repo = FakeWatchRepository()..clips = <WatchClip>[warsh];
     await _pump(tester, const FeedScreen(), repo);
@@ -369,5 +479,220 @@ void main() {
     expect(find.text('Talents vérifiés'), findsOneWidget);
     expect(find.text('Talents découverts (démo)'), findsOneWidget);
     expect(find.byKey(const Key('thumb-a')), findsOneWidget);
+  });
+
+  testWidgets('régie: the host broadcasts from the phone (simulation: preview only)', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true);
+    await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whipPublisherProvider.overrideWithValue(pub)]);
+    expect(find.byKey(const Key('broadcast-simulated')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('broadcast-camera')));
+    await tester.tap(find.text('Son seul'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, <String>['open:false', 'publish:null']);
+    expect(repo.calls, isNot(contains('ingest'))); // simulated: no secret is fetched
+    await tester.ensureVisible(find.byKey(const Key('broadcast-mute')));
+    await tester.tap(find.byKey(const Key('broadcast-mute')));
+    await tester.tap(find.byKey(const Key('broadcast-stop')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, containsAll(<String>['mute:true', 'stop']));
+  });
+
+  testWidgets('régie: a real phone broadcast fetches the WHIP address', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whipPublisherProvider.overrideWithValue(pub)]);
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, <String>['open:true', 'publish:https://example.test/SECRET/webRTC/publish']);
+  });
+
+  testWidgets('régie: OBS settings with the key hidden, and the replay note', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(host: true, simulated: false, broadcast: 'encoder', keepReplay: true);
+    await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo);
+    await tester.ensureVisible(find.byKey(const Key('broadcast-encoder')));
+    await tester.tap(find.byKey(const Key('broadcast-encoder')));
+    await tester.pumpAndSettle();
+    expect(find.text('rtmps://example.test/live/'), findsOneWidget);
+    expect(find.text('SECRETKEY'), findsNothing);
+    expect(find.textContaining('vérifié par l\'équipe'), findsOneWidget);
+  });
+
+  testWidgets('recital sent from a phone plays with WebRTC', (tester) async {
+    // The Lights constellation twinkles forever: ask for reduced motion so the screen settles.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final viewer = FakeViewer();
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false)
+      ..playbackValue = Playback.fromJson(const <String, dynamic>{
+        'token': 't',
+        'expires_at': '2030-01-01T00:00:00Z',
+        'master_url': 'https://example.test/in1/webRTC/play',
+        'webrtc_url': 'https://example.test/in1/webRTC/play',
+        'renditions': <dynamic>[
+          <String, dynamic>{
+            'name': 'webrtc',
+            'kind': 'webrtc',
+            'kbps': 0,
+            'url': 'https://example.test/in1/webRTC/play'
+          },
+        ],
+        'simulated': false,
+      });
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whepViewerProvider.overrideWithValue(viewer)]);
+    await tester.tap(find.byKey(const Key('recital-listen')));
+    await tester.pumpAndSettle();
+    expect(viewer.calls, <String>['play:https://example.test/in1/webRTC/play']);
+  });
+
+  testWidgets('an ended recital links to its published replay; replays are marked in the feed', (tester) async {
+    final repo = FakeWatchRepository()..recitalValue = _recital(status: 'ended', replayClip: 'clip-r');
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    expect(find.byKey(const Key('recital-replay')), findsOneWidget);
+
+    final feedRepo = FakeWatchRepository()
+      ..clips = <WatchClip>[
+        WatchClip.fromJson(<String, dynamic>{
+          'id': 'r1',
+          'author_id': 'h1',
+          'author_name': 'Awa Démo',
+          'title': 'Veillée (démo)',
+          'riwaya': 'hafs',
+          'region': '',
+          'status': 'published',
+          'audio_only': true,
+          'views': 0,
+          'likes': 0,
+          'comments': 0,
+          'recital_id': 'rc1',
+        }),
+      ];
+    await _pump(tester, const FeedScreen(), feedRepo);
+    expect(find.text('Replay'), findsOneWidget);
+  });
+
+  testWidgets('create a recital sent from OBS with a replay', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const CreateRecitalScreen(), repo);
+    await tester.enterText(find.byKey(const Key('create-title')), 'Soirée démo');
+    await tester.ensureVisible(find.byKey(const Key('create-broadcast-encoder')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-broadcast-encoder')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('create-replay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('create-replay')));
+    final submit = find.byKey(const Key('create-submit'));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('broadcast:encoder:true'));
+  });
+
+  testWidgets('régie: Surprise from another live, a strong moment, and the co-host', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(host: true, extra: <String, dynamic>{
+        'broadcast': 'encoder',
+        'keep_replay': true,
+        'cohost_id': 'u7',
+        'cohost_name': 'Ibou Démo',
+        'cohost_accepted': true,
+      })
+      ..candidatesValue = <SurpriseCandidate>[
+        SurpriseCandidate.fromJson(const <String, dynamic>{
+          'user_id': 'u5',
+          'display_name': 'Jeune talent (démo)',
+          'region': 'Kaolack',
+          'where': 'Salon des jeunes de Kaolack (démo)',
+          'kind': 'room',
+        }),
+      ]
+      ..highlightsValue = <Highlight>[
+        Highlight.fromJson(const <String, dynamic>{
+          'id': 'h1',
+          'title': 'Al-Mulk 1 (démo)',
+          'at_s': 75,
+          'duration_s': 60,
+          'state': 'marked'
+        }),
+      ];
+    await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo);
+    expect(find.text('Ibou Démo co-anime avec vous'), findsOneWidget);
+    expect(find.text('01:15 · Sera coupé du replay'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('regie-surprise')));
+    await tester.pumpAndSettle();
+    expect(find.text('Salon des jeunes de Kaolack (démo) · Kaolack'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('surprise-invite-u5')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('surprise:u5'));
+    await tester.tap(find.byKey(const Key('regie-highlight')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('highlight-title')), 'Ya-Sin, la fin');
+    await tester.tap(find.byKey(const Key('highlight-save')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('highlight:Ya-Sin, la fin'));
+    await tester.tap(find.byKey(const Key('regie-cohost-remove')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('cohost-remove'));
+  });
+
+  testWidgets('a Surprise guest without a place sees the invitation and accepts for a child', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(seat: null, extra: <String, dynamic>{
+        'my_speak_status': 'invited',
+        'my_surprise_from': 'Salon des jeunes de Kaolack (démo)',
+        'my_invite_note': 'Venez réciter Al-Mulk',
+      });
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    expect(find.byKey(const Key('recital-stage-invite')), findsOneWidget);
+    expect(find.byKey(const Key('recital-join')), findsNothing);
+    expect(find.textContaining('Surprise · depuis Salon des jeunes de Kaolack (démo)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('recital-accept-child')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('accept:true'));
+  });
+
+  testWidgets('co-host invitation on the recital', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(seat: null, extra: <String, dynamic>{'cohost_invited_me': true});
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    await tester.tap(find.byKey(const Key('recital-cohost-accept')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('cohost-accept'));
+  });
+
+  testWidgets('invitations wait in the Live tab', (tester) async {
+    final repo = FakeWatchRepository();
+    repo.invitationsValue = <StageInvitation>[
+      StageInvitation.fromJson(const <String, dynamic>{
+        'kind': 'surprise',
+        'recital_id': 'rc9',
+        'recital_title': 'Nuit de Saint-Louis (démo)',
+        'host_name': 'Awa Démo',
+        'surprise_from': 'Salon de Kaolack (démo)',
+      }),
+    ];
+    await _pump(tester, const LiveHubScreen(), repo);
+    expect(find.byKey(const Key('invitation-surprise-rc9')), findsOneWidget);
+    expect(find.text('Awa Démo vous invite sur scène'), findsOneWidget);
+  });
+
+  testWidgets('a highlight is badged in the feed, not as a replay', (tester) async {
+    final repo = FakeWatchRepository()
+      ..clips = <WatchClip>[
+        WatchClip.fromJson(<String, dynamic>{..._clipJson('h'), 'recital_id': 'rc1', 'kind': 'highlight'}),
+      ];
+    await _pump(tester, const FeedScreen(), repo);
+    expect(find.text('Moment fort'), findsOneWidget);
+    expect(find.text('Replay'), findsNothing);
   });
 }

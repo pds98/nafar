@@ -24,7 +24,9 @@ import '../../features/my_applications/presentation/my_applications_screen.dart'
 import '../../features/my_space/presentation/my_space_screen.dart';
 import '../../features/scan/presentation/gate_screen.dart';
 import '../../features/scan/presentation/gates_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/tours/presentation/tours_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
 import '../../features/talents/presentation/apply_talent_screen.dart';
@@ -38,6 +40,10 @@ import '../../features/watch/presentation/live_hub_screen.dart';
 import '../../features/watch/presentation/post_clip_screen.dart';
 import '../../features/watch/presentation/recital_screen.dart';
 import '../../features/watch/presentation/regie_screen.dart';
+import '../prefs/app_prefs.dart';
+import '../../features/onboarding/interests_screen.dart';
+import '../../features/onboarding/splash_screen.dart';
+import '../../features/onboarding/welcome_screen.dart';
 import 'routes.dart';
 
 export 'routes.dart';
@@ -49,6 +55,7 @@ class _AuthRefresh extends ChangeNotifier {
       authControllerProvider,
       (_, __) => notifyListeners(),
     );
+    ref.listen<AppPrefs>(appPrefsProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -56,14 +63,19 @@ class _AuthRefresh extends ChangeNotifier {
 String? authRedirect({
   required AsyncValue<bool> auth,
   required String location,
+  bool welcomeSeen = true,
+  bool interestsDone = true,
 }) {
   final isPublic = Routes.public.contains(location);
   if (auth.isLoading && !auth.hasValue) {
     return location == Routes.splash ? null : Routes.splash;
   }
   final loggedIn = auth.valueOrNull ?? false;
-  if (!loggedIn) return isPublic ? null : Routes.login;
-  if (isPublic || location == Routes.splash) return Routes.home;
+  if (!loggedIn) {
+    if (isPublic) return null;
+    return welcomeSeen ? Routes.login : Routes.welcome;
+  }
+  if (isPublic || location == Routes.splash) return interestsDone ? Routes.home : Routes.interests;
   return null;
 }
 
@@ -80,12 +92,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) => authRedirect(
       auth: ref.read(authControllerProvider),
       location: state.matchedLocation,
+      welcomeSeen: ref.read(appPrefsProvider).welcomeSeen,
+      interestsDone: ref.read(appPrefsProvider).interestsDone,
     ),
     routes: <RouteBase>[
       GoRoute(
         path: Routes.splash,
-        builder: (_, __) =>
-            const Scaffold(body: Center(child: CircularProgressIndicator())),
+        builder: (_, __) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: Routes.welcome,
+        pageBuilder: (_, __) => const NoTransitionPage<void>(child: WelcomeScreen()),
+      ),
+      GoRoute(
+        path: Routes.interests,
+        builder: (_, __) => const InterestsScreen(),
       ),
       GoRoute(
         path: Routes.login,
@@ -101,6 +122,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.register,
         builder: (_, __) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: Routes.notifications,
+        parentNavigatorKey: rootKey,
+        builder: (_, __) => const NotificationsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => HomeShell(navigationShell: shell),
@@ -120,6 +146,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'explore',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const ExploreScreen(),
+                  ),
+                  GoRoute(
+                    path: 'tours',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const ToursScreen(),
                   ),
                   GoRoute(
                     path: 'clips/:clipId',
@@ -270,6 +301,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'settings',
                     builder: (_, __) => const SettingsScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'notifications',
+                        builder: (_, __) => const NotificationSettingsScreen(),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: 'talents',

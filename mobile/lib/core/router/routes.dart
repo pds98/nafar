@@ -10,6 +10,10 @@ abstract final class Routes {
   static const passwordLogin = '/login/password';
   static const register = '/register';
 
+  /// First launch: welcome pages (before sign-in), then "what touches you" (after).
+  static const welcome = '/welcome';
+  static const interests = '/interests';
+
   // Tabs
   /// Accueil: the recitation video feed (Nafar Watch).
   static const feed = '/feed';
@@ -22,6 +26,13 @@ abstract final class Routes {
   static String watchCollection(String id, {int start = 0}) =>
       '/feed/collections/${Uri.encodeComponent(id)}${start > 0 ? '?start=$start' : ''}';
   static String watchCreator(String userId) => '/feed/creators/${Uri.encodeComponent(userId)}';
+
+  /// Tours on a map of Senegal.
+  static const tours = '/feed/tours';
+
+  /// The bell (notifications in the app) and what to hear about.
+  static const notifications = '/notifications';
+  static const notificationSettings = '/me/settings/notifications';
 
   /// Événements (Grand Théâtre, Arena… with free reservation and live gauge).
   static const events = '/events';
@@ -57,7 +68,7 @@ abstract final class Routes {
   static const gates = '/me/gates';
 
   /// Routes reachable without a session.
-  static const Set<String> public = <String>{login, passwordLogin, register};
+  static const Set<String> public = <String>{login, passwordLogin, register, welcome};
 
   static String ticket(String id) => '$tickets/${Uri.encodeComponent(id)}';
   static String gate(String eventVenueId) =>

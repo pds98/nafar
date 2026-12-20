@@ -1,0 +1,200 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/l10n/formatters.dart';
+import '../../../core/l10n/l10n.dart';
+import '../../../core/models/notifications.dart';
+import '../../../core/router/routes.dart';
+import '../../../core/theme/tokens.dart';
+import '../data/notifications_repository.dart';
+
+/// The text of a notification, in the reader's language.
+String notificationText(BuildContext context, AppNotification n) {
+  final l10n = context.l10n;
+  final title = n.p('title');
+  return switch (n.kind) {
+    'live_followed' => l10n.notifLiveFollowed(n.p('host_name'), title),
+    'clip_followed' => n.p('kind') == 'highlight'
+        ? l10n.notifHighlightFollowed(n.p('author_name'), title)
+        : l10n.notifClipFollowed(n.p('author_name'), title),
+    'reminder_recital' =>
+      n.params['live'] == true ? l10n.notifReminderRecitalLive(title) : l10n.notifReminderRecital(title),
+    'reminder_event' => l10n.notifReminderEvent(title),
+    'invitation' => switch (n.p('invitation')) {
+        'surprise' => l10n.notifInvitationSurprise(n.p('host_name'), title),
+        'cohost' => l10n.notifInvitationCohost(n.p('host_name'), title),
+        _ => l10n.notifInvitationStage(n.p('host_name'), title),
+      },
+    _ => title,
+  };
+}
+
+/// Where a notification leads, or null.
+String? notificationTarget(AppNotification n) => switch (n.kind) {
+      'live_followed' || 'reminder_recital' || 'invitation' when n.p('recital_id').isNotEmpty =>
+        Routes.watchRecital(n.p('recital_id')),
+      'clip_followed' when n.p('clip_id').isNotEmpty => Routes.watchClip(n.p('clip_id')),
+      'reminder_event' when n.p('event_id').isNotEmpty => Routes.event(n.p('event_id')),
+      _ => null,
+    };
+
+IconData _icon(AppNotification n) => switch (n.kind) {
+      'live_followed' => Icons.sensors,
+      'clip_followed' => n.p('kind') == 'highlight' ? Icons.bookmark : Icons.play_circle_outline,
+      'reminder_recital' || 'reminder_event' => Icons.alarm,
+      'invitation' => n.p('invitation') == 'surprise' ? Icons.auto_awesome : Icons.mic_none,
+      _ => Icons.notifications_none,
+    };
+
+class NotificationsScreen extends ConsumerWidget {
+  const NotificationsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final async = ref.watch(notificationsProvider);
+    final page = async.valueOrNull ?? NotificationPage.empty;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.notificationsTitle),
+        actions: <Widget>[
+          IconButton(
+            key: const Key('notifications-settings'),
+            tooltip: l10n.notifSettingsTitle,
+            icon: const Icon(Icons.tune),
+            onPressed: () => context.push(Routes.notificationSettings),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(notificationsProvider),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: NafarSpacing.md),
+          children: <Widget>[
+            if (async.isLoading && page.items.isEmpty)
+              const Padding(padding: EdgeInsets.all(NafarSpacing.xxl), child: Center(child: CircularProgressIndicator())),
+            if (!async.isLoading && page.items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(NafarSpacing.xl),
+                child: Text(l10n.notificationsEmpty,
+                    key: const Key('notifications-empty'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: NafarColors.textMuted, height: 1.45)),
+              ),
+            if (page.unread > 0)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  key: const Key('notifications-read-all'),
+                  onPressed: () async {
+                    await ref.read(notificationsRepositoryProvider).markAllRead();
+                    ref.invalidate(notificationsProvider);
+                  },
+                  child: Text(l10n.notificationsReadAll),
+                ),
+              ),
+            for (final n in page.items)
+              ListTile(
+                key: Key('notification-${n.id}'),
+                leading: CircleAvatar(
+                  backgroundColor: n.read ? NafarColors.surfaceAlt : NafarColors.primary,
+                  foregroundColor: n.read ? NafarColors.textMuted : NafarBrand.gold,
+                  child: Icon(_icon(n), size: 20),
+                ),
+                title: Text(notificationText(context, n),
+                    style: TextStyle(fontWeight: n.read ? FontWeight.w500 : FontWeight.w800, height: 1.35)),
+                subtitle: Text(Fmt.shortDateTime(context, n.createdAt.toLocal())),
+                onTap: () {
+                  final to = notificationTarget(n);
+                  if (to != null) context.push(to);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A bell with a gold dot when something is unread.
+class NotificationBell extends ConsumerWidget {
+  const NotificationBell({super.key, this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(notificationsProvider).valueOrNull?.unread ?? 0;
+    return IconButton(
+      key: const Key('notification-bell'),
+      tooltip: context.l10n.notificationsTitle,
+      onPressed: () => context.push(Routes.notifications),
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        backgroundColor: NafarBrand.gold,
+        textColor: NafarBrand.navy,
+        label: Text(unread > 9 ? '9+' : '$unread', key: const Key('notification-unread')),
+        child: Icon(unread > 0 ? Icons.notifications : Icons.notifications_none, color: color),
+      ),
+    );
+  }
+}
+
+class NotificationSettingsScreen extends ConsumerStatefulWidget {
+  const NotificationSettingsScreen({super.key});
+
+  @override
+  ConsumerState<NotificationSettingsScreen> createState() => _NotificationSettingsScreenState();
+}
+
+class _NotificationSettingsScreenState extends ConsumerState<NotificationSettingsScreen> {
+  NotificationPrefs? _prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(notificationsRepositoryProvider).prefs().then((p) {
+      if (mounted) setState(() => _prefs = p);
+    }, onError: (Object _) {
+      if (mounted) setState(() => _prefs = const NotificationPrefs());
+    });
+  }
+
+  Future<void> _save(NotificationPrefs p) async {
+    setState(() => _prefs = p);
+    try {
+      final saved = await ref.read(notificationsRepositoryProvider).savePrefs(p);
+      if (mounted) setState(() => _prefs = saved);
+    } on Object {
+      // keep the switch where the person put it; it is sent again on the next change
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final p = _prefs;
+    Widget sw(String key, String label, bool value, NotificationPrefs Function(bool) change) => SwitchListTile(
+          key: Key('notif-pref-$key'),
+          title: Text(label),
+          value: value,
+          onChanged: (v) => _save(change(v)),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.notifSettingsTitle)),
+      body: p == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.all(NafarSpacing.gutter),
+                child: Text(l10n.notifSettingsHint, style: const TextStyle(color: NafarColors.textMuted, height: 1.4)),
+              ),
+              sw('lives', l10n.notifPrefLives, p.lives, (v) => p.copyWith(lives: v)),
+              sw('clips', l10n.notifPrefClips, p.clips, (v) => p.copyWith(clips: v)),
+              sw('reminders', l10n.notifPrefReminders, p.reminders, (v) => p.copyWith(reminders: v)),
+              sw('invitations', l10n.notifPrefInvitations, p.invitations, (v) => p.copyWith(invitations: v)),
+            ]),
+    );
+  }
+}

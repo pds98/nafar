@@ -6,6 +6,11 @@ expire with NAFAR's own playback token and carry no user id. Ingest credentials 
 by NAFAR: they are fetched from Cloudflare when a stream manager asks for them.
 NAFAR is audio-first: the encoder sends the recitation with a still picture (NAFAR card), apps
 play the audio and may hide the picture.
+
+Community recitals can also be sent from the host's phone with WebRTC (WHIP); viewers then play
+them with WebRTC too (WHEP). The provider cannot record or play such inputs over HLS, so a replay
+needs an encoder (RTMPS/SRT). A recording kept for a replay is downloaded once as MP4 (signed URL),
+processed and reviewed like any video, then deleted at the provider.
 """
 
 import base64
@@ -41,6 +46,14 @@ class Ingest:
     srt_url: str
     srt_stream_id: str
     srt_passphrase: str
+    webrtc_url: str = ""  # WHIP publish URL (a credential: its secret is in the URL)
+
+
+@dataclass
+class Recording:
+    uid: str
+    ready: bool
+    duration_s: float
 
 
 class CloudflareStream:
@@ -88,9 +101,58 @@ class CloudflareStream:
 
     def ingest(self, uid: str) -> Ingest:
         r = self._call("GET", f"/live_inputs/{uid}")
-        rtmps, srt = r.get("rtmps") or {}, r.get("srt") or {}
+        rtmps, srt, rtc = r.get("rtmps") or {}, r.get("srt") or {}, r.get("webRTC") or {}
         return Ingest(rtmps.get("url", ""), rtmps.get("streamKey", ""), srt.get("url", ""),
-                      srt.get("streamId", ""), srt.get("passphrase", ""))
+                      srt.get("streamId", ""), srt.get("passphrase", ""), rtc.get("url", ""))
+
+    def whep_url(self, uid: str) -> str:
+        """WebRTC playback of a phone-sent input (the provider does not sign these)."""
+        return f"https://{self.customer}.cloudflarestream.com/{uid}/webRTC/play"
+
+    def recordings(self, uid: str) -> list[Recording]:
+        videos = self._call("GET", f"/live_inputs/{uid}/videos")
+        out = []
+        for v in videos if isinstance(videos, list) else []:
+            if not isinstance(v, dict) or not v.get("uid"):
+                continue
+            state = (v.get("status") or {}).get("state", "") if isinstance(v.get("status"), dict) else ""
+            out.append(Recording(str(v["uid"]), state == "ready" and bool(v.get("readyToStream", True)),
+                                 float(v.get("duration") or 0)))
+        return out
+
+    def request_download(self, video_uid: str) -> tuple[str, float]:
+        """Ask for (or check) the MP4 of a recording: (status, percent). Safe to call again."""
+        r = self._call("POST", f"/{video_uid}/downloads")
+        d = r.get("default") if isinstance(r, dict) else None
+        if not isinstance(d, dict):
+            raise StreamError("no download in the provider answer")
+        return str(d.get("status", "")), float(d.get("percentComplete") or 0)
+
+    def signed_download_url(self, video_uid: str, expires_at: int) -> str:
+        try:
+            key = load_signing_key(self._pem)
+            token = jwt.encode({"sub": video_uid, "kid": self.key_id, "exp": int(expires_at), "downloadable": True,
+                                "nbf": int(time.time()) - 60}, key, algorithm="RS256", headers={"kid": self.key_id})
+        except (RuntimeError, ValueError, TypeError, jwt.PyJWTError) as e:
+            raise StreamError(f"cannot sign download URL: {type(e).__name__}") from None
+        return f"https://{self.customer}.cloudflarestream.com/{token}/downloads/default.mp4"
+
+    def download(self, url: str, dest, max_bytes: int) -> int:
+        """Stream a file to `dest`; refuse anything larger than `max_bytes`."""
+        n = 0
+        try:
+            with httpx.stream("GET", url, timeout=60.0, follow_redirects=True) as resp:
+                if resp.status_code != 200:
+                    raise StreamError(f"download {resp.status_code}")
+                with open(dest, "wb") as f:
+                    for chunk in resp.iter_bytes(1 << 20):
+                        n += len(chunk)
+                        if n > max_bytes:
+                            raise StreamError("recording too large")
+                        f.write(chunk)
+        except httpx.HTTPError as e:
+            raise StreamError(f"download network error: {type(e).__name__}") from e
+        return n
 
     def purge(self, uid: str) -> None:
         """Delete the recordings of a live input, then the input itself (retention)."""

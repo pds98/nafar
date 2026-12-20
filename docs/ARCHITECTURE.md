@@ -487,3 +487,109 @@ chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/rec
 - **Limites de cette version** : le son d'un récital en direct est simulé (tonalité de test) tant que
   la diffusion réelle n'est pas branchée ; la publication depuis la caméra du téléphone (WHIP) viendra
   ensuite ; les versets ne défilent pas encore au rythme de la voix (aucun minutage par verset).
+
+## 16. Premier lancement et design en mouvement
+
+- **Pages d'accueil** (`/welcome`, appli) : quatre pages avant la connexion, sur des images d'ambiance qui
+  bougent lentement (illustrations faites pour le prototype, personne reconnaissable, aucun enfant de
+  face), avec un ciel étoilé discret. « Commencer » mène à l'inscription, « J'ai déjà un compte » à la
+  connexion. Vues une seule fois par téléphone.
+- **« Qu'est-ce qui vous touche ? »** (`/interests`) : après la première connexion, la lecture préférée
+  (Hafs, Warsh ou les deux, qui devient le filtre de départ du fil) et des centres d'intérêt (récitations,
+  jeunes talents, récitals en direct, apprendre, daaras, grandes soirées). Gardé sur le téléphone
+  seulement (`shared_preferences`, `lib/core/prefs/app_prefs.dart`), modifiable dans Réglages ; les
+  centres d'intérêt serviront aux notifications.
+- **Mouvement** : écran de démarrage animé, transitions de pages douces (zoom-fondu ; iOS garde le
+  glissement natif). Toute animation passe par `NafarMotion.of` : coupée si le téléphone demande moins
+  d'animations.
+- **Constellation des Lumières** : dans un récital, chaque Lumière devient une étoile reliée aux autres ;
+  la vôtre brille en or. Silencieuse, et immobile pendant la récitation.
+
+## 17. Vrai direct : téléphone, OBS et replays
+
+Migration `0017`, tests `tests/test_replays.py` (serveur) et `test/watch_test.dart` (appli).
+
+- **Deux façons de diffuser** (choisies à la création du récital) :
+  - **depuis le téléphone** de l'hôte (`broadcast = phone`) : WebRTC, norme WHIP pour envoyer et WHEP
+    pour regarder (Cloudflare Stream). Caméra et micro, ou le son seul. Le fournisseur ne peut ni
+    enregistrer ni servir en HLS ce type d'entrée : pas de replay.
+  - **depuis un logiciel** comme OBS (`broadcast = encoder`) : RTMPS ou SRT, lecture HLS signée.
+    Seul ce mode peut **garder un replay** (`keep_replay`).
+- **Adresse d'envoi** (`GET /recitals/{id}/ingest`) : réservée à l'hôte, lue chez le fournisseur à chaque
+  fois, jamais gardée ni mise en cache, inscrite au journal. Elle vaut un mot de passe.
+- **Lecture** : `POST /recitals/{id}/playback` donne `webrtc_url` (WHEP) pour un récital envoyé du
+  téléphone, sinon le lien HLS signé. Seules les personnes qui ont une place la reçoivent. Limite : le
+  fournisseur ne signe pas les adresses WHEP ; elles ne contiennent aucune donnée personnelle.
+- **Replay** (`app/services/replays.py`, tâche `replays` du worker) : après la fin, attendre
+  l'enregistrement, prendre le plus long, demander son MP4, le télécharger une fois (lien signé
+  `downloadable`, 6 Go au plus), puis en faire une vidéo de l'hôte (`clips.recital_id`) qui suit le
+  chemin normal : métadonnées retirées, **son seul si un enfant a été sur scène**, puis **vérification
+  par une personne** avant publication. Ensuite l'entrée et ses enregistrements sont supprimés chez le
+  fournisseur. États : `waiting`, `downloading`, `imported`, `none`, `failed`.
+- **Appli** : `lib/features/watch/data/webrtc_live.dart` (`flutter_webrtc`), panneau « Diffusion » dans
+  la régie, lecture image et son dans le récital, bouton « Voir le replay », badge « Replay » dans le fil.
+  En simulation (staging), la caméra s'allume chez l'hôte mais rien n'est envoyé.
+- **À faire avant le vrai direct** : compte Cloudflare Stream (environ 5 $ par mois plus la diffusion),
+  et sur iPhone et Android les autorisations caméra et micro quand les dossiers natifs seront générés.
+
+
+## 18. Grande soirée sans chaos
+
+Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers une salle pleine.
+
+- **Vagues d'arrivée** (`arrival_waves`, migration 0018) : l'équipe découpe l'ouverture par porte et par
+  créneau, avec une capacité par vague. À la confirmation d'une place, `app/services/night.py`
+  donne au billet la première vague qui a encore de la place (UPDATE conditionnel, jamais de
+  dépassement) ; une place rendue libère sa vague. Le billet affiche « porte B, entre 16 h et 16 h 30 ».
+- **État des portes** : calculé à partir des entrées scannées (ouvert, se remplit dès 70 %, plein dès
+  95 %). Le responsable du lieu peut forcer ouvert, plein ou fermé avec un message
+  (`PUT /event-venues/{id}/door`, permission `VENUE_REPORT`). Le forçage gagne toujours.
+- **Ce soir** (`GET /events/{id}/tonight`, public, cache 15 s, aucune donnée personnelle) : jauge par
+  lieu en pas de 5 %, « complet », centres partenaires avec écran géant (`screening`), lien du direct.
+  L'appli l'affiche sur la page de l'événement 36 h avant et 12 h après le début, se rafraîchit toutes les
+  30 s et dit clairement « sans billet, ne venez pas, regardez d'ici ou dans un centre ».
+- **Console** : sur la page d'occupation d'un lieu, gestion des vagues, des portes et de l'écran géant
+  (`NightControls`).
+
+## 19. Grande scène : co-hôte, Surprise, moments forts, Relais
+
+- **Co-hôte** (`recitals.cohost_id`, `cohost_accepted`, migration 0019) : l'hôte invite une personne qui a
+  un profil communautaire ; une fois qu'elle accepte, elle tient la régie avec lui (récitation, parole,
+  blocages, Surprise, moments forts) mais ne lance ni ne termine le récital et ne change pas les places.
+  Tout le monde voit « Animé par X avec Y ». Bloquer le co-hôte le retire.
+- **Surprise** (`speak_requests.surprise_from`) : pendant le direct, la régie voit les personnes en
+  direct en ce moment dans un salon public ou un autre récital public (par nom, jamais par audience)
+  et peut en inviter une sur scène. Rien ne se passe tant qu'elle n'accepte pas ; pour un enfant, le
+  parent accepte avec son accord et l'enfant est entendu caméra coupée. L'invité n'a pas besoin de place
+  pour regarder une fois sur scène. `GET /recitals/invitations` liste mes invitations (scène, Surprise,
+  co-animation), affichées en haut de l'onglet Live.
+- **Moments forts** (`recital_highlights`) : la régie marque un moment juste après qu'il a eu lieu
+  (30 s en arrière par défaut, 60 s de durée). Après le récital, au moment où le replay est traité, chaque
+  moment est recoupé dans la copie déjà nettoyée (`app/services/highlights.py`), devient une vidéo de
+  l'hôte (`clips.kind = highlight`) qui repasse par le traitement normal puis par la **vérification
+  humaine** avant le fil. Sans replay, les moments sont « sans replay ». Jamais choisis par les chiffres.
+- **Relais** : sur la grande scène, une route animée de ville en ville (`relay_route.dart`), la ligne dorée
+  avance jusqu'à la ville au micro ; cachée pendant la récitation et immobile si le téléphone demande
+  moins d'animations.
+
+## 20. Notifications, rappels et carte des tournées
+
+- **Notifications dans l'appli** (`notifications`, `notification_prefs`, migration 0020) : direct d'une
+  personne suivie, nouvelle vidéo validée d'une personne suivie, rappel, invitation (scène, Surprise,
+  co-animation). Une seule notification par personne, type et objet (contrainte unique). La cloche du
+  fil et de l'onglet Live montre le nombre de non lues ; Réglages > Notifications coupe chaque type.
+- **Envoi aux abonnés par lots** (`notification_fanouts`, `app/services/notify.py`) : l'API ne fait
+  qu'enregistrer « prévenir les abonnés de X » ; le worker (job `notified`) parcourt les abonnés par lots
+  de 5 000 (curseur sur l'id), en respectant les préférences. Ainsi un talent très suivi ne bloque pas
+  la requête qui lance le direct. Les récitals sur invitation ne préviennent personne.
+- **Rappels** (`reminders`) : « Me le rappeler » sur un récital prévu (10 min avant) ou un événement à
+  venir (30 min avant), et tout de suite quand le récital démarre. Purge des notifications après 60 jours.
+- **Push téléphone plus tard** : il faut l'étape App Store / Play Store (APNs, FCM). Tout est prêt côté
+  serveur ; le réglage le dit.
+- **Tournées** (`tours`, `tour_stops`, `tour_stop_talents`) : l'équipe (permission `clip:review`) crée
+  une tournée et ses étapes (ville, lieu, coordonnées, date, résumé, lien vers un événement) et relie
+  les talents rencontrés, seulement s'ils ont un profil vérifié ; un talent qui perd sa vérification
+  disparaît de la carte. Page admin `/tours`. Dans l'appli, Explorer > Tournées : carte dessinée du
+  Sénégal et de la Gambie (contours Natural Earth 1:50m, domaine public, `outline_data.dart`), route
+  dorée tracée étape après étape (immobile si le téléphone demande moins d'animations), étapes à
+  l'étranger listées à part. Ordre des étapes = dates, jamais un classement.

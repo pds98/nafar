@@ -30,6 +30,8 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
   String _riwaya = 'hafs';
   RecitalAudience _audience = RecitalAudience.public;
   SpeakPolicy _speak = SpeakPolicy.request;
+  String _broadcast = 'phone';
+  bool _replay = false;
   bool _sending = false;
   Object? _error;
 
@@ -74,6 +76,8 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
             audience: _audience,
             capacity: _cap!,
             speakPolicy: _speak,
+            broadcast: _broadcast,
+            keepReplay: _broadcast == 'encoder' && _replay,
           );
       ref.invalidate(myRecitalsProvider);
       if (mounted) context.pushReplacement(Routes.watchRegie(r.id));
@@ -174,6 +178,35 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
                 SpeakPolicy.invited => l10n.createSpeakInvited,
               }),
               onChanged: (v) => setState(() => _speak = v!),
+            ),
+          const SizedBox(height: NafarSpacing.md),
+          Text(l10n.createBroadcast, style: Theme.of(context).textTheme.titleMedium),
+          RadioListTile<String>(
+            key: const Key('create-broadcast-phone'),
+            contentPadding: EdgeInsets.zero,
+            value: 'phone',
+            groupValue: _broadcast,
+            title: Text(l10n.createBroadcastPhone),
+            subtitle: Text(l10n.createBroadcastPhoneHint),
+            onChanged: (v) => setState(() => _broadcast = v!),
+          ),
+          RadioListTile<String>(
+            key: const Key('create-broadcast-encoder'),
+            contentPadding: EdgeInsets.zero,
+            value: 'encoder',
+            groupValue: _broadcast,
+            title: Text(l10n.createBroadcastEncoder),
+            subtitle: Text(l10n.createBroadcastEncoderHint),
+            onChanged: (v) => setState(() => _broadcast = v!),
+          ),
+          if (_broadcast == 'encoder')
+            SwitchListTile(
+              key: const Key('create-replay'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.createReplay),
+              subtitle: Text(l10n.createReplayHint),
+              value: _replay,
+              onChanged: (v) => setState(() => _replay = v),
             ),
           if (_error != null) WatchErrorText(_error!),
           const SizedBox(height: NafarSpacing.md),

@@ -192,6 +192,8 @@ class WatchRepository {
     required int capacity,
     required SpeakPolicy speakPolicy,
     String description = '',
+    String broadcast = 'phone',
+    bool keepReplay = false,
   }) =>
       _call(() async {
         final res = await _dio.post<Object?>('/recitals', data: <String, dynamic>{
@@ -202,8 +204,16 @@ class WatchRepository {
           'audience': audience.wire,
           'capacity': capacity,
           'speak_policy': speakPolicy.wire,
+          'broadcast': broadcast,
+          'keep_replay': keepReplay,
         });
         return Recital.fromJson(asJson(res.data));
+      });
+
+  /// Where the host sends the recital (secret). Not cached.
+  Future<RecitalIngest> ingest(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/ingest');
+        return RecitalIngest.fromJson(asJson(res.data));
       });
 
   Future<Recital> settings(String id, Map<String, dynamic> changes) => _call(() async {
@@ -250,7 +260,10 @@ class WatchRepository {
             if (forMinor) 'consent': _consent,
           }));
 
-  Future<void> acceptInvitation(String id) => _call(() => _dio.post<Object?>('${_r(id)}/speak/accept'));
+  /// For a child: the parent or guardian accepts, with consent (heard with the camera off).
+  Future<void> acceptInvitation(String id, {bool forMinor = false}) => _call(() => _dio.post<Object?>(
+      '${_r(id)}/speak/accept',
+      data: forMinor ? <String, dynamic>{'for_minor': true, 'consent': _consent} : null));
   Future<void> stopSpeaking(String id) => _call(() => _dio.delete<Object?>('${_r(id)}/speak'));
 
   Future<List<Speaker>> speakers(String id) => _call(() async {
@@ -287,6 +300,36 @@ class WatchRepository {
 
   Future<void> addModerator(String id, String userId) =>
       _call(() => _dio.post<Object?>('${_r(id)}/moderators', data: <String, dynamic>{'user_id': userId}));
+
+  // ---- main stage: co-host, Surprise, highlights
+
+  Future<List<StageInvitation>> invitations() => _call(() async {
+        final res = await _dio.get<Object?>('/recitals/invitations');
+        return asJsonList(res.data).map(StageInvitation.fromJson).toList();
+      });
+
+  Future<void> inviteCohost(String id, String userId) =>
+      _call(() => _dio.put<Object?>('${_r(id)}/cohost', data: <String, dynamic>{'user_id': userId}));
+
+  Future<void> acceptCohost(String id) => _call(() => _dio.post<Object?>('${_r(id)}/cohost/accept'));
+
+  Future<void> removeCohost(String id) => _call(() => _dio.delete<Object?>('${_r(id)}/cohost'));
+
+  Future<List<SurpriseCandidate>> surpriseCandidates(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/surprise/candidates');
+        return asJsonList(res.data).map(SurpriseCandidate.fromJson).toList();
+      });
+
+  Future<void> surprise(String id, String userId, {String note = ''}) => _call(() => _dio
+      .post<Object?>('${_r(id)}/surprise', data: <String, dynamic>{'user_id': userId, 'note': note}));
+
+  Future<List<Highlight>> highlights(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/highlights');
+        return asJsonList(res.data).map(Highlight.fromJson).toList();
+      });
+
+  Future<void> markHighlight(String id, String title) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/highlights', data: <String, dynamic>{'title': title}));
 }
 
 final watchRepositoryProvider = Provider<WatchRepository>((ref) => WatchRepository(ref.watch(dioProvider)));

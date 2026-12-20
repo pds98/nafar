@@ -6,6 +6,7 @@ import { api, type OccupancyOut as Occupancy } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { ErrorAlert } from "@/components/ErrorAlert";
 import { ScanConflicts } from "@/components/ScanConflicts";
+import { NightControls } from "@/components/NightControls";
 
 const POLL_MS = 10_000;
 
@@ -190,6 +191,7 @@ export default function OccupancyPage() {
             </div>
           </section>
 
+          <NightControls eventVenueId={id} />
           <ScanConflicts eventVenueId={id} />
           <section className="card">
             <h2>À distance</h2>

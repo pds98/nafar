@@ -26,6 +26,7 @@ from app.models import (
     PledgeStatus,
     PostStatus,
     RecitalAudience,
+    RecitalBroadcast,
     RecitalStatus,
     RelayStatus,
     ReportReason,
@@ -359,6 +360,10 @@ class TicketOut(BaseModel):
     qr_payload: str
     # 8-character code sent by SMS, valid for the whole party (one entry per person).
     backup_code: str | None = None
+    # Arrival wave: come to this gate in this time slot (None: at the opening).
+    arrival_gate: str | None = None
+    arrival_from: datetime | None = None
+    arrival_until: datetime | None = None
 
 
 # ---------------------------------------------------------------- allocation
@@ -476,6 +481,63 @@ class SigningKeyOut(BaseModel):
     public_key: str  # base64url, raw 32 bytes
 
 
+class WaveIn(BaseModel):
+    gate: str = Field(min_length=1, max_length=40)
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    capacity: int = Field(ge=1, le=100000)
+
+
+class WaveOut(ORM):
+    id: uuid.UUID
+    gate: str
+    starts_at: datetime
+    ends_at: datetime
+    capacity: int
+    assigned: int
+
+
+class DoorIn(BaseModel):
+    """`auto`: computed from the people inside. Otherwise the venue team decides."""
+
+    status: Literal["auto", "open", "full", "closed"]
+    message: str = Field(default="", max_length=280)
+
+
+class ScreeningIn(BaseModel):
+    screening: bool
+
+
+class TonightVenueOut(BaseModel):
+    """Aggregates only: never a name or a ticket."""
+
+    event_venue_id: uuid.UUID
+    session_id: uuid.UUID | None
+    name: str
+    city: str
+    region: str
+    kind: str
+    latitude: float | None
+    longitude: float | None
+    screening: bool  # partner centre with a giant screen
+    door: Literal["open", "filling", "full", "closed"]
+    door_setting: Literal["auto", "open", "full", "closed"] = "auto"  # set by the venue team, or automatic
+    sold_out: bool  # every seat is taken: without a ticket, do not come
+    fill_percent: int  # people inside, in steps of 5 %
+    message: str
+    updated_at: datetime | None
+
+
+class TonightOut(BaseModel):
+    event_id: uuid.UUID
+    title: str
+    starts_at: datetime
+    venues: list[TonightVenueOut]
+    remote_enabled: bool
+    live_session_id: uuid.UUID | None  # "watch from here"
+    live_on_air: bool
+
+
 class OccupancyOut(BaseModel):
     event_venue_id: uuid.UUID
     approved_capacity: int
@@ -565,11 +627,12 @@ class IngestOut(BaseModel):
     srt_url: str
     srt_stream_id: str
     srt_passphrase: str
+    webrtc_url: str = ""  # WHIP: the host's phone publishes here (recitals sent from the app)
 
 
 class RenditionOut(BaseModel):
     name: str
-    kind: Literal["audio", "video"]
+    kind: Literal["audio", "video", "webrtc"]
     kbps: int
     url: str
 
@@ -582,6 +645,7 @@ class PlaybackOut(BaseModel):
     master_url: str
     renditions: list[RenditionOut]
     simulated: bool
+    webrtc_url: str | None = None  # WHEP: set when the host sends from their phone (play with WebRTC)
 
 
 class PlaybackIn(BaseModel):
@@ -1378,6 +1442,8 @@ class ClipOut(BaseModel):
     can_manage: bool
     published_at: datetime | None
     created_at: datetime
+    recital_id: uuid.UUID | None = None  # the replay (or a highlight) of this recital
+    kind: Literal["upload", "replay", "highlight"] = "upload"
 
 
 class ClipCreatedOut(BaseModel):
@@ -1444,6 +1510,8 @@ class RecitalIn(BaseModel):
     audience: RecitalAudience = RecitalAudience.PUBLIC
     capacity: int = Field(ge=1, le=50000)
     speak_policy: SpeakPolicy = SpeakPolicy.REQUEST
+    broadcast: RecitalBroadcast = RecitalBroadcast.PHONE
+    keep_replay: bool = False  # encoder only: recorded, then reviewed by the team before publication
 
 
 class RecitalSettingsIn(BaseModel):
@@ -1488,6 +1556,17 @@ class RecitalOut(BaseModel):
     started_at: datetime | None
     ended_at: datetime | None
     simulated: bool
+    broadcast: RecitalBroadcast = RecitalBroadcast.PHONE
+    keep_replay: bool = False
+    replay_state: str | None = None  # host and moderators only
+    replay_clip_id: uuid.UUID | None = None  # once the team published the replay
+    cohost_id: uuid.UUID | None = None  # shown to everyone once accepted; to the host and invitee before
+    cohost_name: str = ""
+    cohost_accepted: bool = False
+    is_cohost: bool = False  # I am the accepted co-host
+    cohost_invited_me: bool = False  # the host asked me to co-host, waiting for my answer
+    my_invite_note: str = ""  # the host's word with my invitation to the stage
+    my_surprise_from: str = ""  # my invitation (or my place on stage) is a Surprise from there
 
 
 class RecitalJoinIn(BaseModel):
@@ -1511,6 +1590,7 @@ class SpeakerOut(BaseModel):
     status: SpeakStatus
     muted: bool
     created_at: datetime
+    surprise_from: str = ""  # a Surprise: where they were when invited
 
 
 class SpeakActionIn(BaseModel):
@@ -1520,6 +1600,54 @@ class SpeakActionIn(BaseModel):
 class InviteSpeakerIn(BaseModel):
     user_id: uuid.UUID
     note: str = Field(default="", max_length=200)
+
+
+class CohostIn(BaseModel):
+    user_id: uuid.UUID
+
+
+class SurpriseCandidateOut(BaseModel):
+    """Someone live right now elsewhere (a public community room or another public recital)."""
+
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+    where: str  # "Salon des jeunes de Kaolack", a recital title...
+    kind: Literal["room", "recital"]
+
+
+class SurpriseIn(BaseModel):
+    user_id: uuid.UUID
+    note: str = Field(default="", max_length=200)
+
+
+class InvitationOut(BaseModel):
+    """An invitation waiting for my answer: to the stage (Surprise or not) or to co-host."""
+
+    kind: Literal["stage", "surprise", "cohost"]
+    recital_id: uuid.UUID
+    recital_title: str
+    host_name: str
+    status: RecitalStatus
+    note: str
+    surprise_from: str
+    created_at: datetime
+
+
+class HighlightIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    back_s: int = Field(default=30, ge=0, le=180)  # the moment started this long ago
+    duration_s: int = Field(default=60, ge=10, le=180)
+
+
+class HighlightOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    at_s: int
+    duration_s: int
+    state: Literal["marked", "cut", "skipped", "failed"]
+    clip_id: uuid.UUID | None
+    created_at: datetime
 
 
 class AudienceMemberOut(BaseModel):
@@ -1581,3 +1709,91 @@ class CollectionOut(BaseModel):
     active: bool
     clips: int
     preview: list[ClipOut]
+
+
+# --- Notifications and tours -------------------------------------------------------------------
+
+
+class NotificationOut(BaseModel):
+    """Written in the reader's language by the app, from `kind` and `params`."""
+
+    id: uuid.UUID
+    kind: Literal["live_followed", "clip_followed", "reminder_recital", "reminder_event", "invitation"]
+    params: dict
+    read: bool
+    created_at: datetime
+
+
+class NotificationPageOut(BaseModel):
+    unread: int
+    items: list[NotificationOut]
+
+
+class NotificationReadIn(BaseModel):
+    ids: list[uuid.UUID] | None = Field(default=None, max_length=200)  # None: all
+
+
+class NotificationPrefsIO(BaseModel):
+    lives: bool = True
+    clips: bool = True
+    reminders: bool = True
+    invitations: bool = True
+
+
+class ReminderOut(BaseModel):
+    target_kind: Literal["recital", "event"]
+    target_id: uuid.UUID
+    remind_at: datetime
+    sent: bool
+
+
+class TourStopTalentOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+
+
+class TourStopOut(BaseModel):
+    id: uuid.UUID
+    position: int
+    city: str
+    region: str
+    country: str
+    latitude: float
+    longitude: float
+    visited_on: date | None
+    summary: str
+    talents_found: int
+    talents: list[TourStopTalentOut]
+    event_id: uuid.UUID | None
+
+
+class TourOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    description: str
+    status: Literal["draft", "published"]
+    published_at: datetime | None
+    stops: list[TourStopOut]
+    can_manage: bool
+
+
+class TourIn(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=4000)
+
+
+class TourStopIn(BaseModel):
+    city: str = Field(min_length=1, max_length=120)
+    region: str = Field(default="", max_length=120)
+    country: str = Field(default="SN", min_length=2, max_length=2, pattern="^[A-Z]{2}$")
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    visited_on: date | None = None
+    summary: str = Field(default="", max_length=2000)
+    talents_found: int = Field(default=0, ge=0, le=100000)
+    event_id: uuid.UUID | None = None
+
+
+class TourStopTalentsIn(BaseModel):
+    user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)

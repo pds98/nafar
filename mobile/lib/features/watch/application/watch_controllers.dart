@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/models/academy.dart';
@@ -8,7 +9,9 @@ import '../../../core/models/live.dart';
 import '../../../core/models/watch.dart';
 import '../../academy/data/academy_repository.dart';
 import '../../live/data/live_player.dart';
+import '../../../core/prefs/app_prefs.dart';
 import '../data/watch_repository.dart';
+import '../data/webrtc_live.dart';
 
 // ====================================================================== feed
 class FeedState {
@@ -43,9 +46,9 @@ class FeedState {
 /// The home feed: published recitations, newest first (never by popularity).
 class FeedController extends StateNotifier<FeedState> {
   /// The main feed; with [source], a fixed list (a creator's videos).
-  FeedController(this._repo, {Future<List<WatchClip>> Function()? source})
+  FeedController(this._repo, {Future<List<WatchClip>> Function()? source, FeedFilter filter = const FeedFilter()})
       : _source = source,
-        super(const FeedState()) {
+        super(FeedState(filter: filter)) {
     unawaited(load());
   }
 
@@ -135,7 +138,11 @@ class FeedController extends StateNotifier<FeedState> {
 }
 
 final feedControllerProvider =
-    StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(ref.watch(watchRepositoryProvider)));
+    StateNotifierProvider.autoDispose<FeedController, FeedState>((ref) => FeedController(
+          ref.watch(watchRepositoryProvider),
+          // The reading chosen on first launch (Hafs, Warsh or both) is the feed's starting filter.
+          filter: FeedFilter(riwaya: ref.read(appPrefsProvider).riwaya),
+        ));
 
 /// A team selection, played like the feed.
 final collectionFeedProvider = StateNotifierProvider.autoDispose.family<FeedController, FeedState, String>((ref, id) {
@@ -197,6 +204,19 @@ final openRecitalsProvider = StreamProvider.autoDispose<List<Recital>>((ref) asy
   }
 });
 
+/// Invitations waiting for my answer (to the stage, a Surprise, or to co-host), checked every 15 s.
+final invitationsProvider = StreamProvider.autoDispose<List<StageInvitation>>((ref) async* {
+  final repo = ref.watch(watchRepositoryProvider);
+  while (true) {
+    try {
+      yield await repo.invitations();
+    } on Object {
+      yield const <StageInvitation>[];
+    }
+    await Future<void>.delayed(const Duration(seconds: 15));
+  }
+});
+
 final myRecitalsProvider = FutureProvider.autoDispose<List<Recital>>(
     (ref) => ref.watch(watchRepositoryProvider).recitals(scope: 'hosting'));
 
@@ -218,9 +238,16 @@ class RecitalViewState {
     this.audience = const <AudienceMember>[],
     this.playing = false,
     this.starting = false,
+    this.webrtc = false,
+    this.highlights = const <Highlight>[],
     this.error,
   });
 
+  /// Strong moments marked live (staff only).
+  final List<Highlight> highlights;
+
+  /// Playing the host's phone stream with WebRTC (picture and sound), not the HLS sound.
+  final bool webrtc;
   final Recital? recital;
   final List<Speaker> speakers;
   final ChatPage? chat;
@@ -236,10 +263,14 @@ class RecitalViewState {
     List<AudienceMember>? audience,
     bool? playing,
     bool? starting,
+    bool? webrtc,
+    List<Highlight>? highlights,
     Object? error,
     bool clearError = false,
   }) =>
       RecitalViewState(
+        highlights: highlights ?? this.highlights,
+        webrtc: webrtc ?? this.webrtc,
         recital: recital ?? this.recital,
         speakers: speakers ?? this.speakers,
         chat: chat ?? this.chat,
@@ -258,11 +289,18 @@ class RecitalViewState {
 /// polling, sound (simulated stream: a test tone, never a voice), heartbeats,
 /// Light, stage, chat; host and moderator actions.
 class RecitalController extends StateNotifier<RecitalViewState> {
-  RecitalController(this._id, this._repo, this._player) : super(const RecitalViewState()) {
+  RecitalController(this._id, this._repo, this._player, [this._viewer]) : super(const RecitalViewState()) {
     unawaited(refresh());
     _poll = Timer.periodic(pollEvery, (_) => refresh());
     _errors = _player.errors.listen((_) => _patch((s) => s.copyWith(playing: false, starting: false)));
+    _rtcErrors = _viewer?.errors.listen((_) => _patch((s) => s.copyWith(playing: false, starting: false)));
   }
+
+  final WhepViewer? _viewer;
+  StreamSubscription<Object>? _rtcErrors;
+
+  /// The host's picture and sound when playing with WebRTC.
+  MediaStream? get remote => _viewer?.remote;
 
   static const pollEvery = Duration(seconds: 4);
   static const heartbeatEvery = Duration(seconds: 30);
@@ -292,11 +330,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
           _repo.speakers(_id),
           _repo.chat(_id),
           if (r.canModerate) _repo.audience(_id),
+          if (r.canModerate) _repo.highlights(_id),
         ]);
         _patch((s) => s.copyWith(
               speakers: results[0] as List<Speaker>,
               chat: results[1] as ChatPage,
               audience: r.canModerate ? results[2] as List<AudienceMember> : null,
+              highlights: r.canModerate ? results[3] as List<Highlight> : null,
             ));
       }
       if (mounted && !r.onAir && state.playing) await stop();
@@ -330,8 +370,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
       final pb = await _repo.playback(_id, renew: _playback?.token);
       if (!mounted) return;
       _playback = pb;
-      await _player.play(pb.rendition(kbps).url);
-      _patch((s) => s.copyWith(playing: true, starting: false));
+      final rtc = pb.webrtcUrl;
+      if (rtc != null && _viewer != null) {
+        await _viewer.play(rtc);
+      } else {
+        await _player.play(pb.rendition(kbps).url);
+      }
+      _patch((s) => s.copyWith(playing: true, starting: false, webrtc: rtc != null && _viewer != null));
       unawaited(_beat());
       _heartbeat?.cancel();
       _heartbeat = Timer.periodic(heartbeatEvery, (_) => _beat());
@@ -353,13 +398,20 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   Future<void> stop() async {
     _heartbeat?.cancel();
     await _player.stop();
-    _patch((s) => s.copyWith(playing: false));
+    await _viewer?.stop();
+    _patch((s) => s.copyWith(playing: false, webrtc: false));
   }
+
+  /// Host only: where to send the recital (read when needed, never kept).
+  Future<RecitalIngest> ingest() => _repo.ingest(_id);
 
   Future<void> light() => _act(() => _repo.light(_id));
   Future<void> askToSpeak({String note = '', bool forMinor = false}) =>
       _act(() => _repo.askToSpeak(_id, note: note, forMinor: forMinor));
-  Future<void> acceptInvitation() => _act(() => _repo.acceptInvitation(_id));
+  Future<void> acceptInvitation({bool forMinor = false}) =>
+      _act(() => _repo.acceptInvitation(_id, forMinor: forMinor));
+  Future<void> acceptCohost() => _act(() => _repo.acceptCohost(_id));
+  Future<void> leaveCohost() => _act(() => _repo.removeCohost(_id));
   Future<void> stopSpeaking() => _act(() => _repo.stopSpeaking(_id));
 
   Future<bool> sendChat(String body) async {
@@ -391,17 +443,27 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   Future<void> settings(Map<String, dynamic> changes) => _act(() => _repo.settings(_id, changes));
   Future<void> newInviteCode() => _act(() => _repo.newInviteCode(_id));
 
+  // main stage
+  Future<void> inviteCohost(String userId) => _act(() => _repo.inviteCohost(_id, userId));
+  Future<void> removeCohost() => _act(() => _repo.removeCohost(_id));
+  Future<List<SurpriseCandidate>> surpriseCandidates() => _repo.surpriseCandidates(_id);
+  Future<void> surprise(String userId) => _act(() => _repo.surprise(_id, userId));
+  Future<void> markHighlight(String title) => _act(() => _repo.markHighlight(_id, title));
+
   @override
   void dispose() {
     _poll?.cancel();
     _heartbeat?.cancel();
     unawaited(_errors?.cancel());
+    unawaited(_rtcErrors?.cancel());
     unawaited(_player.stop());
+    unawaited(_viewer?.stop());
     super.dispose();
   }
 }
 
 final recitalControllerProvider =
     StateNotifierProvider.autoDispose.family<RecitalController, RecitalViewState, String>(
-  (ref, id) => RecitalController(id, ref.watch(watchRepositoryProvider), ref.watch(livePlayerProvider)),
+  (ref, id) => RecitalController(
+      id, ref.watch(watchRepositoryProvider), ref.watch(livePlayerProvider), ref.watch(whepViewerProvider)),
 );

@@ -20,3 +20,8 @@ def test_seed_fills_feed_and_live(client, monkeypatch):
     recitals = client.get("/recitals", headers=viewer.h).json()
     assert any(r["status"] == "live" for r in recitals)
     assert all(r["audience"] != "invite" for r in recitals)  # invitation-only stays hidden
+
+    tours = client.get("/tours", headers=viewer.h).json()
+    assert len(tours) == 1 and len(tours[0]["stops"]) == len(seed_watch_demo.TOUR_STOPS)
+    named = [t["display_name"] for s in tours[0]["stops"] for t in s["talents"]]
+    assert named == ["Aïssatou Ba (démo)", "Moussa Diop (démo)"]  # verified talents only

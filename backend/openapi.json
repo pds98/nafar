@@ -11242,6 +11242,37 @@
     }
    }
   },
+  "/recitals/invitations": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "My Invitations",
+    "description": "Invitations waiting for my answer: to the stage (a Surprise or not) and to co-host.",
+    "operationId": "my_invitations_recitals_invitations_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/InvitationOut"
+         },
+         "type": "array",
+         "title": "Response My Invitations Recitals Invitations Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/recitals/{recital_id}": {
    "get": {
     "tags": [
@@ -11649,6 +11680,55 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/ingest": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Ingest",
+    "description": "Where the host sends the recital: the WHIP address for the phone, or encoder settings.\nHost only, read from the provider each time (never stored), audited. Secret: like a password.",
+    "operationId": "ingest_recitals__recital_id__ingest_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestOut"
         }
        }
       }
@@ -12732,6 +12812,424 @@
     }
    }
   },
+  "/recitals/{recital_id}/cohost": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Invite Cohost",
+    "description": "The host asks someone with a community profile to co-host; they accept or decline.",
+    "operationId": "invite_cohost_recitals__recital_id__cohost_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CohostIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Remove Cohost",
+    "description": "The host withdraws the co-host, or the co-host (invited or not) steps down.",
+    "operationId": "remove_cohost_recitals__recital_id__cohost_delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/cohost/accept": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Accept Cohost",
+    "operationId": "accept_cohost_recitals__recital_id__cohost_accept_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/surprise/candidates": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Surprise Candidates",
+    "operationId": "surprise_candidates_recitals__recital_id__surprise_candidates_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/SurpriseCandidateOut"
+         },
+         "title": "Response Surprise Candidates Recitals  Recital Id  Surprise Candidates Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/surprise": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Surprise",
+    "description": "Invite on stage someone live elsewhere right now. Nothing happens until they accept.",
+    "operationId": "surprise_recitals__recital_id__surprise_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SurpriseIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpeakerOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/highlights": {
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Mark Highlight",
+    "description": "Mark a strong moment that just happened. Cut later from the replay, reviewed before the feed.",
+    "operationId": "mark_highlight_recitals__recital_id__highlights_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HighlightIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HighlightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Highlights",
+    "operationId": "highlights_recitals__recital_id__highlights_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/HighlightOut"
+         },
+         "title": "Response Highlights Recitals  Recital Id  Highlights Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/highlights/{highlight_id}": {
+   "delete": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Delete Highlight",
+    "operationId": "delete_highlight_recitals__recital_id__highlights__highlight_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     },
+     {
+      "name": "highlight_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Highlight Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/quran/verses": {
    "get": {
     "tags": [
@@ -12807,6 +13305,1181 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/VersesOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/events/{event_id}/tonight": {
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Tonight",
+    "description": "Public and without personal data: is there room, should I come, where else can I watch.",
+    "operationId": "tonight_events__event_id__tonight_get",
+    "parameters": [
+     {
+      "name": "event_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/waves": {
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "List Waves",
+    "operationId": "list_waves_event_venues__event_venue_id__waves_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/WaveOut"
+         },
+         "title": "Response List Waves Event Venues  Event Venue Id  Waves Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Add Wave",
+    "operationId": "add_wave_event_venues__event_venue_id__waves_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WaveIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaveOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/waves/{wave_id}": {
+   "delete": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Delete Wave",
+    "operationId": "delete_wave_event_venues__event_venue_id__waves__wave_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     },
+     {
+      "name": "wave_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Wave Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/door": {
+   "put": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Set Door",
+    "description": "The venue team says \"full\" or \"closed\" (or goes back to automatic), with a short message.",
+    "operationId": "set_door_event_venues__event_venue_id__door_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DoorIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Get Door",
+    "description": "What everyone sees for this venue (public aggregates, like /events/{id}/tonight).",
+    "operationId": "get_door_event_venues__event_venue_id__door_get",
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TonightVenueOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/event-venues/{event_venue_id}/screening": {
+   "put": {
+    "tags": [
+     "night"
+    ],
+    "summary": "Set Screening",
+    "operationId": "set_screening_event_venues__event_venue_id__screening_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "event_venue_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Event Venue Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScreeningIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScreeningIn"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications": {
+   "get": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Notifications",
+    "operationId": "notifications_notifications_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationPageOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/notifications/read": {
+   "post": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Mark Read",
+    "operationId": "mark_read_notifications_read_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotificationReadIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/notifications/prefs": {
+   "get": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Get Prefs",
+    "operationId": "get_prefs_notifications_prefs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationPrefsIO"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "put": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Put Prefs",
+    "operationId": "put_prefs_notifications_prefs_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NotificationPrefsIO"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NotificationPrefsIO"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/reminders": {
+   "get": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Reminders",
+    "operationId": "reminders_reminders_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ReminderOut"
+         },
+         "type": "array",
+         "title": "Response Reminders Reminders Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/reminders/{kind}/{target_id}": {
+   "put": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Set Reminder",
+    "operationId": "set_reminder_reminders__kind___target_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "target_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Target Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReminderOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Delete Reminder",
+    "operationId": "delete_reminder_reminders__kind___target_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "target_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Target Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours": {
+   "get": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Tours",
+    "description": "Newest first. Drafts for the team only.",
+    "operationId": "tours_tours_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/TourOut"
+         },
+         "type": "array",
+         "title": "Response Tours Tours Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Create Tour",
+    "operationId": "create_tour_tours_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TourIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/tours/{tour_id}": {
+   "get": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Tour",
+    "operationId": "tour_tours__tour_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Update Tour",
+    "operationId": "update_tour_tours__tour_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TourIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours/{tour_id}/publish": {
+   "post": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Publish",
+    "operationId": "publish_tours__tour_id__publish_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours/{tour_id}/unpublish": {
+   "post": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Unpublish",
+    "operationId": "unpublish_tours__tour_id__unpublish_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours/{tour_id}/stops": {
+   "post": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Add Stop",
+    "operationId": "add_stop_tours__tour_id__stops_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TourStopIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours/{tour_id}/stops/{stop_id}": {
+   "put": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Update Stop",
+    "operationId": "update_stop_tours__tour_id__stops__stop_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     },
+     {
+      "name": "stop_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Stop Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TourStopIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Delete Stop",
+    "operationId": "delete_stop_tours__tour_id__stops__stop_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     },
+     {
+      "name": "stop_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Stop Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tours/{tour_id}/stops/{stop_id}/talents": {
+   "put": {
+    "tags": [
+     "tours"
+    ],
+    "summary": "Set Talents",
+    "description": "Name the verified talents discovered at this stop (adults with a verified profile only).",
+    "operationId": "set_talents_tours__tour_id__stops__stop_id__talents_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tour_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Tour Id"
+      }
+     },
+     {
+      "name": "stop_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Stop Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TourStopTalentsIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TourOut"
         }
        }
       }
@@ -14134,6 +15807,28 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "recital_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recital Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "upload",
+       "replay",
+       "highlight"
+      ],
+      "title": "Kind",
+      "default": "upload"
      }
     },
     "type": "object",
@@ -14223,6 +15918,20 @@
      "removed"
     ],
     "title": "ClipStatus"
+   },
+   "CohostIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "CohostIn"
    },
    "CollectionIn": {
     "properties": {
@@ -15922,6 +17631,32 @@
     ],
     "title": "DecisionIn"
    },
+   "DoorIn": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "open",
+       "full",
+       "closed"
+      ],
+      "title": "Status"
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 280,
+      "title": "Message",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "DoorIn",
+    "description": "`auto`: computed from the people inside. Otherwise the venue team decides."
+   },
    "DrawIn": {
     "properties": {
      "public_entropy": {
@@ -16598,6 +18333,94 @@
     ],
     "title": "HeartbeatIn"
    },
+   "HighlightIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "back_s": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 0.0,
+      "title": "Back S",
+      "default": 30
+     },
+     "duration_s": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 10.0,
+      "title": "Duration S",
+      "default": 60
+     }
+    },
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "HighlightIn"
+   },
+   "HighlightOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "at_s": {
+      "type": "integer",
+      "title": "At S"
+     },
+     "duration_s": {
+      "type": "integer",
+      "title": "Duration S"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "marked",
+       "cut",
+       "skipped",
+       "failed"
+      ],
+      "title": "State"
+     },
+     "clip_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clip Id"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "at_s",
+     "duration_s",
+     "state",
+     "clip_id",
+     "created_at"
+    ],
+    "title": "HighlightOut"
+   },
    "ImpactSummaryOut": {
     "properties": {
      "daaras": {
@@ -16653,6 +18476,11 @@
      "srt_passphrase": {
       "type": "string",
       "title": "Srt Passphrase"
+     },
+     "webrtc_url": {
+      "type": "string",
+      "title": "Webrtc Url",
+      "default": ""
      }
     },
     "type": "object",
@@ -16665,6 +18493,61 @@
     ],
     "title": "IngestOut",
     "description": "Where the venue's encoder sends the live (secret: treat like a password)."
+   },
+   "InvitationOut": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "stage",
+       "surprise",
+       "cohost"
+      ],
+      "title": "Kind"
+     },
+     "recital_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Recital Id"
+     },
+     "recital_title": {
+      "type": "string",
+      "title": "Recital Title"
+     },
+     "host_name": {
+      "type": "string",
+      "title": "Host Name"
+     },
+     "status": {
+      "$ref": "#/components/schemas/RecitalStatus"
+     },
+     "note": {
+      "type": "string",
+      "title": "Note"
+     },
+     "surprise_from": {
+      "type": "string",
+      "title": "Surprise From"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "recital_id",
+     "recital_title",
+     "host_name",
+     "status",
+     "note",
+     "surprise_from",
+     "created_at"
+    ],
+    "title": "InvitationOut",
+    "description": "An invitation waiting for my answer: to the stage (Surprise or not) or to co-host."
    },
    "InviteSpeakerIn": {
     "properties": {
@@ -17715,6 +19598,119 @@
     ],
     "title": "NeedStatus"
    },
+   "NotificationOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "live_followed",
+       "clip_followed",
+       "reminder_recital",
+       "reminder_event",
+       "invitation"
+      ],
+      "title": "Kind"
+     },
+     "params": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Params"
+     },
+     "read": {
+      "type": "boolean",
+      "title": "Read"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "params",
+     "read",
+     "created_at"
+    ],
+    "title": "NotificationOut",
+    "description": "Written in the reader's language by the app, from `kind` and `params`."
+   },
+   "NotificationPageOut": {
+    "properties": {
+     "unread": {
+      "type": "integer",
+      "title": "Unread"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/NotificationOut"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "unread",
+     "items"
+    ],
+    "title": "NotificationPageOut"
+   },
+   "NotificationPrefsIO": {
+    "properties": {
+     "lives": {
+      "type": "boolean",
+      "title": "Lives",
+      "default": true
+     },
+     "clips": {
+      "type": "boolean",
+      "title": "Clips",
+      "default": true
+     },
+     "reminders": {
+      "type": "boolean",
+      "title": "Reminders",
+      "default": true
+     },
+     "invitations": {
+      "type": "boolean",
+      "title": "Invitations",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "NotificationPrefsIO"
+   },
+   "NotificationReadIn": {
+    "properties": {
+     "ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ids"
+     }
+    },
+    "type": "object",
+    "title": "NotificationReadIn"
+   },
    "OccupancyOut": {
     "properties": {
      "event_venue_id": {
@@ -17949,6 +19945,17 @@
      "simulated": {
       "type": "boolean",
       "title": "Simulated"
+     },
+     "webrtc_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Webrtc Url"
      }
     },
     "type": "object",
@@ -18233,6 +20240,15 @@
     ],
     "title": "RecitalAudience"
    },
+   "RecitalBroadcast": {
+    "type": "string",
+    "enum": [
+     "phone",
+     "encoder"
+    ],
+    "title": "RecitalBroadcast",
+    "description": "How the host sends the recital: from the app on their phone (WebRTC, not recordable),\nor from an encoder such as OBS (RTMPS/SRT, can keep a replay)."
+   },
    "RecitalIn": {
     "properties": {
      "title": {
@@ -18268,6 +20284,15 @@
      "speak_policy": {
       "$ref": "#/components/schemas/SpeakPolicy",
       "default": "request"
+     },
+     "broadcast": {
+      "$ref": "#/components/schemas/RecitalBroadcast",
+      "default": "phone"
+     },
+     "keep_replay": {
+      "type": "boolean",
+      "title": "Keep Replay",
+      "default": false
      }
     },
     "type": "object",
@@ -18471,6 +20496,80 @@
      "simulated": {
       "type": "boolean",
       "title": "Simulated"
+     },
+     "broadcast": {
+      "$ref": "#/components/schemas/RecitalBroadcast",
+      "default": "phone"
+     },
+     "keep_replay": {
+      "type": "boolean",
+      "title": "Keep Replay",
+      "default": false
+     },
+     "replay_state": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replay State"
+     },
+     "replay_clip_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Replay Clip Id"
+     },
+     "cohost_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cohost Id"
+     },
+     "cohost_name": {
+      "type": "string",
+      "title": "Cohost Name",
+      "default": ""
+     },
+     "cohost_accepted": {
+      "type": "boolean",
+      "title": "Cohost Accepted",
+      "default": false
+     },
+     "is_cohost": {
+      "type": "boolean",
+      "title": "Is Cohost",
+      "default": false
+     },
+     "cohost_invited_me": {
+      "type": "boolean",
+      "title": "Cohost Invited Me",
+      "default": false
+     },
+     "my_invite_note": {
+      "type": "string",
+      "title": "My Invite Note",
+      "default": ""
+     },
+     "my_surprise_from": {
+      "type": "string",
+      "title": "My Surprise From",
+      "default": ""
      }
     },
     "type": "object",
@@ -18845,6 +20944,40 @@
     ],
     "title": "RelayStatus"
    },
+   "ReminderOut": {
+    "properties": {
+     "target_kind": {
+      "type": "string",
+      "enum": [
+       "recital",
+       "event"
+      ],
+      "title": "Target Kind"
+     },
+     "target_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Target Id"
+     },
+     "remind_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Remind At"
+     },
+     "sent": {
+      "type": "boolean",
+      "title": "Sent"
+     }
+    },
+    "type": "object",
+    "required": [
+     "target_kind",
+     "target_id",
+     "remind_at",
+     "sent"
+    ],
+    "title": "ReminderOut"
+   },
    "RenditionOut": {
     "properties": {
      "name": {
@@ -18855,7 +20988,8 @@
       "type": "string",
       "enum": [
        "audio",
-       "video"
+       "video",
+       "webrtc"
       ],
       "title": "Kind"
      },
@@ -20029,6 +22163,19 @@
     ],
     "title": "ScopeType"
    },
+   "ScreeningIn": {
+    "properties": {
+     "screening": {
+      "type": "boolean",
+      "title": "Screening"
+     }
+    },
+    "type": "object",
+    "required": [
+     "screening"
+    ],
+    "title": "ScreeningIn"
+   },
    "SeatState": {
     "type": "string",
     "enum": [
@@ -20252,6 +22399,11 @@
       "type": "string",
       "format": "date-time",
       "title": "Created At"
+     },
+     "surprise_from": {
+      "type": "string",
+      "title": "Surprise From",
+      "default": ""
      }
     },
     "type": "object",
@@ -20411,6 +22563,65 @@
      "ayahs"
     ],
     "title": "SurahOut"
+   },
+   "SurpriseCandidateOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "where": {
+      "type": "string",
+      "title": "Where"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "room",
+       "recital"
+      ],
+      "title": "Kind"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region",
+     "where",
+     "kind"
+    ],
+    "title": "SurpriseCandidateOut",
+    "description": "Someone live right now elsewhere (a public community room or another public recital)."
+   },
+   "SurpriseIn": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Note",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id"
+    ],
+    "title": "SurpriseIn"
    },
    "TeacherProfileIn": {
     "properties": {
@@ -20701,6 +22912,41 @@
        }
       ],
       "title": "Backup Code"
+     },
+     "arrival_gate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival Gate"
+     },
+     "arrival_from": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival From"
+     },
+     "arrival_until": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arrival Until"
      }
     },
     "type": "object",
@@ -20751,6 +22997,476 @@
      "access_token"
     ],
     "title": "TokenOut"
+   },
+   "TonightOut": {
+    "properties": {
+     "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "venues": {
+      "items": {
+       "$ref": "#/components/schemas/TonightVenueOut"
+      },
+      "type": "array",
+      "title": "Venues"
+     },
+     "remote_enabled": {
+      "type": "boolean",
+      "title": "Remote Enabled"
+     },
+     "live_session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Live Session Id"
+     },
+     "live_on_air": {
+      "type": "boolean",
+      "title": "Live On Air"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_id",
+     "title",
+     "starts_at",
+     "venues",
+     "remote_enabled",
+     "live_session_id",
+     "live_on_air"
+    ],
+    "title": "TonightOut"
+   },
+   "TonightVenueOut": {
+    "properties": {
+     "event_venue_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Event Venue Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "latitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latitude"
+     },
+     "longitude": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Longitude"
+     },
+     "screening": {
+      "type": "boolean",
+      "title": "Screening"
+     },
+     "door": {
+      "type": "string",
+      "enum": [
+       "open",
+       "filling",
+       "full",
+       "closed"
+      ],
+      "title": "Door"
+     },
+     "door_setting": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "open",
+       "full",
+       "closed"
+      ],
+      "title": "Door Setting",
+      "default": "auto"
+     },
+     "sold_out": {
+      "type": "boolean",
+      "title": "Sold Out"
+     },
+     "fill_percent": {
+      "type": "integer",
+      "title": "Fill Percent"
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "updated_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Updated At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "event_venue_id",
+     "session_id",
+     "name",
+     "city",
+     "region",
+     "kind",
+     "latitude",
+     "longitude",
+     "screening",
+     "door",
+     "sold_out",
+     "fill_percent",
+     "message",
+     "updated_at"
+    ],
+    "title": "TonightVenueOut",
+    "description": "Aggregates only: never a name or a ticket."
+   },
+   "TourIn": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Description",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "title"
+    ],
+    "title": "TourIn"
+   },
+   "TourOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "published"
+      ],
+      "title": "Status"
+     },
+     "published_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published At"
+     },
+     "stops": {
+      "items": {
+       "$ref": "#/components/schemas/TourStopOut"
+      },
+      "type": "array",
+      "title": "Stops"
+     },
+     "can_manage": {
+      "type": "boolean",
+      "title": "Can Manage"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "title",
+     "description",
+     "status",
+     "published_at",
+     "stops",
+     "can_manage"
+    ],
+    "title": "TourOut"
+   },
+   "TourStopIn": {
+    "properties": {
+     "city": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "maxLength": 120,
+      "title": "Region",
+      "default": ""
+     },
+     "country": {
+      "type": "string",
+      "maxLength": 2,
+      "minLength": 2,
+      "pattern": "^[A-Z]{2}$",
+      "title": "Country",
+      "default": "SN"
+     },
+     "latitude": {
+      "type": "number",
+      "maximum": 90.0,
+      "minimum": -90.0,
+      "title": "Latitude"
+     },
+     "longitude": {
+      "type": "number",
+      "maximum": 180.0,
+      "minimum": -180.0,
+      "title": "Longitude"
+     },
+     "visited_on": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Visited On"
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 2000,
+      "title": "Summary",
+      "default": ""
+     },
+     "talents_found": {
+      "type": "integer",
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "title": "Talents Found",
+      "default": 0
+     },
+     "event_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "city",
+     "latitude",
+     "longitude"
+    ],
+    "title": "TourStopIn"
+   },
+   "TourStopOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "position": {
+      "type": "integer",
+      "title": "Position"
+     },
+     "city": {
+      "type": "string",
+      "title": "City"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     },
+     "country": {
+      "type": "string",
+      "title": "Country"
+     },
+     "latitude": {
+      "type": "number",
+      "title": "Latitude"
+     },
+     "longitude": {
+      "type": "number",
+      "title": "Longitude"
+     },
+     "visited_on": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Visited On"
+     },
+     "summary": {
+      "type": "string",
+      "title": "Summary"
+     },
+     "talents_found": {
+      "type": "integer",
+      "title": "Talents Found"
+     },
+     "talents": {
+      "items": {
+       "$ref": "#/components/schemas/TourStopTalentOut"
+      },
+      "type": "array",
+      "title": "Talents"
+     },
+     "event_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "position",
+     "city",
+     "region",
+     "country",
+     "latitude",
+     "longitude",
+     "visited_on",
+     "summary",
+     "talents_found",
+     "talents",
+     "event_id"
+    ],
+    "title": "TourStopOut"
+   },
+   "TourStopTalentOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region"
+    ],
+    "title": "TourStopTalentOut"
+   },
+   "TourStopTalentsIn": {
+    "properties": {
+     "user_ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "User Ids"
+     }
+    },
+    "type": "object",
+    "title": "TourStopTalentsIn"
    },
    "UserOut": {
     "properties": {
@@ -21130,6 +23846,81 @@
      "verses"
     ],
     "title": "VersesOut"
+   },
+   "WaveIn": {
+    "properties": {
+     "gate": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Gate"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ends At"
+     },
+     "capacity": {
+      "type": "integer",
+      "maximum": 100000.0,
+      "minimum": 1.0,
+      "title": "Capacity"
+     }
+    },
+    "type": "object",
+    "required": [
+     "gate",
+     "starts_at",
+     "ends_at",
+     "capacity"
+    ],
+    "title": "WaveIn"
+   },
+   "WaveOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "gate": {
+      "type": "string",
+      "title": "Gate"
+     },
+     "starts_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Starts At"
+     },
+     "ends_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Ends At"
+     },
+     "capacity": {
+      "type": "integer",
+      "title": "Capacity"
+     },
+     "assigned": {
+      "type": "integer",
+      "title": "Assigned"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "gate",
+     "starts_at",
+     "ends_at",
+     "capacity",
+     "assigned"
+    ],
+    "title": "WaveOut"
    }
   },
   "securitySchemes": {

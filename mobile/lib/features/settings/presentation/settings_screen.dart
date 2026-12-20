@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/l10n/locale_controller.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/data/auth_repository.dart';
@@ -50,6 +52,21 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () =>
                   ref.read(localeControllerProvider.notifier).setLocale(l),
             ),
+          const Divider(),
+          ListTile(
+            key: const Key('settings-preferences'),
+            leading: const Icon(Icons.tune),
+            title: Text(l10n.settingsPreferences),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.interests),
+          ),
+          ListTile(
+            key: const Key('settings-notifications'),
+            leading: const Icon(Icons.notifications_none),
+            title: Text(l10n.notifSettingsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.notificationSettings),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),

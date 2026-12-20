@@ -16,6 +16,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
+import '../../notifications/data/notifications_repository.dart';
 import '../data/watch_repository.dart';
 import 'verse_panel.dart';
 import 'watch_widgets.dart';
@@ -99,6 +100,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   tooltip: l10n.exploreTitle,
                   onTap: () => context.push(Routes.watchExplore),
                 ),
+                Consumer(builder: (context, ref, _) {
+                  final unread = ref.watch(notificationsProvider).valueOrNull?.unread ?? 0;
+                  return _TopIcon(
+                    key: const Key('notification-bell'),
+                    icon: unread > 0 ? Icons.notifications : Icons.notifications_none,
+                    tooltip: l10n.notificationsTitle,
+                    dot: unread > 0,
+                    onTap: () => context.push(Routes.notifications),
+                  );
+                }),
               ]),
             ),
             if (live > 0)
@@ -571,6 +582,8 @@ class _ClipPageState extends ConsumerState<ClipPage> {
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: <Widget>[
+              if (c.isReplay) GlassChip(l10n.replayBadge, icon: Icons.replay),
+              if (c.isHighlight) GlassChip(l10n.highlightBadge, icon: Icons.bookmark),
               GlassChip(riwayaLabel(c.riwaya)),
               if (c.reference != null) GlassChip(c.reference!),
               if (c.region.isNotEmpty) GlassChip(c.region, icon: Icons.place_outlined),

@@ -45,6 +45,7 @@ from app.models import (
     ConnectProfile,
     CreatorProfile,
     Follow,
+    NotificationKind,
     Riwaya,
     utcnow,
 )
@@ -69,6 +70,7 @@ from app.security import parse_playback_token, playback_token
 from app.services import clips as clip_media
 from app.services import media
 from app.services.academy import check_step, surahs
+from app.services.notify import fanout
 
 router = APIRouter(prefix="/watch", tags=["watch"])
 log = logging.getLogger("nafar.watch")
@@ -141,7 +143,8 @@ def _clips_out(db: Session, clips: list[Clip], p: Principal, request: Request) -
             poster_url=_media_url(request, c, "poster", p.id) if playable else None,
             views=views.get(c.id, 0), likes=likes.get(c.id, 0), comments=comments.get(c.id, 0),
             liked_by_me=c.id in liked, saved_by_me=c.id in saved, following_author=c.author_id in following,
-            can_manage=manage, published_at=c.published_at, created_at=c.created_at))
+            can_manage=manage, published_at=c.published_at, created_at=c.created_at, recital_id=c.recital_id,
+            kind=c.kind))
     return out
 
 
@@ -506,8 +509,13 @@ def review_clip(clip_id: uuid.UUID, data: ClipReviewIn, request: Request, p: Pri
         if clip.status != ClipStatus.PENDING_REVIEW:
             raise conflict("bad_status", f"Cannot publish a {clip.status.value} video")
         clip.status, clip.status_reason = ClipStatus.PUBLISHED, ""
+        first = clip.published_at is None
         clip.published_at = clip.published_at or now
         db.execute(delete(ClipReport).where(ClipReport.clip_id == clip.id))  # looked at again: reports closed
+        if first:
+            fanout(db, clip.author_id, NotificationKind.CLIP_FOLLOWED, f"clip:{clip.id}", {
+                "clip_id": str(clip.id), "title": clip.title, "kind": clip.kind,
+                "author_name": _names(db, {clip.author_id}).get(clip.author_id, "")})
     elif data.decision == "reject":
         if clip.status != ClipStatus.PENDING_REVIEW:
             raise conflict("bad_status", f"Cannot reject a {clip.status.value} video")

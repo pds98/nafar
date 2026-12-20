@@ -35,6 +35,23 @@ class ExploreScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.only(bottom: NafarSpacing.xxl),
           children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.gutter, 0),
+              child: Material(
+                color: NafarColors.primary,
+                borderRadius: BorderRadius.circular(NafarRadius.card),
+                child: ListTile(
+                  key: const Key('explore-tours'),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(NafarRadius.card)),
+                  leading: const Icon(Icons.map_outlined, color: NafarBrand.gold),
+                  title: Text(l10n.exploreTours,
+                      style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
+                  subtitle: Text(l10n.exploreToursHint, style: const TextStyle(color: NafarColors.onStageMuted)),
+                  trailing: const Icon(Icons.chevron_right, color: NafarBrand.ivory),
+                  onTap: () => context.push(Routes.tours),
+                ),
+              ),
+            ),
             if (talents.isNotEmpty) ...<Widget>[
               _Heading(l10n.exploreTalents),
               SizedBox(

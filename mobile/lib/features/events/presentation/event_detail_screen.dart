@@ -13,6 +13,8 @@ import '../data/events_repository.dart';
 import 'apply_sheet.dart';
 import 'countdown.dart';
 import 'event_status_l10n.dart';
+import '../../notifications/presentation/remind_button.dart';
+import 'tonight_panel.dart';
 
 class EventDetailScreen extends ConsumerWidget {
   const EventDetailScreen({super.key, required this.eventId});
@@ -96,6 +98,16 @@ class _EventDetailBody extends StatelessWidget {
         const SizedBox(height: NafarSpacing.lg),
         if (startsAt != null && event.status != EventStatus.cancelled)
           Countdown(target: startsAt),
+        if (startsAt != null && event.status != EventStatus.cancelled && startsAt.isAfter(DateTime.now())) ...<Widget>[
+          const SizedBox(height: NafarSpacing.sm),
+          Align(alignment: AlignmentDirectional.centerStart, child: RemindButton(kind: 'event', id: event.id)),
+        ],
+        // The night: door status, fill, "do not come", where else to watch (from the day before).
+        if (startsAt != null &&
+            event.status != EventStatus.cancelled &&
+            startsAt.difference(DateTime.now()).inHours < 36 &&
+            DateTime.now().difference(startsAt).inHours < 12)
+          TonightPanel(eventId: event.id),
         if (event.description != null &&
             event.description!.isNotEmpty) ...<Widget>[
           const SizedBox(height: NafarSpacing.lg),
