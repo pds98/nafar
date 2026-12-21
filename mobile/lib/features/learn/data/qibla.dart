@@ -1,0 +1,89 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_compass/flutter_compass.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+/// The Kaaba, Mecca.
+const kaabaLat = 21.422487;
+const kaabaLng = 39.826206;
+
+double _rad(double d) => d * math.pi / 180;
+double _deg(double r) => r * 180 / math.pi;
+
+/// Normalises an angle to 0..360.
+double norm360(double a) => (a % 360 + 360) % 360;
+
+/// Normalises an angle to -180..180 (negative = to the left).
+double norm180(double a) {
+  final n = norm360(a);
+  return n > 180 ? n - 360 : n;
+}
+
+/// Great-circle direction of the Kaaba from a place, in degrees clockwise from true north.
+double qiblaBearing(double lat, double lng) {
+  final p1 = _rad(lat);
+  final p2 = _rad(kaabaLat);
+  final dl = _rad(kaabaLng - lng);
+  final y = math.sin(dl) * math.cos(p2);
+  final x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl);
+  return norm360(_deg(math.atan2(y, x)));
+}
+
+/// Distance to the Kaaba along the Earth, in km.
+double kaabaDistanceKm(double lat, double lng) {
+  final p1 = _rad(lat);
+  final p2 = _rad(kaabaLat);
+  final dp = p2 - p1;
+  final dl = _rad(kaabaLng - lng);
+  final a = math.pow(math.sin(dp / 2), 2) + math.cos(p1) * math.cos(p2) * math.pow(math.sin(dl / 2), 2);
+  return 6371.0 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+}
+
+/// Number of pictures of the turning 3D figure (one every 10 degrees).
+const qiblaFrames = 36;
+
+String qiblaFrameAsset(int i, [String dir = '']) =>
+    'assets/images/learn/qibla/${dir}q${i.toString().padLeft(2, '0')}.webp';
+
+/// Where the figure must face on screen. [relative] is the Qibla direction from the top of the phone
+/// (0 = straight ahead, 90 = to the right). Straight ahead the figure is seen from behind, facing Mecca,
+/// as if you prayed behind him. Returns the two nearest pictures and how much of the second to blend in.
+(int, int, double) qiblaFrameFor(double relative) {
+  final yaw = norm360(180 - relative);
+  final f = yaw / (360 / qiblaFrames);
+  final a = f.floor() % qiblaFrames;
+  return (a, (a + 1) % qiblaFrames, f - f.floorToDouble());
+}
+
+/// Smooths noisy compass readings, taking the 359 -> 0 jump into account.
+double smoothAngle(double previous, double next, double factor) =>
+    norm360(previous + norm180(next - previous) * factor);
+
+/// The phone's heading (degrees from north) and tilt, from its sensors. Replaced in tests.
+abstract class PhoneSensors {
+  /// Headings, or null values when the phone has no compass.
+  Stream<double?> headings();
+
+  /// Tilt left/right and forward/back, roughly -1..1.
+  Stream<(double, double)> tilt();
+}
+
+class DevicePhoneSensors implements PhoneSensors {
+  const DevicePhoneSensors();
+
+  @override
+  Stream<double?> headings() {
+    final events = FlutterCompass.events;
+    if (events == null) return Stream<double?>.value(null);
+    return events.map((e) => e.heading == null ? null : norm360(e.heading!));
+  }
+
+  @override
+  Stream<(double, double)> tilt() => accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval)
+      .map((e) => ((-e.x / 9.81).clamp(-1.0, 1.0), (e.y / 9.81).clamp(-1.0, 1.0)))
+      .handleError((Object _) {});
+}
+
+final phoneSensorsProvider = Provider<PhoneSensors>((_) => const DevicePhoneSensors());

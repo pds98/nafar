@@ -16,6 +16,7 @@ import '../../features/learn/presentation/guide_3d_screen.dart';
 import '../../features/learn/presentation/learn_screen.dart';
 import '../../features/learn/presentation/learn_topic_screen.dart';
 import '../../features/learn/presentation/prayer_times_screen.dart';
+import '../../features/learn/presentation/qibla_screen.dart';
 import '../../features/learn/presentation/waxtaan_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/phone_sign_in_screen.dart';
@@ -298,6 +299,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, __) => const LearnScreen(),
                     routes: <RouteBase>[
                       GoRoute(path: 'times', builder: (_, __) => const PrayerTimesScreen()),
+                      GoRoute(
+                          path: 'qibla', parentNavigatorKey: rootKey, builder: (_, __) => const QiblaScreen()),
                       GoRoute(path: 'waxtaan', builder: (_, __) => const WaxtaanScreen()),
                       GoRoute(path: 'ask', builder: (_, __) => const AssistantScreen()),
                       GoRoute(

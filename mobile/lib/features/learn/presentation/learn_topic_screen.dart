@@ -6,6 +6,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/prefs/app_prefs.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../application/guide_look.dart';
 import '../data/learn_content.dart';
 import 'guide_3d_screen.dart';
 import 'learn_widgets.dart';
@@ -174,7 +175,7 @@ class _Open3d extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final first = guide3dImages[topicId]!.values.first.first;
+    final first = guide3dFrames[topicId]!.values.first.first.first.image;
     return Material(
       color: NafarColors.stage,
       borderRadius: BorderRadius.circular(NafarRadius.card),
@@ -186,8 +187,9 @@ class _Open3d extends StatelessWidget {
           SizedBox(
             width: 92,
             height: 116,
-            child: Image.asset(guide3dAsset(first),
-                fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+            child: Consumer(
+                builder: (_, ref, __) => Image.asset(guide3dAsset(first, ref.watch(guideLookProvider).dir),
+                    fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())),
           ),
           Expanded(
             child: Padding(
