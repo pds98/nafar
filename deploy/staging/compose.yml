@@ -71,6 +71,21 @@ services:
     depends_on:
       api: {condition: service_healthy}
 
+  # Optional free assistant ("Apprendre l'islam"): a small open model on this server, never reachable
+  # from outside. Turned on with COMPOSE_PROFILES=ai and NAFAR_ASSISTANT_OLLAMA_URL=http://ollama:11434
+  # in .env; the worker downloads the model (about 2 GB) the first time. Capped so the rest stays smooth.
+  ollama:
+    image: ollama/ollama:${NAFAR_OLLAMA_VERSION:-0.40.25}
+    profiles: ["ai"]
+    restart: unless-stopped
+    cpus: 2.0
+    mem_limit: 4g
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes: [ollama:/root/.ollama]
+
   admin:
     build:
       context: ../../admin
@@ -110,3 +125,4 @@ volumes:
   recordings:
   caddydata:
   caddyconfig:
+  ollama:

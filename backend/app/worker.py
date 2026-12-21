@@ -9,6 +9,7 @@ Each job runs in its own transaction. Both jobs lock rows with SKIP LOCKED, so s
 
 import argparse
 import logging
+import threading
 import time
 
 from app.db import SessionLocal
@@ -106,6 +107,19 @@ def run_once() -> dict[str, int]:
     return out
 
 
+def _prepare_local_assistant() -> None:
+    """Downloads the assistant's local model into Ollama once (a few minutes, in the background)."""
+    from app.api.assistant import ensure_local_model
+
+    for _ in range(10):  # Ollama may start after the worker
+        try:
+            ensure_local_model()
+            return
+        except Exception as e:
+            log.warning("local assistant model not ready yet: %s", type(e).__name__)
+            time.sleep(30)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="run one pass and exit")
@@ -119,6 +133,8 @@ def main() -> None:
             log.info("demo videos made silent: %d", n)
     except Exception:
         log.exception("could not make the demo videos silent")
+    if not args.once:
+        threading.Thread(target=_prepare_local_assistant, daemon=True).start()
     while True:
         try:
             out = run_once()

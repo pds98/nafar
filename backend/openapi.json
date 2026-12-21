@@ -16055,6 +16055,15 @@
       "maxLength": 5,
       "title": "Lang",
       "default": "fr"
+     },
+     "context": {
+      "items": {
+       "type": "string",
+       "maxLength": 900
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Context"
      }
     },
     "type": "object",

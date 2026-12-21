@@ -30,10 +30,12 @@ class _FakeAssistant extends AssistantRepository {
   final AssistantAnswer? answer;
   final ApiException? error;
   final questions = <String>[];
+  final contexts = <List<String>>[];
 
   @override
-  Future<AssistantAnswer> ask(String question, String lang) async {
+  Future<AssistantAnswer> ask(String question, String lang, {List<String> context = const <String>[]}) async {
     questions.add('$lang:$question');
+    contexts.add(context);
     if (error != null) throw error!;
     return answer!;
   }
@@ -136,6 +138,18 @@ void main() {
       expect(matchLearnPlaces('bonjour'), isEmpty);
     });
 
+    test('guide search finds the passage that answers', () {
+      GuidePassage best(String lang, String q) => searchGuides(lang, q).first;
+      expect(best('fr', 'Combien de fois on lave les pieds ?').title, 'Les pieds');
+      expect(best('fr', 'Qu\'est-ce qui annule les ablutions ?').title, contains('Ce qui annule'));
+      expect(best('fr', 'C\'est combien la zakat ?').text, contains('2,5 %'));
+      expect(searchGuides('fr', 'Je n\'ai pas d\'eau pour mes ablutions', limit: 2).any((p) => p.text.contains('tayammum')),
+          isTrue);
+      expect(best('en', 'How many times do I wash my feet?').title.toLowerCase(), contains('feet'));
+      expect(searchGuides('fr', 'bonjour toi'), isEmpty);
+      expect(searchGuides('fr', 'ablutions', limit: 2).length, 2);
+    });
+
     test('Waxtaan opens public YouTube searches', () {
       expect(waxtaanSpeakers.first.url.toString(),
           'https://www.youtube.com/results?search_query=Serigne+Sam+Mbaye+waxtaan');
@@ -204,6 +218,9 @@ void main() {
       await tester.tap(find.byKey(const Key('assistant-ask')));
       await tester.pumpAndSettle();
       expect(repo.questions.single, 'fr:Comment faire les ablutions ?');
+      // The best passages of the guides go with the question, for the server's model.
+      expect(repo.contexts.single, isNotEmpty);
+      expect(repo.contexts.single.first, startsWith('Les ablutions >'));
       expect(find.text('On commence par l’intention.'), findsOneWidget);
       expect(find.byKey(const Key('assistant-open-wudu')), findsOneWidget);
       await tester.tap(find.byKey(const Key('assistant-speak')));
@@ -222,8 +239,26 @@ void main() {
       expect(find.text('comment faire les ablutions'), findsOneWidget);
       await tester.tap(find.byKey(const Key('assistant-mic'))); // stop: asks
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('assistant-offline')), findsOneWidget);
+      // A real answer, in the guide's own words, and the guide to open.
+      expect(find.byKey(const Key('assistant-guide-answer')), findsOneWidget);
+      expect(find.textContaining('D\'après le guide « Les ablutions »'), findsOneWidget);
+      expect(find.byKey(const Key('assistant-offline')), findsNothing);
+      await tester.scrollUntilVisible(find.byKey(const Key('assistant-open-wudu')), 200,
+          scrollable: find.byType(Scrollable).first);
       expect(find.byKey(const Key('assistant-open-wudu')), findsOneWidget);
+    });
+
+    testWidgets('assistant offline, nothing in the guides: says so', (tester) async {
+      final repo = _FakeAssistant(error: const ApiException(message: 'offline', code: 'assistant_offline'));
+      await tester.pumpWidget(testApp(const AssistantScreen(), overrides: [
+        assistantRepositoryProvider.overrideWithValue(repo),
+        voiceProvider.overrideWithValue(_FakeVoice()),
+      ]));
+      await tester.enterText(find.byKey(const Key('assistant-question')), 'Bonjour toi');
+      await tester.tap(find.byKey(const Key('assistant-ask')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('assistant-guide-answer')), findsNothing);
+      expect(find.byKey(const Key('assistant-offline')), findsOneWidget);
     });
   });
   group('3D guide', () {
@@ -395,12 +430,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('Tourne-toi vers la droite (74°)'), findsOneWidget);
       expect(find.byKey(const Key('qibla-frame-10')), findsOneWidget);
+      expect(find.byKey(const Key('qibla-glow')), findsNothing);
       for (var i = 0; i < 30; i++) {
         sensors.heading.add(74);
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.text('Tu es face à la Qibla'), findsOneWidget);
       expect(find.byKey(const Key('qibla-frame-18')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('qibla-glow')), findsOneWidget); // the figure lights up
+      for (var i = 0; i < 20; i++) {
+        sensors.heading.add(0);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const Key('qibla-glow')), findsNothing); // and goes out when you turn away
       expect(find.textContaining('Depuis Dakar'), findsOneWidget);
       await sensors.close();
     });
