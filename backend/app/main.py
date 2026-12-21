@@ -2,8 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
-    admin_console,
     academy,
+    admin_console,
     allocation,
     applications,
     assistant,
