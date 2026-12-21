@@ -23,6 +23,7 @@ class VerseOut(BaseModel):
     number: int
     text: str
     translation: str | None
+    transliteration: str  # the verse in Latin letters (Tanzil), to read along
 
 
 class VersesOut(BaseModel):
@@ -37,7 +38,8 @@ class VersesOut(BaseModel):
 
 
 SOURCE = ("Texte uthmani (Hafs) : Complexe du Roi Fahd via quranenc.com. Traductions du sens : "
-          "M. Hamidullah (fr), Saheeh International (en), Sëriñ Seexunaa Lóo Ngaabu (wo).")
+          "M. Hamidullah (fr), Saheeh International (en), Sëriñ Seexunaa Lóo Ngaabu (wo). "
+          "Lecture en lettres latines : Tanzil.net.")
 
 
 @router.get("/verses", response_model=VersesOut)
@@ -55,7 +57,8 @@ def get_verses(surah: int = Query(ge=1, le=114), first: int = Query(1, ge=1), la
                      source=SOURCE, verses=[])
     if riwaya != Riwaya.HAFS:
         return base
-    base.verses = [VerseOut(number=n, text=t, translation=tr) for n, t, tr in quran_text.verses(surah, first, last, lang)]
+    base.verses = [VerseOut(number=n, text=t, translation=tr, transliteration=quran_text.transliteration(surah, n))
+                   for n, t, tr in quran_text.verses(surah, first, last, lang)]
     return base
 
 
@@ -98,6 +101,7 @@ class PageVerseOut(BaseModel):
     number: int
     text: str
     translations: dict[str, str]  # lang -> verified translation of the meaning
+    transliteration: str  # the verse in Latin letters (Tanzil)
 
 
 class PageSurahOut(BaseModel):
@@ -143,7 +147,8 @@ def page(response: Response, page: int = Path(ge=1, le=PAGES)):
     verses = []
     for s, v in refs:
         text, translations = quran_text.verse(s, v)
-        verses.append(PageVerseOut(surah=s, number=v, text=text, translations=translations))
+        verses.append(PageVerseOut(surah=s, number=v, text=text, translations=translations,
+                                   transliteration=quran_text.transliteration(s, v)))
     seen: list[int] = []
     for s, _ in refs:
         if s not in seen:

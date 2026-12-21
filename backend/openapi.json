@@ -21090,6 +21090,10 @@
       },
       "type": "object",
       "title": "Translations"
+     },
+     "transliteration": {
+      "type": "string",
+      "title": "Transliteration"
      }
     },
     "type": "object",
@@ -21097,7 +21101,8 @@
      "surah",
      "number",
      "text",
-     "translations"
+     "translations",
+     "transliteration"
     ],
     "title": "PageVerseOut"
    },
@@ -25117,13 +25122,18 @@
        }
       ],
       "title": "Translation"
+     },
+     "transliteration": {
+      "type": "string",
+      "title": "Transliteration"
      }
     },
     "type": "object",
     "required": [
      "number",
      "text",
-     "translation"
+     "translation",
+     "transliteration"
     ],
     "title": "VerseOut"
    },

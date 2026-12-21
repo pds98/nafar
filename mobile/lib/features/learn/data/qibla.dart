@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+
+import 'qibla_web_sensors_stub.dart' if (dart.library.js_interop) 'qibla_web_sensors.dart' as web_sensors;
 
 /// The Kaaba, Mecca.
 const kaabaLat = 21.422487;
@@ -68,6 +71,15 @@ abstract class PhoneSensors {
 
   /// Tilt left/right and forward/back, roughly -1..1.
   Stream<(double, double)> tilt();
+
+  /// The phone's position, or null (refused, unavailable): then the prayer-times city is used.
+  Future<({double lat, double lng})?> position();
+
+  /// True where the system needs one tap before the compass works (iPhone Safari).
+  bool get needsCompassTap;
+
+  /// Ask for the compass (call it from a tap). True when allowed.
+  Future<bool> requestCompass();
 }
 
 class DevicePhoneSensors implements PhoneSensors {
@@ -75,6 +87,7 @@ class DevicePhoneSensors implements PhoneSensors {
 
   @override
   Stream<double?> headings() {
+    if (kIsWeb) return web_sensors.webHeadings();
     final events = FlutterCompass.events;
     if (events == null) return Stream<double?>.value(null);
     return events.map((e) => e.heading == null ? null : norm360(e.heading!));
@@ -84,6 +97,15 @@ class DevicePhoneSensors implements PhoneSensors {
   Stream<(double, double)> tilt() => accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval)
       .map((e) => ((-e.x / 9.81).clamp(-1.0, 1.0), (e.y / 9.81).clamp(-1.0, 1.0)))
       .handleError((Object _) {});
+
+  @override
+  Future<({double lat, double lng})?> position() => kIsWeb ? web_sensors.webPosition() : Future.value();
+
+  @override
+  bool get needsCompassTap => kIsWeb && web_sensors.webNeedsCompassTap();
+
+  @override
+  Future<bool> requestCompass() => kIsWeb ? web_sensors.webRequestCompass() : Future.value(true);
 }
 
 final phoneSensorsProvider = Provider<PhoneSensors>((_) => const DevicePhoneSensors());

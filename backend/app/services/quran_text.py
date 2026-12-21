@@ -22,6 +22,17 @@ def _wolof() -> dict[str, str]:
     return json.loads(gzip.decompress(raw).decode("utf-8"))["verses"]
 
 
+@lru_cache
+def _translit() -> dict:
+    raw = resources.files("app.data").joinpath("quran_translit.json.gz").read_bytes()
+    return json.loads(gzip.decompress(raw).decode("utf-8"))
+
+
+def transliteration(surah: int, number: int) -> str:
+    """The verse in Latin letters (Tanzil transliteration), to read along. Never generated."""
+    return _translit()["surahs"][surah - 1][number - 1]
+
+
 def translation_lang(lang: str) -> str | None:
     """Arabic readers get no translation; other unknown languages get French."""
     if lang == "ar":

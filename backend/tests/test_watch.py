@@ -220,6 +220,12 @@ def test_verified_quran_text_under_recitations(client):
     assert ar["translation_lang"] is None and ar["verses"][0]["translation"] is None
     wo = client.get("/quran/verses", params={"surah": 2, "first": 255, "lang": "wo"}).json()
     assert wo["translation_lang"] == "wo" and wo["verses"][0]["translation"].startswith("Yàlla")
+    # every verse also comes in Latin letters (Tanzil), to read along
+    assert r["verses"][0]["transliteration"] == "Bismi Allahi alrrahmani alrraheemi"
+    assert en["verses"][0]["transliteration"] == "Qul huwa Allahu ahadun"
+    # a Wolof verse that the dataset cut in two is left out rather than shown wrong
+    assert client.get("/quran/verses", params={"surah": 50, "first": 27, "lang": "wo"}).json()["verses"][0][
+        "translation"] is None
     # Warsh: never Hafs text under a Warsh recitation
     w = client.get("/quran/verses", params={"surah": 1, "first": 1, "last": 7, "riwaya": "warsh"}).json()
     assert not w["available"] and w["verses"] == []

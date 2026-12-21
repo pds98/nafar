@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nafar/core/offline/offline_files.dart';
 import 'package:nafar/core/offline/offline_texts.dart';
 import 'package:nafar/features/offline/application/downloads_controller.dart';
@@ -100,7 +101,7 @@ class FakeWatch extends WatchRepository {
       {required int surah, required int first, required int last, required String riwaya, required String lang}) async {
     asked.add('$surah:$first-$last:$riwaya');
     return VersePassage(surah: surah, nameAr: '', nameTranslit: '', available: true, source: 'test',
-        verses: <Verse>[for (var v = first; v <= last; v++) Verse(number: v, text: '(texte $v)', translation: 'sens $v')]);
+        verses: <Verse>[for (var v = first; v <= last; v++) Verse(number: v, text: '(texte $v)', translation: 'sens $v', transliteration: 'lecture $v')]);
   }
 }
 
@@ -205,6 +206,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('mushaf-surah-2')), findsNothing);
     expect(find.byKey(const Key('mushaf-surah-1')), findsOneWidget);
+  });
+
+  group('reading modes', () {
+    Future<void> openSurah(WidgetTester tester, String mode) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{'nafar.quran_reading_mode': mode});
+      await tester.pumpWidget(testApp(const SurahScreen(surah: 2, riwaya: 'hafs'), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+        mushafRepositoryProvider.overrideWithValue(FakeMushaf()),
+        watchRepositoryProvider.overrideWithValue(FakeWatch()),
+        recitationPlayerProvider.overrideWithValue(FakePlayer()),
+      ]));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('phonetic only: the verses in Latin letters, no Arabic', (tester) async {
+      await openSurah(tester, 'phonetic');
+      expect(find.text('1. lecture 1'), findsOneWidget);
+      expect(find.byKey(const Key('mushaf-arabic-1')), findsNothing);
+      expect(find.byKey(const Key('mushaf-meaning-1')), findsNothing);
+    });
+
+    testWidgets('translation only, then all three', (tester) async {
+      await openSurah(tester, 'meaning');
+      expect(find.text('1. sens 1'), findsOneWidget);
+      expect(find.byKey(const Key('mushaf-arabic-1')), findsNothing);
+      await tester.tap(find.byKey(const Key('reading-mode-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reading-mode-all')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mushaf-arabic-1')), findsOneWidget);
+      expect(find.byKey(const Key('mushaf-phonetic-1')), findsOneWidget);
+      expect(find.byKey(const Key('mushaf-meaning-1')), findsOneWidget);
+      expect((await SharedPreferences.getInstance()).getString('nafar.quran_reading_mode'), 'all');
+    });
+
+    testWidgets('opening the Quran asks how to read it, unless told not to', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await tester.pumpWidget(testApp(const MushafScreen(), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reading-mode-phonetic')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('reading-mode-ask')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reading-mode-phonetic')));
+      await tester.pumpAndSettle();
+      final sp = await SharedPreferences.getInstance();
+      expect(sp.getString('nafar.quran_reading_mode'), 'phonetic');
+      expect(sp.getBool('nafar.quran_reading_ask'), isFalse);
+    });
   });
 
   group('the book', () {

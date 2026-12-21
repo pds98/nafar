@@ -112,6 +112,13 @@ def main() -> None:
     parser.add_argument("--interval", type=float, default=30.0, help="seconds between passes")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    try:  # once per server: the demo videos made before December 2026 had a background noise
+        from tools.seed_watch_demo import silence_demo_once
+
+        if n := silence_demo_once():
+            log.info("demo videos made silent: %d", n)
+    except Exception:
+        log.exception("could not make the demo videos silent")
     while True:
         try:
             out = run_once()
