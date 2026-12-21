@@ -58,6 +58,12 @@ abstract final class Routes {
   static const quranBook = '/quran/book';
   static String quranBookAt(int page) => '$quranBook?page=$page';
 
+  /// My reading and memorisation progress (kept on the phone).
+  static const quranProgress = '/quran/progress';
+
+  /// Surahs and videos kept on the phone for listening without network.
+  static const offline = '/quran/offline';
+
   /// "Apprendre l'islam": pillars, ablutions, prayer, farata and sunna, Mecca guide, prayer
   /// times, Waxtaan talks and the voice assistant.
   static const learn = '/quran/islam';

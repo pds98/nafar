@@ -1,9 +1,17 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/offline/offline_files.dart';
+import 'package:nafar/core/offline/offline_texts.dart';
+import 'package:nafar/features/offline/application/downloads_controller.dart';
+import 'package:nafar/features/offline/presentation/downloads_screen.dart';
+import 'package:nafar/features/quran_progress/application/progress_controller.dart';
+import 'package:nafar/features/quran_progress/data/progress_store.dart';
+import 'package:nafar/features/quran_progress/presentation/progress_screen.dart';
 import 'package:nafar/core/models/academy.dart';
 import 'package:nafar/core/models/mushaf.dart';
 import 'package:nafar/core/models/watch.dart';
@@ -295,4 +303,190 @@ void main() {
       expect(find.text('Page 2 sur 3'), findsOneWidget);
     });
   });
+
+  group('progress and memorisation', () {
+    test('pages a day, days in a row, and reviews spaced out', () {
+      var now = DateTime(2026, 12, 19, 21);
+      final c = ProgressController(MemoryProgressStore(), now: () => now);
+      c.readPage(1, (surah: 1, verse: 1));
+      now = DateTime(2026, 12, 20, 8);
+      c.readPage(1, (surah: 1, verse: 1));
+      c.readPage(2, (surah: 2, verse: 1));
+      c.readPage(2, (surah: 2, verse: 1)); // the same page counts once
+      expect(c.pagesToday, 2);
+      expect(c.streak, 2);
+      expect(c.state.lastPage, 2);
+      // a verse chosen on the page stays the place to resume
+      c.readVerse((surah: 2, verse: 2), page: 2);
+      c.readPage(2, (surah: 2, verse: 1));
+      expect(c.state.last, (surah: 2, verse: 2));
+
+      c.learned((surah: 1, verse: 1));
+      c.learning((surah: 1, verse: 2));
+      expect(c.dueToday, isEmpty);
+      now = DateTime(2026, 12, 21, 9); // the next day: first review
+      expect(c.dueToday, <VerseRef>[(surah: 1, verse: 1)]);
+      expect(c.streak, 2); // not read yet today: yesterday still counts
+      c.reviewed((surah: 1, verse: 1), remembered: true);
+      expect(c.state.entry((surah: 1, verse: 1))!.due, DateTime(2026, 12, 24)); // 3 days later
+      now = DateTime(2026, 12, 24, 9);
+      c.reviewed((surah: 1, verse: 1), remembered: false);
+      expect(c.state.entry((surah: 1, verse: 1))!.due, DateTime(2026, 12, 25)); // again tomorrow
+      expect(c.learnedCount, 1);
+      expect(c.learningCount, 1);
+      expect(c.bySurah[1], (learned: 1, learning: 1));
+      // kept as JSON on the phone
+      final back = QuranProgress.fromJson(c.state.toJson());
+      expect(back.memo.length, 2);
+      expect(back.days['2026-12-20'], <int>{1, 2});
+    });
+
+    testWidgets('the book keeps my page and a verse can be marked learned', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final store = MemoryProgressStore();
+      await tester.pumpWidget(testApp(const QuranBookScreen(initialPage: 2), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+        mushafRepositoryProvider.overrideWithValue(FakeMushaf()),
+        recitationPlayerProvider.overrideWithValue(FakePlayer()),
+        progressStoreProvider.overrideWithValue(store),
+      ]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('book-cover')));
+      await tester.pumpAndSettle();
+      expect(store.read().lastPage, 2);
+      final r = tester.getRect(find.byKey(const Key('book-text-2')));
+      await tester.tapAt(Offset(r.right - 10, r.top + (r.height / 2).clamp(0, 20)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('memo-learned')));
+      await tester.pumpAndSettle();
+      expect(store.read().memo.values.single.learned, isTrue);
+      expect(store.read().last?.surah, 2);
+    });
+
+    testWidgets('my progress: resume, goal, and today\'s reviews', (tester) async {
+      final now = DateTime.now();
+      final yesterday = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+      final store = MemoryProgressStore(QuranProgress(
+        last: (surah: 2, verse: 3),
+        lastPage: 3,
+        memo: <String, MemoEntry>{'1:1': MemoEntry(step: 1, due: yesterday, learnedAt: yesterday)},
+      ));
+      await tester.pumpWidget(testApp(const ProgressScreen(), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+        progressStoreProvider.overrideWithValue(store),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Al-Baqara, verset 3 · page 3'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('progress-goal-5')));
+      await tester.pumpAndSettle();
+      expect(find.text('0 / 5 pages aujourd\'hui'), findsOneWidget);
+      expect(find.byKey(const Key('progress-review-1-1')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('progress-remembered-1-1')));
+      await tester.tap(find.byKey(const Key('progress-remembered-1-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress-review-1-1')), findsNothing);
+      expect(find.byKey(const Key('progress-no-review')), findsOneWidget);
+      expect(store.read().dailyGoal, 5);
+    });
+  });
+
+  group('offline', () {
+    test('a downloaded surah plays from the phone; the shared basmala stays', () async {
+      final files = MemoryOfflineFiles();
+      final c = DownloadsController(files, FakeMushaf(), FakeWatch(), FakeAcademy());
+      final index = await FakeMushaf().pageIndex();
+      expect(await c.downloadSurah(_surahs[1], _hafs.first, index: index), isTrue);
+      expect(files.saved, <String>[
+        'https://audio.test/a/001001.mp3', // the basmala
+        'https://audio.test/a/002001.mp3',
+        'https://audio.test/a/002002.mp3',
+        'https://audio.test/a/002003.mp3',
+      ]);
+      expect(c.state.surah(2, 'a')!.bytes, 4000);
+      expect(await c.downloadSurah(_surahs[0], _hafs.first), isTrue); // 1:1 already saved
+      expect(files.saved.length, 4 + 6);
+      await c.removeSurah('2/a');
+      expect(files.has('https://audio.test/a/001001.mp3'), isTrue); // Al-Fatiha still uses it
+      expect(files.has('https://audio.test/a/002001.mp3'), isFalse);
+      // the list of downloads is kept with the files
+      final again = DownloadsController(files, FakeMushaf(), FakeWatch(), FakeAcademy());
+      await Future<void>.delayed(Duration.zero);
+      expect(again.state.surahs.keys, <String>['1/a']);
+
+      final player = FakePlayer();
+      await OfflineFirstPlayer(player, files)
+          .load(<String>['https://audio.test/a/001002.mp3', 'https://audio.test/b/001002.mp3']);
+      expect(player.loaded, <String>['offline://https://audio.test/a/001002.mp3', 'https://audio.test/b/001002.mp3']);
+    });
+
+    test('a Quran text read once is there without network', () async {
+      final files = MemoryOfflineFiles();
+      var online = true;
+      final dio = Dio(BaseOptions(baseUrl: 'https://api.test'))
+        ..httpClientAdapter = _Adapter(() => online)
+        ..interceptors.add(OfflineTextInterceptor(files));
+      final first = await dio.get<Object?>('/quran/page/2');
+      expect((first.data! as Map<String, dynamic>)['page'], 2);
+      await Future<void>.delayed(Duration.zero);
+      online = false;
+      final again = await dio.get<Object?>('/quran/page/2');
+      expect((again.data! as Map<String, dynamic>)['page'], 2);
+      expect(again.extra['offline'], isTrue);
+      await expectLater(dio.get<Object?>('/quran/page/3'), throwsA(isA<DioException>()));
+      await expectLater(dio.get<Object?>('/watch/feed'), throwsA(isA<DioException>())); // only Quran texts
+    });
+
+    testWidgets('the surah page downloads the surah with the chosen reciter', (tester) async {
+      final files = MemoryOfflineFiles();
+      final player = FakePlayer();
+      await tester.pumpWidget(testApp(const SurahScreen(surah: 2, riwaya: 'hafs'), overrides: <Override>[
+        academyRepositoryProvider.overrideWithValue(FakeAcademy()),
+        mushafRepositoryProvider.overrideWithValue(FakeMushaf()),
+        watchRepositoryProvider.overrideWithValue(FakeWatch()),
+        platformRecitationPlayerProvider.overrideWithValue(player),
+        offlineFilesProvider.overrideWithValue(files),
+      ]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('surah-download')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('surah-downloaded')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mushaf-play')));
+      await tester.pumpAndSettle();
+      expect(player.loaded.first, startsWith('offline://')); // no network needed
+    });
+
+    testWidgets('the downloads list shows and removes what is on the phone', (tester) async {
+      final files = MemoryOfflineFiles();
+      final c = DownloadsController(files, FakeMushaf(), FakeWatch(), FakeAcademy());
+      await c.downloadSurah(_surahs[0], _hafs.first);
+      await tester.pumpWidget(testApp(const DownloadsScreen(), overrides: <Override>[
+        downloadsProvider.overrideWith((ref) => c),
+      ]));
+      await tester.pumpAndSettle();
+      expect(find.text('Al-Faatiha · Hafs'), findsOneWidget);
+      expect(find.byKey(const Key('offline-no-clip')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('offline-delete-1/a')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('offline-no-surah')), findsOneWidget);
+      expect(files.files, isEmpty);
+    });
+  });
+}
+
+/// Answers every request with a page, or fails like a phone without network.
+class _Adapter implements HttpClientAdapter {
+  _Adapter(this.online);
+  final bool Function() online;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? body, Future<void>? cancel) async {
+    if (!online()) throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    return ResponseBody.fromString('{"page": 2}', 200, headers: <String, List<String>>{
+      Headers.contentTypeHeader: <String>['application/json'],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

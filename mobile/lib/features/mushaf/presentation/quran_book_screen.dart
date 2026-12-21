@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -9,6 +11,9 @@ import '../../../core/models/mushaf.dart';
 import '../../../core/theme/tokens.dart';
 import '../../watch/presentation/verse_panel.dart' show verseMark;
 import '../../watch/presentation/watch_widgets.dart';
+import '../../offline/application/downloads_controller.dart';
+import '../../quran_progress/application/progress_controller.dart';
+import '../../quran_progress/presentation/progress_screen.dart' show MemoButtons;
 import '../application/book_controllers.dart';
 import '../application/mushaf_controllers.dart';
 
@@ -74,6 +79,7 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
     _open.forward().then((_) {
       if (mounted) setState(() {});
     });
+    _recordPage(_page);
   }
 
   // ---------------------------------------------------------------- turning pages
@@ -96,6 +102,13 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
       _flip.value = 0;
     });
     ref.read(lastBookPageProvider.notifier).state = page;
+    _recordPage(page);
+  }
+
+  /// Counts the page for today's goal and keeps it as the place to resume.
+  void _recordPage(int page) {
+    final first = ref.read(mushafPageProvider(page)).valueOrNull?.verses.firstOrNull?.ref;
+    ref.read(progressProvider.notifier).readPage(page, first);
   }
 
   void _onDragStart(DragStartDetails _) => _dragged = 0;
@@ -125,7 +138,16 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
   }
 
   // ---------------------------------------------------------------- verses and sound
-  void _select(VerseRef v) => setState(() => _selected = _selected == v ? null : v);
+  void _select(VerseRef v) {
+    setState(() => _selected = _selected == v ? null : v);
+    if (_selected == null) return;
+    ref.read(progressProvider.notifier).readVerse(v, page: _page);
+    // A downloaded surah plays from the phone: make it ready before the tap on "listen".
+    final dl = ref.read(downloadsProvider);
+    for (final d in dl.surahs.values.where((d) => d.surah == v.surah)) {
+      unawaited(ref.read(downloadsProvider.notifier).prepareSurah(d.surah, d.reciterId));
+    }
+  }
 
   Reciter? _reciter() {
     final list = ref.read(mushafRecitersProvider('hafs')).valueOrNull ?? const <Reciter>[];
@@ -951,6 +973,8 @@ class _LightPanel extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: NafarSpacing.sm),
+        MemoButtons(verse: verse, onDark: true),
+        const SizedBox(height: NafarSpacing.xs),
         Wrap(spacing: NafarSpacing.sm, runSpacing: NafarSpacing.xs, children: <Widget>[
           FilledButton.icon(
             key: const Key('book-recite'),
