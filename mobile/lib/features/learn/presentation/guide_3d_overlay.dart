@@ -17,6 +17,8 @@ String? sideLabel(AppLocalizations l10n, BodySide? side) => switch (side) {
       BodySide.leftArm => l10n.learn3dLeftArm,
       BodySide.rightFoot => l10n.learn3dRightFoot,
       BodySide.leftFoot => l10n.learn3dLeftFoot,
+      BodySide.headRight => l10n.learn3dHeadRight,
+      BodySide.headLeft => l10n.learn3dHeadLeft,
       null => null,
     };
 
@@ -222,7 +224,13 @@ class SidePictoPainter extends CustomPainter {
     final fillLit = Paint()..color = NafarBrand.gold;
 
     final cx = w / 2;
-    canvas.drawCircle(Offset(cx, h * 0.1), w * 0.12, fillDim);
+    final head = side == BodySide.headRight || side == BodySide.headLeft;
+    canvas.drawCircle(Offset(cx, h * 0.1), w * (head ? 0.14 : 0.12), head ? fillLit : fillDim);
+    if (head) {
+      // Which way the face turns: a small gold mark beside the head.
+      final sx = side.isRight ? 1.0 : -1.0;
+      canvas.drawLine(Offset(cx + sx * w * 0.22, h * 0.1), Offset(cx + sx * w * 0.42, h * 0.1), lit);
+    }
     canvas.drawRRect(
         RRect.fromRectAndRadius(
             Rect.fromLTRB(cx - w * 0.2, h * 0.22, cx + w * 0.2, h * 0.58), Radius.circular(w * 0.08)),

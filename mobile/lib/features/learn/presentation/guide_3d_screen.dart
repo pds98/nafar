@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../data/guide_3d.dart';
 import '../data/learn_content.dart';
@@ -252,6 +254,15 @@ class _StepPageState extends State<_StepPage> {
                 style: const TextStyle(color: NafarBrand.goldLight, fontSize: 18, height: 1.5)),
           ),
         ],
+        if (step.action == LearnAction.duas)
+          TextButton.icon(
+            key: const Key('guide3d-duas'),
+            style: TextButton.styleFrom(
+                foregroundColor: NafarBrand.goldLight, padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+            icon: Icon(learnIcon(LearnIds.duas), size: 18),
+            label: Text(l10n.learnSeeDuas),
+            onPressed: () => context.push(Routes.learnTopic(LearnIds.duas)),
+          ),
       ]),
     );
   }

@@ -235,6 +235,16 @@ void main() {
       expect(hasGuide3d(LearnIds.pillars), isFalse);
     });
 
+    test('taslim shows the head turned right, then left; tashahhud links to what to say', () {
+      for (final lang in <String>['fr', 'en', 'ar', 'wo']) {
+        final steps = guide3dSteps(learnTopic(lang, LearnIds.salat)!);
+        expect(steps.last.$2.map((f) => f.side), <BodySide>[BodySide.headRight, BodySide.headLeft], reason: lang);
+        expect(steps[steps.length - 2].$1.action, LearnAction.duas, reason: lang);
+        final duas = learnTopic(lang, LearnIds.duas)!;
+        expect(duas.sections.first.steps.first.arabic, Formula.tashahhud, reason: lang);
+      }
+    });
+
     testWidgets('ablutions guide offers the 3D view', (tester) async {
       await tester.pumpWidget(testApp(const LearnTopicScreen(topicId: LearnIds.wudu)));
       await tester.pump();

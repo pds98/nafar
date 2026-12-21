@@ -91,8 +91,8 @@ const learnFr = <LearnTopic>[
       ]),
       LearnSection('Terminer la prière', <LearnStep>[
         LearnStep('Le Tashahhud', 'Après la 2e rak\'a, rester assis et réciter le tashahhud (« At-tahiyyâtu lillâh… »). '
-            'Pour une prière de 3 ou 4 rak\'as, se relever ensuite et continuer.'),
-        LearnStep('Le salut (Taslîm)', 'À la fin, assis, dire « As-salâmu \'alaykum » en tournant la tête vers la droite.',
+            'Pour une prière de 3 ou 4 rak\'as, se relever ensuite et continuer.', action: LearnAction.duas),
+        LearnStep('Le salut (Taslîm)', 'À la fin, assis, dire « As-salâmu \'alaykum » en tournant la tête vers la droite, puis vers la gauche.',
             arabic: Formula.salam),
       ]),
       LearnSection('Les cinq prières', <LearnStep>[
@@ -105,6 +105,31 @@ const learnFr = <LearnTopic>[
     ],
     note: 'Au Sénégal on suit surtout l\'école malikite : beaucoup prient les bras le long du corps. Pour apprendre le '
         'tashahhud par cœur, rapprochez-vous d\'un imam ou d\'un oustaz.',
+  ),
+  LearnTopic(
+    id: LearnIds.duas,
+    title: 'Les invocations de la prière',
+    subtitle: 'Le tashahhud, la prière sur le Prophète ﷺ et les dhikr',
+    intro: 'Ce qu\'on dit assis à la fin de la prière, puis juste après. Le texte arabe, sa lecture en lettres latines '
+        'et son sens. Répétez-les doucement jusqu\'à les savoir par cœur.',
+    sections: <LearnSection>[
+      LearnSection('Assis, avant le salut', <LearnStep>[
+        LearnStep('Le tashahhud', 'At-tahiyyâtu lillâh, az-zâkiyâtu lillâh, at-tayyibâtu-s-salawâtu lillâh. As-salâmu \'alayka ayyuha-n-nabiyyu wa rahmatu-llâhi wa barakâtuh. As-salâmu \'alaynâ wa \'alâ \'ibâdi-llâhi-s-sâlihîn. Ash-hadu an lâ ilâha illa-llâhu wahdahu lâ sharîka lah, wa ash-hadu anna Muhammadan \'abduhu wa rasûluh. Sens : les salutations, les bonnes œuvres et les prières sont à Allah. Paix sur toi, '
+            'ô Prophète… Je témoigne qu\'il n\'y a de dieu qu\'Allah et que Muhammad est Son serviteur et Son messager.',
+            arabic: Formula.tashahhud),
+        LearnStep('La prière sur le Prophète ﷺ', 'Au dernier tashahhud seulement. Allâhumma salli \'alâ Muhammadin wa \'alâ âli Muhammad, kamâ sallayta \'alâ Ibrâhîma wa \'alâ âli Ibrâhîm, wa bârik \'alâ Muhammadin wa \'alâ âli Muhammad, kamâ bârakta \'alâ Ibrâhîma wa \'alâ âli Ibrâhîm, fi-l-\'âlamîna innaka hamîdun majîd.', arabic: Formula.salawat),
+        LearnStep('Une invocation', 'Avant le salut, on peut demander protection : Allâhumma innî a\'ûdhu bika min \'adhâbi jahannam, wa min \'adhâbi-l-qabr, wa min fitnati-l-mahyâ wa-l-mamât, wa min sharri fitnati-l-masîhi-d-dajjâl.', arabic: Formula.refuge),
+        LearnStep('Le salut', 'Dire « As-salâmu \'alaykum » en tournant la tête à droite, puis à gauche.',
+            arabic: Formula.salam),
+      ]),
+      LearnSection('Après la prière', <LearnStep>[
+        LearnStep('Demander pardon', '« Astaghfiru-llâh », 3 fois.', arabic: Formula.istighfar),
+        LearnStep('Subhâna-llâh', '33 fois : gloire à Allah.', arabic: Formula.subhanallah),
+        LearnStep('Al-hamdu li-llâh', '33 fois : louange à Allah.', arabic: Formula.alhamdulillah),
+        LearnStep('Allâhu akbar', '33 fois : Allah est le plus grand.', arabic: Formula.takbir),
+      ], numbered: false),
+    ],
+    note: 'Faites vérifier votre récitation par un imam ou un oustaz : il corrigera la prononciation.',
   ),
   LearnTopic(
     id: LearnIds.farata,

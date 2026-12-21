@@ -72,6 +72,7 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           guide(LearnIds.pillars),
           guide(LearnIds.wudu),
           guide(LearnIds.salat),
+          guide(LearnIds.duas),
           guide(LearnIds.farata),
           guide(LearnIds.faith),
           guide(LearnIds.makkah),
