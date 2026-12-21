@@ -55,5 +55,13 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Opens without network once visited (see nafar_sw.js).
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('nafar_sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

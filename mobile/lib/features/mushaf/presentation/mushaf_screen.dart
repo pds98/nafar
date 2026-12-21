@@ -47,6 +47,28 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.gutter, NafarSpacing.xxxl),
         children: <Widget>[
           const _OpenBookCard(),
+          const SizedBox(height: NafarSpacing.md),
+          Row(children: <Widget>[
+            Expanded(
+              child: _SmallCard(
+                key: const Key('mushaf-progress'),
+                icon: Icons.insights_outlined,
+                title: l10n.progressTitle,
+                hint: l10n.progressCardHint,
+                onTap: () => context.push(Routes.quranProgress),
+              ),
+            ),
+            const SizedBox(width: NafarSpacing.md),
+            Expanded(
+              child: _SmallCard(
+                key: const Key('mushaf-offline'),
+                icon: Icons.download_for_offline_outlined,
+                title: l10n.offlineTitle,
+                hint: l10n.offlineCardHint,
+                onTap: () => context.push(Routes.offline),
+              ),
+            ),
+          ]),
           const SizedBox(height: NafarSpacing.lg),
           Text(l10n.mushafIntro, style: const TextStyle(color: NafarColors.textMuted)),
           const SizedBox(height: NafarSpacing.md),
@@ -143,4 +165,33 @@ class _OpenBookCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SmallCard extends StatelessWidget {
+  const _SmallCard({super.key, required this.icon, required this.title, required this.hint, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String hint;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: NafarColors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(NafarRadius.card),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(NafarRadius.card),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(NafarSpacing.md),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+              Icon(icon, color: NafarColors.primary),
+              const SizedBox(height: NafarSpacing.xs),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(hint, style: const TextStyle(color: NafarColors.textMuted, fontSize: 12.5)),
+            ]),
+          ),
+        ),
+      );
 }

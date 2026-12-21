@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../../core/offline/offline_files.dart';
+
 import 'web_recitation_player_stub.dart' if (dart.library.js_interop) 'web_recitation_player.dart';
 
 /// Plays a recitation: a list of files (one per verse, or one for the whole surah), gaplessly.
@@ -66,10 +68,41 @@ class JustAudioRecitationPlayer implements RecitationPlayer {
   }
 }
 
-final recitationPlayerProvider = Provider.autoDispose<RecitationPlayer>((ref) {
+/// Plays the copy saved on this phone when there is one (no network needed), else the source.
+class OfflineFirstPlayer implements RecitationPlayer {
+  OfflineFirstPlayer(this._inner, this._files);
+
+  final RecitationPlayer _inner;
+  final OfflineFiles _files;
+
+  @override
+  Stream<int?> get index => _inner.index;
+  @override
+  Stream<bool> get playing => _inner.playing;
+  @override
+  Stream<Object> get errors => _inner.errors;
+
+  @override
+  Future<void> load(List<String> urls, {int start = 0}) =>
+      _inner.load(<String>[for (final u in urls) _files.playable(u) ?? u], start: start);
+  @override
+  Future<void> play() => _inner.play();
+  @override
+  Future<void> pause() => _inner.pause();
+  @override
+  Future<void> stop() => _inner.stop();
+  @override
+  Future<void> dispose() => _inner.dispose();
+}
+
+/// The platform player, before the saved copies are taken into account. Overridden in tests.
+final platformRecitationPlayerProvider = Provider.autoDispose<RecitationPlayer>((ref) {
   // In a browser, the audio element itself: Safari on iPhone plays a sound only when play() is
   // called while the tap is being handled, and just_audio waits for the network first.
   final player = webRecitationPlayer() ?? JustAudioRecitationPlayer();
   ref.onDispose(player.dispose);
   return player;
 });
+
+final recitationPlayerProvider = Provider.autoDispose<RecitationPlayer>(
+    (ref) => OfflineFirstPlayer(ref.watch(platformRecitationPlayerProvider), ref.watch(offlineFilesProvider)));

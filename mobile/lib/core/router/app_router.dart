@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/offline/presentation/downloads_screen.dart';
+import '../../features/quran_progress/presentation/progress_screen.dart';
 import '../../features/mushaf/presentation/mushaf_screen.dart';
 import '../../features/mushaf/presentation/quran_book_screen.dart';
 import '../../features/mushaf/presentation/surah_screen.dart';
@@ -289,6 +291,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (_, state) =>
                         QuranBookScreen(initialPage: int.tryParse(state.uri.queryParameters['page'] ?? '')),
                   ),
+                  GoRoute(path: 'progress', builder: (_, __) => const ProgressScreen()),
+                  GoRoute(path: 'offline', builder: (_, __) => const DownloadsScreen()),
                   GoRoute(
                     path: 'islam',
                     builder: (_, __) => const LearnScreen(),

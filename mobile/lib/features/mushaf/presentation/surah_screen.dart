@@ -9,6 +9,10 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../watch/presentation/verse_panel.dart' show verseMark;
 import '../../watch/presentation/watch_widgets.dart';
+import '../../offline/application/downloads_controller.dart';
+import '../../offline/presentation/downloads_screen.dart' show SurahDownloadButton;
+import '../../quran_progress/application/progress_controller.dart';
+import '../../quran_progress/presentation/progress_screen.dart' show MemoButtons;
 import '../application/book_controllers.dart';
 import '../application/mushaf_controllers.dart';
 
@@ -50,10 +54,17 @@ class _SurahBody extends ConsumerWidget {
     final chosenId = ref.watch(chosenReciterProvider(riwaya));
     final reciter = list.where((r) => r.id == chosenId).firstOrNull ?? list.firstOrNull;
     final ctrl = ref.read(surahPlayerProvider(key).notifier);
+    // A downloaded surah plays from the phone (made ready before any tap, for the browser).
+    if (reciter != null) ref.watch(surahPreparedProvider((surah: meta.number, reciterId: reciter.id)));
+    // The verse being heard is where to resume.
+    ref.listen<int?>(surahPlayerProvider(key).select((p) => p.verse), (_, v) {
+      if (v != null) ref.read(progressProvider.notifier).readVerse((surah: meta.number, verse: v));
+    });
     return Scaffold(
       appBar: AppBar(
         title: Text('${meta.number}. ${meta.nameTranslit}'),
         actions: <Widget>[
+          if (reciter != null) SurahDownloadButton(surah: meta, reciter: reciter),
           if (riwaya == 'hafs')
             IconButton(
               key: const Key('mushaf-see-in-book'),
@@ -129,6 +140,7 @@ class _HafsText extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final text = ref.watch(surahTextProvider((surah: meta.number, verses: meta.ayahs, lang: lang)));
+    final memo = ref.watch(progressProvider.select((p) => p.memo));
     return text.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: WatchErrorText(e)),
@@ -161,6 +173,18 @@ class _HafsText extends ConsumerWidget {
             key: Key('mushaf-verse-${v.number}'),
             borderRadius: BorderRadius.circular(NafarRadius.card),
             onTap: onVerse == null ? null : () => onVerse!(v.number),
+            onLongPress: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => Padding(
+                padding: const EdgeInsets.all(NafarSpacing.lg),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                  Text(l10n.bookVerseRef(meta.nameTranslit, v.number), style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: NafarSpacing.md),
+                  MemoButtons(verse: (surah: meta.number, verse: v.number)),
+                ]),
+              ),
+            ),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.all(NafarSpacing.md),
@@ -170,6 +194,12 @@ class _HafsText extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(NafarRadius.card),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+                if (memo.containsKey('${meta.number}:${v.number}'))
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Icon(memo['${meta.number}:${v.number}']!.learned ? Icons.verified : Icons.psychology_alt_outlined,
+                        key: Key('mushaf-memo-${v.number}'), size: 18, color: NafarBrand.gold),
+                  ),
                 Text('${v.text} ${verseMark(v.number)}',
                     textDirection: TextDirection.rtl, style: NafarTypography.quranVerse),
                 if (v.translation != null) ...<Widget>[

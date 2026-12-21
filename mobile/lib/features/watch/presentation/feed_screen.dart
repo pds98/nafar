@@ -15,6 +15,7 @@ import '../../../core/models/academy.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../offline/presentation/downloads_screen.dart' show ClipDownloadButton;
 import '../application/watch_controllers.dart';
 import '../../notifications/data/notifications_repository.dart';
 import '../data/watch_repository.dart';
@@ -527,6 +528,7 @@ class _ClipPageState extends ConsumerState<ClipPage> {
                 label: l10n.watchShare,
                 tooltip: l10n.watchShare,
                 onTap: () => shareClip(context, c)),
+            ClipDownloadButton(clip: c, color: NafarBrand.ivory),
           ]),
         ),
         // Bottom: who, what, which reading
