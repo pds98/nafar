@@ -12255,7 +12255,7 @@
      "recitals"
     ],
     "summary": "Light",
-    "description": "One silent Light per person, allowed during a recitation too.",
+    "description": "One silent Light per person, allowed during a recitation too. Each tap also makes lights\ntwinkle over the picture for everyone (the app gathers taps and sends them about once a second).",
     "operationId": "light_recitals__recital_id__light_post",
     "security": [
      {
@@ -12274,13 +12274,30 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/LightIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/LightOut"
+         "$ref": "#/components/schemas/RecitalLightOut"
         }
        }
       }
@@ -20012,6 +20029,20 @@
     ],
     "title": "LearnerOut"
    },
+   "LightIn": {
+    "properties": {
+     "taps": {
+      "type": "integer",
+      "maximum": 50.0,
+      "minimum": 1.0,
+      "title": "Taps",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "title": "LightIn",
+    "description": "Taps on the Light button gathered by the app (sent every second or so)."
+   },
    "LightOut": {
     "properties": {
      "lit": {
@@ -21910,6 +21941,42 @@
     "type": "object",
     "title": "RecitalJoinIn"
    },
+   "RecitalLightOut": {
+    "properties": {
+     "lit": {
+      "type": "boolean",
+      "title": "Lit"
+     },
+     "lights": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lights"
+     },
+     "sparkles": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sparkles"
+     }
+    },
+    "type": "object",
+    "required": [
+     "lit",
+     "lights"
+    ],
+    "title": "RecitalLightOut"
+   },
    "RecitalOut": {
     "properties": {
      "id": {
@@ -22028,6 +22095,17 @@
      "lit_by_me": {
       "type": "boolean",
       "title": "Lit By Me"
+     },
+     "sparkles": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sparkles"
      },
      "my_seat": {
       "anyOf": [

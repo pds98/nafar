@@ -6,6 +6,7 @@ import 'core/l10n/locale_controller.dart';
 import 'core/l10n/wolof_fallback.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/watch/presentation/on_air_bubble.dart';
 
 class NafarApp extends ConsumerWidget {
   const NafarApp({super.key});
@@ -32,7 +33,11 @@ class NafarApp extends ConsumerWidget {
       ],
       builder: (context, child) => NafarDirectionality(
         locale: locale,
-        child: child ?? const SizedBox.shrink(),
+        // While I am live and the live is not on screen: my small floating picture.
+        child: OnAirLayer(
+          navigatorKey: router.routerDelegate.navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

@@ -80,7 +80,9 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
             keepReplay: _replay,
           );
       ref.invalidate(myRecitalsProvider);
-      if (mounted) context.pushReplacement(Routes.watchRegie(r.id));
+      // A clean path: Live tab > the recital > its control room. Back always ends in a tab with
+      // the bottom bar (Accueil one tap away), wherever the "+" was pressed.
+      if (mounted) context.go(Routes.watchRegie(r.id));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {

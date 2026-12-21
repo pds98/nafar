@@ -704,6 +704,15 @@ class LightOut(BaseModel):
     lights: int | None
 
 
+class RecitalLightOut(LightOut):
+    sparkles: int | None = None  # running total of taps: lights twinkling over the picture
+
+
+class LightIn(BaseModel):
+    """Taps on the Light button gathered by the app (sent every second or so)."""
+    taps: int = Field(default=1, ge=1, le=50)
+
+
 class DashboardVenueOut(BaseModel):
     event_venue_id: uuid.UUID
     venue_name: str
@@ -1586,6 +1595,7 @@ class RecitalOut(BaseModel):
     invite_code: str | None  # host and moderators only
     lights: int | None
     lit_by_me: bool
+    sparkles: int | None = None
     my_seat: SeatState | None
     my_speak_status: SpeakStatus | None
     can_host: bool

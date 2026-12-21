@@ -12,6 +12,9 @@ import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
 import '../data/webrtc_live.dart';
+import 'live_chat.dart';
+import 'live_join.dart';
+import 'live_lights.dart';
 import 'rtc_view.dart';
 import 'watch_widgets.dart';
 
@@ -46,10 +49,13 @@ class LiveStageScreen extends ConsumerStatefulWidget {
 
   /// Opens the stage over everything (works from any screen of the app).
   static Future<void> open(BuildContext context, String recitalId) =>
-      Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(
+      Navigator.of(context, rootNavigator: true).push(route(recitalId));
+
+  static Route<void> route(String recitalId) => MaterialPageRoute<void>(
         fullscreenDialog: true,
+        settings: RouteSettings(name: 'live-stage:$recitalId'),
         builder: (_) => LiveStageScreen(recitalId: recitalId),
-      ));
+      );
 
   @override
   ConsumerState<LiveStageScreen> createState() => _LiveStageScreenState();
@@ -57,15 +63,24 @@ class LiveStageScreen extends ConsumerStatefulWidget {
 
 class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   final _chat = TextEditingController();
+  final _lights = GlobalKey<LiveLightsState>();
   Timer? _tick;
   bool _soundBlocked = false;
+  late final StateController<String?> _stageOpen = ref.read(stageOpenProvider.notifier);
+
+  /// Last total of lights seen, and how many of them were mine then.
+  int? _seenSparkles;
+  int _seenMine = 0;
 
   RecitalController get _ctrl => ref.read(recitalControllerProvider(widget.recitalId).notifier);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _watch());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _stageOpen.state = widget.recitalId; // no floating picture while the live is on screen
+      _watch();
+    });
     // The host may start a little later, and a phone can lose the network: try again quietly.
     _tick = Timer.periodic(const Duration(seconds: 4), (_) {
       _watch();
@@ -80,7 +95,59 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   void dispose() {
     _tick?.cancel();
     _chat.dispose();
+    final open = _stageOpen;
+    final id = widget.recitalId;
+    // After this frame: the floating picture appears if this phone is still sending.
+    Future<void>.microtask(() {
+      if (open.mounted && open.state == id) open.state = null;
+    });
     super.dispose();
+  }
+
+  /// A tap on the Light button (or a double tap on the picture): my lights rise at once.
+  void _sendLight() {
+    _lights.currentState?.burst(3, mine: true);
+    _ctrl.light();
+  }
+
+  /// Lights from the others: the new total minus what this phone sent.
+  void _othersLights(Recital? r) {
+    final total = r?.sparkles;
+    if (total == null) return;
+    final mine = _ctrl.myTaps;
+    final seen = _seenSparkles;
+    _seenSparkles = total;
+    final fromOthers = seen == null ? 0 : total - seen - (mine - _seenMine);
+    _seenMine = mine;
+    if (fromOthers > 0) _lights.currentState?.burst(fromOthers);
+  }
+
+  /// The host ends the live for everyone (after a yes), then leaves the screen.
+  Future<void> _end() async {
+    final l10n = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.liveEnd),
+        content: Text(l10n.liveEndConfirm),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.liveKeepGoing)),
+          FilledButton(
+            key: const Key('live-end-confirm'),
+            style: FilledButton.styleFrom(backgroundColor: NafarColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.liveEnd),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await ref.read(onAirProvider.notifier).stop();
+    await _ctrl.end();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    await Navigator.of(context).maybePop();
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.liveEndedForAll)));
   }
 
   bool _hostSendingHere() {
@@ -111,8 +178,9 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   Future<void> _guestSend(Recital r) async {
     final ingest = await _guestAddress();
     if (ingest == null) return;
-    await ref.read(onAirProvider.notifier).start(widget.recitalId,
-        camera: ingest.cameraAllowed, asGuest: true, address: () async => ingest.webrtcUrl);
+    await ref
+        .read(onAirProvider.notifier)
+        .start(widget.recitalId, camera: ingest.cameraAllowed, asGuest: true, address: () async => ingest.webrtcUrl);
   }
 
   Future<GuestIngest?> _guestAddress() async {
@@ -139,12 +207,14 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
       syncOnAir(ref, id, next);
       // First load only: after a failure the timer tries again, never in a tight loop.
       if (prev?.recital == null && next.recital != null) _watch();
+      if (prev?.recital?.sparkles != next.recital?.sparkles) _othersLights(next.recital);
     });
     final r = s.recital;
     final hostHere = air.sendingTo(id) && !air.asGuest;
     final guestHere = air.sendingTo(id) && air.asGuest;
     final pub = ref.read(onAirProvider.notifier).publisher;
-    final MediaStream? main = hostHere ? (air.camera ? pub.preview : null) : (s.playing && s.webrtc ? _ctrl.remote : null);
+    final MediaStream? main =
+        hostHere ? (air.camera ? pub.preview : null) : (s.playing && s.webrtc ? _ctrl.remote : null);
     final messages = s.chat?.messages ?? const <ChatMessage>[];
     final paused = s.chat?.paused ?? false;
     final onStage = s.onStage;
@@ -159,26 +229,30 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
         behavior: HitTestBehavior.translucent,
         onTap: _tapSound, // a tap lets Safari play the live sound
         child: Stack(children: <Widget>[
-          // The picture, full screen.
+          // The picture, full screen. A double tap on it sends lights, like a heart elsewhere.
           Positioned.fill(
-            child: main != null
-                ? RtcStreamView(main, mirror: hostHere, key: const Key('live-main-video'))
-                : DecoratedBox(
-                    decoration: const BoxDecoration(gradient: recitalGradient),
-                    child: Center(
-                      child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                        InitialsAvatar(r?.hostName ?? '', size: 96),
-                        const SizedBox(height: NafarSpacing.md),
-                        if (hostHere)
-                          const Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)
-                        else
-                          Text(s.starting ? l10n.liveConnecting : l10n.liveWaitingHost,
-                              key: const Key('live-waiting'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: NafarColors.onStageMuted)),
-                      ]),
+            child: GestureDetector(
+              key: const Key('live-picture'),
+              onDoubleTap: r != null && r.onAir && !hostHere && !r.canHost && !iAmOnStage ? _sendLight : null,
+              child: main != null
+                  ? RtcStreamView(main, mirror: hostHere, key: const Key('live-main-video'))
+                  : DecoratedBox(
+                      decoration: const BoxDecoration(gradient: recitalGradient),
+                      child: Center(
+                        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                          InitialsAvatar(r?.hostName ?? '', size: 96),
+                          const SizedBox(height: NafarSpacing.md),
+                          if (hostHere)
+                            const Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)
+                          else
+                            Text(s.starting ? l10n.liveConnecting : l10n.liveWaitingHost,
+                                key: const Key('live-waiting'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: NafarColors.onStageMuted)),
+                        ]),
+                      ),
                     ),
-                  ),
+            ),
           ),
           // Shade so the text stays readable over any picture.
           const Positioned.fill(
@@ -195,15 +269,18 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               ),
             ),
           ),
+          // Lights sent by everyone, twinkling over the picture.
+          Positioned.fill(child: LiveLights(key: _lights, calm: r?.recitationActive ?? false)),
           SafeArea(
             child: Column(children: <Widget>[
               // Top bar.
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, NafarSpacing.md, 0),
+                padding: const EdgeInsets.fromLTRB(0, 4, NafarSpacing.sm, 0),
                 child: Row(children: <Widget>[
                   IconButton(
                     key: const Key('live-close'),
                     color: NafarBrand.ivory,
+                    tooltip: hostHere || guestHere ? l10n.liveMinimize : null,
                     icon: const Icon(Icons.keyboard_arrow_down, size: 30),
                     onPressed: () => Navigator.of(context).maybePop(),
                   ),
@@ -215,9 +292,31 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
                   ),
-                  if (r != null) GlassChip(riwayaLabel(r.riwaya)),
+                  if (r != null && !(r.canHost && r.onAir)) GlassChip(riwayaLabel(r.riwaya)),
+                  if (r != null && r.canHost && r.onAir) ...<Widget>[
+                    const SizedBox(width: NafarSpacing.sm),
+                    FilledButton.icon(
+                      key: const Key('live-end'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: NafarColors.danger,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        minimumSize: const Size(0, 38),
+                        textStyle: const TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800),
+                      ),
+                      icon: const Icon(Icons.stop_circle_outlined, size: 20),
+                      label: Text(l10n.regieEnd),
+                      onPressed: _end,
+                    ),
+                  ],
                 ]),
               ),
+              if (r != null && r.canModerate && r.onAir && s.requests.any((x) => x.status == SpeakStatus.pending))
+                Padding(
+                  padding: const EdgeInsets.only(top: NafarSpacing.sm),
+                  child: JoinRequestsChip(
+                      recitalId: id, count: s.requests.where((x) => x.status == SpeakStatus.pending).length),
+                ),
               if (kIsWeb && _soundBlocked)
                 Padding(
                   padding: const EdgeInsets.only(top: NafarSpacing.sm),
@@ -266,25 +365,25 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.md),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 170),
-                  child: ListView(
-                    key: const Key('live-chat'),
-                    reverse: true,
-                    shrinkWrap: true,
-                    children: <Widget>[
-                      for (final m in messages.reversed.take(30))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text.rich(TextSpan(children: <InlineSpan>[
-                            TextSpan(
-                                text: '${m.displayName}  ',
-                                style: TextStyle(
-                                    color: m.isHost ? NafarBrand.gold : NafarBrand.goldLight,
-                                    fontWeight: FontWeight.w800)),
-                            TextSpan(text: m.body, style: const TextStyle(color: NafarBrand.ivory)),
-                          ]), style: const TextStyle(shadows: <Shadow>[Shadow(blurRadius: 4)])),
-                        ),
-                    ],
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  // Older comments fade out at the top, like on TikTok.
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[Color(0x00000000), Color(0xFF000000)],
+                      stops: <double>[0, 0.22],
+                    ).createShader(rect),
+                    child: ListView(
+                      key: const Key('live-chat'),
+                      reverse: true,
+                      shrinkWrap: true,
+                      children: <Widget>[
+                        for (final m in messages.reversed.take(30))
+                          Align(alignment: AlignmentDirectional.centerStart, child: LiveChatLine(m)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -332,21 +431,12 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                           ? null
                           : () => ref.read(onAirProvider.notifier).setMuted(!air.muted),
                     ),
-                  if (hostHere)
-                    IconButton.filled(
-                      key: const Key('live-stop'),
-                      tooltip: l10n.liveStopSending,
-                      style: IconButton.styleFrom(backgroundColor: NafarColors.danger),
-                      icon: const Icon(Icons.stop),
-                      onPressed: () => ref.read(onAirProvider.notifier).stop(),
-                    ),
-                  if (!hostHere && !iAmOnStage && r != null && r.onAir)
-                    IconButton(
-                      key: const Key('live-light'),
-                      tooltip: l10n.recitalLight,
-                      icon: Icon(Icons.auto_awesome, color: r.litByMe ? NafarBrand.gold : NafarBrand.ivory),
-                      onPressed: _ctrl.light,
-                    ),
+                  if (!hostHere && !iAmOnStage && r != null && r.onAir && !r.canHost) ...<Widget>[
+                    JoinButton(recital: r),
+                    const SizedBox(width: 4),
+                  ],
+                  if (!hostHere && !iAmOnStage && r != null && r.onAir && !r.canHost)
+                    LightButton(onTap: _sendLight, lit: r.litByMe),
                 ]),
               ),
               if (iAmOnStage && r != null && r.onAir)

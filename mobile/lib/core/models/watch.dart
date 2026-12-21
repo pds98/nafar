@@ -329,6 +329,7 @@ class Recital {
     required this.inviteCode,
     required this.lights,
     required this.litByMe,
+    this.sparkles,
     required this.mySeat,
     required this.mySpeakStatus,
     required this.canHost,
@@ -371,6 +372,7 @@ class Recital {
       inviteCode: jStringOrNull(j, 'invite_code'),
       lights: jIntOrNull(j, 'lights'),
       litByMe: j['lit_by_me'] == true,
+      sparkles: jIntOrNull(j, 'sparkles'),
       mySeat: seat == 'seated'
           ? SeatState.seated
           : (seat == 'waiting' ? SeatState.waiting : null),
@@ -437,6 +439,9 @@ class Recital {
   final String? inviteCode;
   final int? lights;
   final bool litByMe;
+
+  /// Running total of taps on the Light button: lights that twinkle over the picture.
+  final int? sparkles;
   final SeatState? mySeat;
   final SpeakStatus? mySpeakStatus;
   final bool canHost;
