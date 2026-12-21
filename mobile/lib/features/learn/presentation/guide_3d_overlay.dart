@@ -2,9 +2,11 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/tokens.dart';
+import '../application/guide_look.dart';
 import '../data/guide_3d.dart';
 
 /// "Main droite", "Pied gauche"... for the side marker, or null when the picture has no side.
@@ -20,16 +22,16 @@ String? sideLabel(AppLocalizations l10n, BodySide? side) => switch (side) {
 
 /// One 3D picture with the washed part pulsing, the movement as a back-and-forth arrow,
 /// and a small body marker showing the side.
-class Guide3dFrameView extends StatefulWidget {
+class Guide3dFrameView extends ConsumerStatefulWidget {
   const Guide3dFrameView({super.key, required this.frame});
 
   final Guide3dFrame frame;
 
   @override
-  State<Guide3dFrameView> createState() => _Guide3dFrameViewState();
+  ConsumerState<Guide3dFrameView> createState() => _Guide3dFrameViewState();
 }
 
-class _Guide3dFrameViewState extends State<Guide3dFrameView> with SingleTickerProviderStateMixin {
+class _Guide3dFrameViewState extends ConsumerState<Guide3dFrameView> with SingleTickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
 
   bool get _moves => widget.frame.focus != null || widget.frame.arrows.isNotEmpty;
@@ -58,7 +60,8 @@ class _Guide3dFrameViewState extends State<Guide3dFrameView> with SingleTickerPr
     final frame = widget.frame;
     final label = sideLabel(context.l10n, frame.side);
     return Stack(fit: StackFit.expand, children: <Widget>[
-      Image.asset(guide3dAsset(frame.image),
+      Image.asset(guide3dAsset(frame.image, ref.watch(guideLookProvider).dir),
+          gaplessPlayback: true,
           fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: NafarColors.stageSurface)),
       if (_moves)
         IgnorePointer(

@@ -9,8 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../application/guide_look.dart';
 import '../application/learn_controllers.dart';
 import '../data/qibla.dart';
+import 'guide_look_sheet.dart';
 
 /// Qibla direction: a 3D figure stands on a compass ring and turns towards Mecca as the phone turns.
 /// Straight ahead you see him from behind, as if you prayed behind him.
@@ -97,6 +99,7 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
         backgroundColor: NafarColors.stage,
         foregroundColor: NafarColors.onStage,
         title: Text(l10n.qiblaTitle, style: const TextStyle(color: NafarColors.onStage)),
+        actions: const <Widget>[GuideLookButton()],
       ),
       body: SafeArea(
         child: Column(children: <Widget>[
@@ -115,6 +118,7 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
                   aligned: aligned,
                   tilt: _tilt,
                   idle: Curves.easeInOut.transform(_idle.value),
+                  dir: ref.watch(guideLookProvider).dir,
                 ),
               ),
             ),
@@ -175,6 +179,7 @@ class _Stage extends StatelessWidget {
     required this.aligned,
     required this.tilt,
     required this.idle,
+    required this.dir,
   });
 
   final double heading;
@@ -183,6 +188,7 @@ class _Stage extends StatelessWidget {
   final bool aligned;
   final (double, double) tilt;
   final double idle;
+  final String dir;
 
   @override
   Widget build(BuildContext context) {
@@ -207,10 +213,10 @@ class _Stage extends StatelessWidget {
           width: figureW,
           height: figureH,
           child: Stack(fit: StackFit.expand, children: <Widget>[
-            Image.asset(qiblaFrameAsset(a), key: Key('qibla-frame-$a'), fit: BoxFit.contain, gaplessPlayback: true),
+            Image.asset(qiblaFrameAsset(a, dir), key: Key('qibla-frame-$a'), fit: BoxFit.contain, gaplessPlayback: true),
             Opacity(
               opacity: mix,
-              child: Image.asset(qiblaFrameAsset(b), fit: BoxFit.contain, gaplessPlayback: true),
+              child: Image.asset(qiblaFrameAsset(b, dir), fit: BoxFit.contain, gaplessPlayback: true),
             ),
           ]),
         ),

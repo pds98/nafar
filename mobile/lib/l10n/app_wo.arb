@@ -996,5 +996,13 @@
   "qiblaTurnRight": "Walbatiku ci ndijoor ({deg}°)",
   "qiblaHold": "Tëral telefon bi, kanam gi jëm asamaan.",
   "qiblaCalibrate": "Fan bi jaaxle na la? Rëdal 8 ci jaww ji ak telefon bi, sore weñ.",
-  "qiblaNoSensor": "Amul boussole fii: xiir ngir walbati, nit ki dafay won Qibla bu jëm bëj-gànnaar."
+  "qiblaNoSensor": "Amul boussole fii: xiir ngir walbati, nit ki dafay won Qibla bu jëm bëj-gànnaar.",
+  "lookTitle": "Sa nit",
+  "lookHint": "Gindikat 3D bi ak Qibla dinañu la niru. Tànn bii ci sa telefon rekk lay des.",
+  "lookMan": "Góor",
+  "lookWoman": "Jigéen",
+  "lookTone": "Melo der",
+  "toneLight": "Weex",
+  "toneMedium": "Diggu",
+  "toneDark": "Ñuul"
 }

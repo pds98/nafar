@@ -7,6 +7,7 @@ import '../../../core/theme/tokens.dart';
 import '../data/guide_3d.dart';
 import '../data/learn_content.dart';
 import 'guide_3d_overlay.dart';
+import 'guide_look_sheet.dart';
 import 'learn_widgets.dart';
 
 export '../data/guide_3d.dart';
@@ -69,6 +70,7 @@ class _Guide3dScreenState extends State<Guide3dScreen> {
         foregroundColor: NafarColors.onStage,
         title: Text(topic?.title ?? '', style: const TextStyle(color: NafarColors.onStage)),
         actions: <Widget>[
+          const GuideLookButton(),
           if (count > 1)
             IconButton(
               key: const Key('guide3d-auto'),

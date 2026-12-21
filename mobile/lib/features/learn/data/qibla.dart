@@ -44,7 +44,8 @@ double kaabaDistanceKm(double lat, double lng) {
 /// Number of pictures of the turning 3D figure (one every 10 degrees).
 const qiblaFrames = 36;
 
-String qiblaFrameAsset(int i) => 'assets/images/learn/qibla/q${i.toString().padLeft(2, '0')}.webp';
+String qiblaFrameAsset(int i, [String dir = '']) =>
+    'assets/images/learn/qibla/${dir}q${i.toString().padLeft(2, '0')}.webp';
 
 /// Where the figure must face on screen. [relative] is the Qibla direction from the top of the phone
 /// (0 = straight ahead, 90 = to the right). Straight ahead the figure is seen from behind, facing Mecca,

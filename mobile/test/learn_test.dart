@@ -14,6 +14,7 @@ import 'package:nafar/features/learn/data/waxtaan.dart';
 import 'package:nafar/features/learn/presentation/assistant_screen.dart';
 import 'package:nafar/features/learn/presentation/guide_3d_screen.dart';
 import 'package:nafar/features/learn/data/qibla.dart';
+import 'package:nafar/features/learn/application/guide_look.dart';
 import 'package:nafar/features/learn/presentation/qibla_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_topic_screen.dart';
@@ -292,7 +293,9 @@ void main() {
       for (final id in <String>[LearnIds.wudu, LearnIds.salat]) {
         for (final (_, frames) in guide3dSteps(learnTopic('fr', id)!)) {
           for (final f in frames) {
-            expect(File(guide3dAsset(f.image)).existsSync(), isTrue, reason: f.image);
+            for (final dir in _lookDirs) {
+              expect(File(guide3dAsset(f.image, dir)).existsSync(), isTrue, reason: '$dir${f.image}');
+            }
           }
         }
       }
@@ -314,6 +317,44 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byKey(const Key('guide3d-image-6-1')), findsOneWidget);
       expect(find.text('Bras gauche'), findsNWidgets(2));
+    });
+  });
+
+  group('Figure look', () {
+    test('folders per skin tone, kept as text', () {
+      expect(const GuideLook().dir, '');
+      expect(const GuideLook(tone: SkinTone.dark).dir, 'dark/');
+      expect(const GuideLook(gender: FigureGender.woman, tone: SkinTone.light).dir, 'woman/light/');
+      expect(GuideLook.parse('man.light'), const GuideLook(tone: SkinTone.light));
+      expect(GuideLook.parse('garbage'), const GuideLook());
+      for (final dir in _lookDirs) {
+        for (var i = 0; i < qiblaFrames; i++) {
+          expect(File(qiblaFrameAsset(i, dir)).existsSync(), isTrue, reason: '$dir$i');
+        }
+      }
+    });
+
+    testWidgets('choosing a darker skin tone, then a woman, changes the pictures', (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(testApp(const Guide3dScreen(topicId: LearnIds.salat)));
+      await tester.pump();
+      bool shows(String path) => find
+          .byWidgetPredicate((w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == path)
+          .evaluate()
+          .isNotEmpty;
+      expect(shows('assets/images/learn/3d/s1.webp'), isTrue);
+      await tester.tap(find.byKey(const Key('guide-look')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Ton personnage'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('look-tone-dark')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shows('assets/images/learn/3d/dark/s1.webp'), isTrue);
+      await tester.tap(find.byKey(const Key('look-woman')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(shows('assets/images/learn/3d/woman/dark/s1.webp'), isTrue);
     });
   });
 
@@ -369,6 +410,8 @@ void main() {
     });
   });
 }
+
+const _lookDirs = <String>['', 'light/', 'dark/', 'woman/', 'woman/light/', 'woman/dark/'];
 
 class _FakeSensors implements PhoneSensors {
   final heading = StreamController<double?>.broadcast();

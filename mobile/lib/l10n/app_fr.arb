@@ -1836,5 +1836,13 @@
   },
   "qiblaHold": "Tiens le téléphone à plat, écran vers le ciel.",
   "qiblaCalibrate": "Direction bizarre ? Dessine un 8 dans l'air avec le téléphone, loin du métal.",
-  "qiblaNoSensor": "Pas de boussole ici : fais glisser pour tourner, le personnage montre la Qibla par rapport au nord."
+  "qiblaNoSensor": "Pas de boussole ici : fais glisser pour tourner, le personnage montre la Qibla par rapport au nord.",
+  "lookTitle": "Ton personnage",
+  "lookHint": "Le guide 3D et la qibla te ressemblent. Ce choix reste sur ton téléphone.",
+  "lookMan": "Homme",
+  "lookWoman": "Femme",
+  "lookTone": "Teint",
+  "toneLight": "Clair",
+  "toneMedium": "Moyen",
+  "toneDark": "Foncé"
 }

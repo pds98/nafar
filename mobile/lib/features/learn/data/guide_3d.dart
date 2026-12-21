@@ -31,7 +31,8 @@ class Guide3dFrame {
   final List<Guide3dArrow> arrows;
 }
 
-String guide3dAsset(String key) => 'assets/images/learn/3d/$key.webp';
+/// [dir] is the folder of the chosen look ([GuideLook.dir]), empty for the default figure.
+String guide3dAsset(String key, [String dir = '']) => 'assets/images/learn/3d/$dir$key.webp';
 
 /// 3D pictures (Higgsfield) per guide: section index -> for each step, its pictures in order.
 /// The same pictures serve every language.
@@ -51,20 +52,20 @@ const guide3dFrames = <String, Map<int, List<List<Guide3dFrame>>>>{
       ],
       <Guide3dFrame>[
         Guide3dFrame('w3', side: BodySide.rightHand, focus: Offset(0.47, 0.57), arrows: <Guide3dArrow>[
-          Guide3dArrow(<Offset>[Offset(0.2, 0.72), Offset(0.3, 0.64), Offset(0.42, 0.6)], roundTrip: false)
+          Guide3dArrow(<Offset>[Offset(0.2, 0.72), Offset(0.3, 0.64), Offset(0.42, 0.6)])
         ]),
       ],
       <Guide3dFrame>[
         Guide3dFrame('w4', side: BodySide.rightHand, focus: Offset(0.33, 0.52), arrows: <Guide3dArrow>[
-          Guide3dArrow(<Offset>[Offset(0.13, 0.58), Offset(0.22, 0.54), Offset(0.29, 0.53)], roundTrip: false)
+          Guide3dArrow(<Offset>[Offset(0.13, 0.58), Offset(0.22, 0.54), Offset(0.29, 0.53)])
         ]),
         Guide3dFrame('w4b', side: BodySide.leftHand, focus: Offset(0.3, 0.51), arrows: <Guide3dArrow>[
-          Guide3dArrow(<Offset>[Offset(0.3, 0.56), Offset(0.27, 0.66), Offset(0.2, 0.76)], roundTrip: false)
+          Guide3dArrow(<Offset>[Offset(0.3, 0.56), Offset(0.27, 0.66), Offset(0.2, 0.76)])
         ]),
       ],
       <Guide3dFrame>[
         Guide3dFrame('w5', focus: Offset(0.5, 0.4), arrows: <Guide3dArrow>[
-          Guide3dArrow(<Offset>[Offset(0.5, 0.24), Offset(0.5, 0.38), Offset(0.5, 0.53)], roundTrip: false),
+          Guide3dArrow(<Offset>[Offset(0.5, 0.24), Offset(0.5, 0.38), Offset(0.5, 0.53)]),
           Guide3dArrow(<Offset>[Offset(0.36, 0.4), Offset(0.5, 0.42), Offset(0.64, 0.4)])
         ]),
       ],
@@ -89,7 +90,7 @@ const guide3dFrames = <String, Map<int, List<List<Guide3dFrame>>>>{
             Offset(0.58, 0.28),
             Offset(0.51, 0.39),
             Offset(0.44, 0.36)
-          ], roundTrip: false)
+          ])
         ]),
       ],
       <Guide3dFrame>[

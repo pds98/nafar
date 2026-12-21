@@ -1009,5 +1009,13 @@
   "qiblaTurnRight": "Turn right ({deg}°)",
   "qiblaHold": "Hold the phone flat, screen facing up.",
   "qiblaCalibrate": "Odd direction? Draw an 8 in the air with the phone, away from metal.",
-  "qiblaNoSensor": "No compass here: drag to turn; the figure shows the Qibla from north."
+  "qiblaNoSensor": "No compass here: drag to turn; the figure shows the Qibla from north.",
+  "lookTitle": "Your figure",
+  "lookHint": "The 3D guide and the Qibla look like you. This choice stays on your phone.",
+  "lookMan": "Man",
+  "lookWoman": "Woman",
+  "lookTone": "Skin tone",
+  "toneLight": "Light",
+  "toneMedium": "Medium",
+  "toneDark": "Dark"
 }

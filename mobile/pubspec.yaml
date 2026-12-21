@@ -55,7 +55,17 @@ flutter:
     # "Apprendre l'islam" (Higgsfield illustrations, no person).
     - assets/images/learn/
     - assets/images/learn/3d/
+    - assets/images/learn/3d/light/
+    - assets/images/learn/3d/dark/
+    - assets/images/learn/3d/woman/
+    - assets/images/learn/3d/woman/light/
+    - assets/images/learn/3d/woman/dark/
     - assets/images/learn/qibla/
+    - assets/images/learn/qibla/light/
+    - assets/images/learn/qibla/dark/
+    - assets/images/learn/qibla/woman/
+    - assets/images/learn/qibla/woman/light/
+    - assets/images/learn/qibla/woman/dark/
   # Design-system fonts (nafar/design/tokens.json), SIL Open Font License
   # (assets/fonts/OFL-*.txt). Arabic still uses the platform font for now.
   fonts:
