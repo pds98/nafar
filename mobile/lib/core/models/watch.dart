@@ -777,3 +777,55 @@ class Highlight {
   final String state;
   final String? clipId;
 }
+
+/// A member as others see them (to invite them): name and city, never a phone.
+class Person {
+  const Person({required this.userId, required this.displayName, required this.region});
+
+  factory Person.fromJson(Json j) =>
+      Person(userId: jString(j, 'user_id'), displayName: jString(j, 'display_name'), region: jString(j, 'region'));
+
+  final String userId;
+  final String displayName;
+  final String region;
+}
+
+/// What the search box found: talents (their page), videos and recitals. By how many words
+/// match, then by date; never by views or followers.
+class SearchResult {
+  const SearchResult({
+    this.query = '',
+    this.creators = const <Creator>[],
+    this.clips = const <WatchClip>[],
+    this.recitals = const <Recital>[],
+  });
+
+  factory SearchResult.fromJson(Json j) => SearchResult(
+        query: jString(j, 'query'),
+        creators: asJsonList(j['creators']).map(Creator.fromJson).toList(),
+        clips: asJsonList(j['clips']).map(WatchClip.fromJson).toList(),
+        recitals: asJsonList(j['recitals']).map(Recital.fromJson).toList(),
+      );
+
+  final String query;
+  final List<Creator> creators;
+  final List<WatchClip> clips;
+  final List<Recital> recitals;
+
+  bool get isEmpty => creators.isEmpty && clips.isEmpty && recitals.isEmpty;
+}
+
+/// People the host invited by name to a recital, and how many more can be invited.
+class RecitalGuests {
+  const RecitalGuests({this.guests = const <Person>[], this.limit = 5, this.left = 5});
+
+  factory RecitalGuests.fromJson(Json j) => RecitalGuests(
+        guests: asJsonList(j['guests']).map(Person.fromJson).toList(),
+        limit: jInt(j, 'limit'),
+        left: jInt(j, 'left'),
+      );
+
+  final List<Person> guests;
+  final int limit;
+  final int left;
+}

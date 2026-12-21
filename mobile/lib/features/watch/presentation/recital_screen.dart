@@ -17,6 +17,7 @@ import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
 import 'live_stage_screen.dart';
 import 'rtc_view.dart';
+import 'share_invite.dart';
 import 'watch_widgets.dart';
 
 /// A live recital for the audience, like a calm Twitch: the stage, the silent
@@ -54,6 +55,20 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         foregroundColor: NafarBrand.ivory,
         title: Text(r?.hostName ?? ''),
         actions: <Widget>[
+          if (r != null && r.open && (r.canHost || r.isCohost))
+            IconButton(
+              key: const Key('recital-invite'),
+              tooltip: l10n.inviteAction,
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              onPressed: () => inviteToRecital(context, ref, r),
+            ),
+          if (r != null && r.status != RecitalStatus.cancelled)
+            IconButton(
+              key: const Key('recital-share'),
+              tooltip: l10n.shareAction,
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => shareRecital(context, r),
+            ),
           if (r != null && r.canModerate)
             TextButton.icon(
               key: const Key('recital-open-regie'),

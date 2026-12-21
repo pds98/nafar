@@ -12,7 +12,8 @@ import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
 import 'watch_widgets.dart';
 
-/// "Live" tab: recitals on air first, then coming up (by time, never by audience).
+/// "Live" tab: the recitals people created, on air first, then coming up (by time, never by
+/// audience). The big event stage is reached from its event (Moi > Événements), not from here.
 class LiveHubScreen extends ConsumerWidget {
   const LiveHubScreen({super.key});
 
@@ -85,17 +86,6 @@ class LiveHubScreen extends ConsumerWidget {
               _Heading(l10n.liveHubSoon),
               for (final r in soon) RecitalCard(recital: r),
             ],
-            const SizedBox(height: NafarSpacing.xl),
-            ListTile(
-              key: const Key('live-hub-main-stage'),
-              tileColor: NafarColors.stageSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(NafarRadius.control)),
-              leading: const Icon(Icons.stadium_outlined, color: NafarBrand.gold),
-              title: Text(l10n.liveHubMainStage, style: const TextStyle(color: NafarBrand.ivory)),
-              subtitle: Text(l10n.liveHubMainStageHint, style: const TextStyle(color: NafarColors.onStageMuted)),
-              trailing: const Icon(Icons.chevron_right, color: NafarColors.onStageMuted),
-              onTap: () => context.push(Routes.mainStage),
-            ),
           ],
         ),
       ),

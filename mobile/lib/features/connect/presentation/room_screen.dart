@@ -8,6 +8,9 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/connect.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/connect_controller.dart';
+import '../../../core/router/routes.dart';
+import '../../watch/presentation/share_invite.dart';
+import '../data/connect_repository.dart';
 import 'connect_screen.dart';
 import 'connect_widgets.dart';
 
@@ -28,6 +31,24 @@ class RoomScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(room?.name ?? ''),
         actions: <Widget>[
+          if (room != null && room.active && _canInvite(room))
+            IconButton(
+              key: const Key('connect-room-invite'),
+              tooltip: l10n.inviteAction,
+              icon: const Icon(Icons.person_add_alt_1_outlined),
+              onPressed: () => _invite(context, ref, room),
+            ),
+          if (room != null && room.active && (!room.isPrivate || room.inviteCode != null))
+            IconButton(
+              key: const Key('connect-room-share'),
+              tooltip: l10n.shareAction,
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => shareText(context, <String?>[
+                l10n.shareRoom(room.name),
+                appLink(Routes.connectRoom(room.id)),
+                if (room.inviteCode != null) l10n.shareCode(room.inviteCode!),
+              ], subject: room.name),
+            ),
           if (room != null && room.isMember && room.myRole != MemberRole.owner)
             PopupMenuButton<String>(
               key: const Key('connect-room-menu'),
@@ -167,6 +188,26 @@ Future<void> _report(BuildContext context, RoomController ctrl,
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(context.l10n.connectReportSent)));
   }
+}
+
+/// Members of a public room or of a family invite; in another private room, its moderators.
+bool _canInvite(Room room) =>
+    room.isMember &&
+    (!room.isPrivate ||
+        room.kind == RoomKind.family ||
+        room.myRole == MemberRole.owner ||
+        room.myRole == MemberRole.moderator);
+
+Future<void> _invite(BuildContext context, WidgetRef ref, Room room) async {
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.of(context);
+  final n = await showInvitePeopleSheet(
+    context,
+    hint: l10n.inviteRoomHint,
+    onInvite: (people) =>
+        ref.read(connectRepositoryProvider).invitePeople(room.id, <String>[for (final p in people) p.userId]),
+  );
+  if (n != null) messenger.showSnackBar(SnackBar(content: Text(l10n.inviteSent(n))));
 }
 
 class _InviteCode extends StatelessWidget {

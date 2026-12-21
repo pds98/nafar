@@ -45,6 +45,7 @@ from app.models import (
     Clip,
     ClipStatus,
     ConnectProfile,
+    ConnectStatus,
     Follow,
     HighlightState,
     NotificationKind,
@@ -52,6 +53,7 @@ from app.models import (
     RecitalAudience,
     RecitalBan,
     RecitalBroadcast,
+    RecitalGuest,
     RecitalHighlight,
     RecitalMessage,
     RecitalModerator,
@@ -85,11 +87,14 @@ from app.schemas import (
     HighlightOut,
     IngestOut,
     InvitationOut,
+    InvitePeopleIn,
     InviteSpeakerIn,
     LightOut,
     ModerationNoteIn,
+    PersonOut,
     PlaybackIn,
     PlaybackOut,
+    RecitalGuestsOut,
     RecitalIn,
     RecitalJoinIn,
     RecitalOut,
@@ -114,6 +119,7 @@ MAX_OPEN_RECITALS = 3  # scheduled or live, per host
 MAX_ON_STAGE = 8
 STALE_AFTER = timedelta(hours=12)  # a scheduled recital never started leaves the listings
 OPEN = (RecitalStatus.SCHEDULED, RecitalStatus.LIVE)
+MAX_GUESTS = 5  # people a host invites by name, per recital
 OPEN_SPEAK = (SpeakStatus.PENDING, SpeakStatus.INVITED, SpeakStatus.ON_STAGE)
 
 
@@ -147,6 +153,10 @@ def _seat(db: Session, r: Recital, user_id: uuid.UUID) -> RecitalSeat | None:
     return db.get(RecitalSeat, (r.id, user_id))
 
 
+def _guest(db: Session, r: Recital, user_id: uuid.UUID) -> bool:
+    return db.get(RecitalGuest, (r.id, user_id)) is not None
+
+
 def _banned(db: Session, r: Recital, user_id: uuid.UUID) -> bool:
     return db.get(RecitalBan, (r.id, user_id)) is not None
 
@@ -163,8 +173,8 @@ def _load(db: Session, recital_id: uuid.UUID, p: Principal, lock: bool = False) 
     if _banned(db, r, p.id):
         raise not_found("recital")
     if r.audience == RecitalAudience.INVITE and _seat(db, r, p.id) is None and r.cohost_id != p.id \
-            and not _open_speak(db, r, p.id):
-        raise not_found("recital")  # a Surprise guest or an invited co-host can open it
+            and not _open_speak(db, r, p.id) and not _guest(db, r, p.id):
+        raise not_found("recital")  # a Surprise guest, an invited co-host or a guest by name can open it
     return r
 
 
@@ -300,9 +310,11 @@ def list_recitals(scope: str = Query(default="open", pattern="^(open|hosting|fol
                                                   Recital.scheduled_at > utcnow() - STALE_AFTER))
         inside = select(RecitalSeat.recital_id).where(RecitalSeat.user_id == p.id)
         mods = select(RecitalModerator.recital_id).where(RecitalModerator.user_id == p.id)
+        guests = select(RecitalGuest.recital_id).where(RecitalGuest.user_id == p.id)
         banned = select(RecitalBan.recital_id).where(RecitalBan.user_id == p.id)
         q = q.where(or_(Recital.audience != RecitalAudience.INVITE, Recital.id.in_(inside), Recital.id.in_(mods),
-                        Recital.host_id == p.id), Recital.id.not_in(banned))
+                        Recital.id.in_(guests), Recital.host_id == p.id, Recital.cohost_id == p.id),
+                    Recital.id.not_in(banned))
         if scope == "following":
             q = q.where(Recital.host_id.in_(select(Follow.creator_id).where(Follow.follower_id == p.id)))
     rows = db.scalars(q.order_by(Recital.status != RecitalStatus.LIVE, Recital.scheduled_at).limit(100)).all()
@@ -384,6 +396,53 @@ def new_invite_code(recital_id: uuid.UUID, p: Principal = Depends(current_princi
 
 
 # ------------------------------------------------------------------ places
+def _guests_out(db: Session, r: Recital) -> RecitalGuestsOut:
+    rows = db.execute(select(RecitalGuest.user_id, ConnectProfile.display_name, ConnectProfile.region)
+                      .join(ConnectProfile, ConnectProfile.user_id == RecitalGuest.user_id)
+                      .where(RecitalGuest.recital_id == r.id).order_by(RecitalGuest.created_at)).all()
+    guests = [PersonOut(user_id=u, display_name=n, region=reg or "") for u, n, reg in rows]
+    return RecitalGuestsOut(guests=guests, limit=MAX_GUESTS, left=max(0, MAX_GUESTS - len(guests)))
+
+
+@router.get("/{recital_id}/guests", response_model=RecitalGuestsOut)
+def list_guests(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """The host and co-host see whom they invited by name."""
+    r = _load(db, recital_id, p)
+    if r.host_id != p.id and not _is_cohost(r, p.id):
+        raise forbidden("Only the host sees the guests")
+    return _guests_out(db, r)
+
+
+@router.post("/{recital_id}/guests", response_model=RecitalGuestsOut)
+def invite_guests(recital_id: uuid.UUID, data: InvitePeopleIn, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    """Invite people by name (at most five per recital): each one is told in the app and takes a place
+    without the code. Someone blocked from the recital cannot be invited."""
+    _profile(db, p)
+    r = _load(db, recital_id, p, lock=True)
+    if r.host_id != p.id and not _is_cohost(r, p.id):
+        raise forbidden("Only the host invites guests")
+    if r.status not in OPEN:
+        raise conflict("bad_status", f"The recital is {r.status.value}")
+    ratelimit.hit("recital_guests", str(p.id), limit=30, window_s=3600)
+    have = set(db.scalars(select(RecitalGuest.user_id).where(RecitalGuest.recital_id == r.id)).all())
+    wanted = [u for u in dict.fromkeys(data.user_ids) if u not in have and u not in (r.host_id, r.cohost_id)]
+    if len(have) + len(wanted) > MAX_GUESTS:
+        raise conflict("too_many_guests", f"At most {MAX_GUESTS} guests by name per recital")
+    active = set(db.scalars(select(ConnectProfile.user_id).where(
+        ConnectProfile.user_id.in_(wanted), ConnectProfile.status == ConnectStatus.ACTIVE)).all()) if wanted else set()
+    for u in wanted:
+        if u not in active or _banned(db, r, u):
+            raise not_found("member")
+    for u in wanted:
+        db.add(RecitalGuest(recital_id=r.id, user_id=u, invited_by=p.id))
+        _invited(db, r, u, "guest", f"guest:{r.id}")
+    if wanted:
+        audit(db, p.id, "recital.guests_invited", "recital", r.id, count=len(wanted))
+    db.commit()
+    return _guests_out(db, r)
+
+
 @router.post("/{recital_id}/join", response_model=RecitalOut)
 def join(recital_id: uuid.UUID, data: RecitalJoinIn | None = None, p: Principal = Depends(current_principal),
          db: Session = Depends(get_db)):
@@ -397,13 +456,14 @@ def join(recital_id: uuid.UUID, data: RecitalJoinIn | None = None, p: Principal 
         return _out(db, r, p)
     if _seat(db, r, p.id) is not None:
         return _out(db, r, p)
-    if r.audience == RecitalAudience.INVITE:
+    if r.audience == RecitalAudience.INVITE and not _guest(db, r, p.id):
         code = ((data.invite_code if data else None) or "").strip().upper()
         if not code or not r.invite_code or not secrets.compare_digest(code, r.invite_code):
             raise not_found("recital")
     if r.status not in OPEN:
         raise conflict("bad_status", f"The recital is {r.status.value}")
-    if r.audience == RecitalAudience.FOLLOWERS and db.get(Follow, (p.id, r.host_id)) is None:
+    if r.audience == RecitalAudience.FOLLOWERS and db.get(Follow, (p.id, r.host_id)) is None \
+            and not _guest(db, r, p.id):
         raise conflict("followers_only", "Follow the host to join this recital")
     if r.entries_closed:
         raise conflict("entries_closed", "The host has closed the entries")

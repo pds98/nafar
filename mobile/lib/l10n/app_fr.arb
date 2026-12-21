@@ -1864,5 +1864,141 @@
   "lookTone": "Teint",
   "toneLight": "Clair",
   "toneMedium": "Moyen",
-  "toneDark": "Foncé"
+  "toneDark": "Foncé",
+  "navMe": "Moi",
+  "searchTitle": "Rechercher",
+  "searchHint": "Un talent, une sourate, un sujet…",
+  "searchClear": "Effacer",
+  "searchIntro": "Tapez un nom pour trouver la page d'un talent et toutes ses vidéos, ou un sujet (« comment prier ») pour les vidéos qui en parlent.",
+  "searchIdeas": "Idées de recherche",
+  "searchIdeaPray": "Comment prier",
+  "searchIdeaAblutions": "Ablutions",
+  "searchTalents": "Talents",
+  "searchVideos": "Vidéos",
+  "searchLives": "Lives",
+  "shareAction": "Partager",
+  "inviteAction": "Inviter",
+  "inviteTitle": "Inviter des personnes",
+  "inviteSearchHint": "Nom de la personne",
+  "inviteNoOne": "Personne n'a ce nom dans la communauté.",
+  "inviteRoomHint": "Les personnes choisies reçoivent une notification et rejoignent la communauté en un geste.",
+  "shareRecitalNow": "En direct maintenant",
+  "notifInvitationGuest": "{name} vous invite à son live : {title}",
+  "@notifInvitationGuest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "notifInvitationRoom": "{name} vous invite à rejoindre : {title}",
+  "@notifInvitationRoom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "mySpaceSectionMine": "Ce que je publie",
+  "mySpaceSectionTakePart": "Participer",
+  "mySpaceSectionAccount": "Mon compte",
+  "mySpacePageHint": "Ce que les autres voient : ma présentation et mes vidéos",
+  "mySpaceTalentsHint": "Auditions et candidatures",
+  "mySpaceEvents": "Événements en salle",
+  "mySpaceEventsHint": "Grand Théâtre, Arena… : réserver une place, mes demandes et mes billets",
+  "eventsIntro": "Les grandes soirées en salle. Les places sont gratuites : vous faites une demande, un tirage au sort équitable attribue les places, puis votre billet arrive ici (icône en haut).",
+  "searchNothing": "Rien trouvé pour « {query} ». Essayez un autre mot, ou le nom d'un talent.",
+  "@searchNothing": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteAlready": "Déjà invités : {names}",
+  "@inviteAlready": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "shareRecitalAt": "Le {when}",
+  "@shareRecitalAt": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "shareCode": "Code d'invitation : {code}",
+  "@shareCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "shareCreator": "Découvrez {name} sur NAFAR",
+  "@shareCreator": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareRoom": "Rejoignez « {name} » sur NAFAR",
+  "@shareRoom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteLeft": "{count, plural, =0{Plus d'invitation possible} =1{Encore 1 invitation possible} other{Encore {count} invitations possibles}}",
+  "@inviteLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteSend": "{count, plural, =0{Inviter} =1{Inviter 1 personne} other{Inviter {count} personnes}}",
+  "@inviteSend": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteSent": "{count, plural, =0{Personne n'a été invité} =1{1 invitation envoyée} other{{count} invitations envoyées}}",
+  "@inviteSent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteFull": "{count, plural, other{Vous avez déjà invité {count} personnes, le maximum pour un live.}}",
+  "@inviteFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteLiveHint": "{count, plural, other{Jusqu'à {count} personnes, choisies par leur nom. Elles reçoivent une notification et entrent sans code. Pour tout le monde : Partager.}}",
+  "@inviteLiveHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

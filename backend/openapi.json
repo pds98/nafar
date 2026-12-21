@@ -6927,6 +6927,65 @@
     ]
    }
   },
+  "/connect/rooms/{room_id}/invite": {
+   "post": {
+    "tags": [
+     "connect"
+    ],
+    "summary": "Invite People",
+    "description": "Invite members by name: each one is told in the app and joins in one touch. In a private room\nonly those who may share the code invite (moderators; every member of a family room).",
+    "operationId": "invite_people_connect_rooms__room_id__invite_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "room_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Room Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InvitePeopleIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvitedOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/connect/rooms/{room_id}/leave": {
    "post": {
     "tags": [
@@ -11596,6 +11655,112 @@
     }
    }
   },
+  "/recitals/{recital_id}/guests": {
+   "get": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "List Guests",
+    "description": "The host and co-host see whom they invited by name.",
+    "operationId": "list_guests_recitals__recital_id__guests_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalGuestsOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Invite Guests",
+    "description": "Invite people by name (at most five per recital): each one is told in the app and takes a place\nwithout the code. Someone blocked from the recital cannot be invited.",
+    "operationId": "invite_guests_recitals__recital_id__guests_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/InvitePeopleIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RecitalGuestsOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/recitals/{recital_id}/join": {
    "post": {
     "tags": [
@@ -14903,6 +15068,109 @@
       "HTTPBearer": []
      }
     ]
+   }
+  },
+  "/search": {
+   "get": {
+    "tags": [
+     "search"
+    ],
+    "summary": "Search",
+    "operationId": "search_search_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120,
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/search/people": {
+   "get": {
+    "tags": [
+     "search"
+    ],
+    "summary": "People",
+    "description": "Members of the community by name, to invite them. Only the name and the city: never a phone.",
+    "operationId": "people_search_people_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 2,
+       "maxLength": 80,
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/PersonOut"
+         },
+         "title": "Response People Search People Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/admin/overview": {
@@ -19473,6 +19741,25 @@
     "title": "InvitationOut",
     "description": "An invitation waiting for my answer: to the stage (Surprise or not) or to co-host."
    },
+   "InvitePeopleIn": {
+    "properties": {
+     "user_ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "User Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_ids"
+    ],
+    "title": "InvitePeopleIn"
+   },
    "InviteSpeakerIn": {
     "properties": {
      "user_id": {
@@ -19492,6 +19779,19 @@
      "user_id"
     ],
     "title": "InviteSpeakerIn"
+   },
+   "InvitedOut": {
+    "properties": {
+     "invited": {
+      "type": "integer",
+      "title": "Invited"
+     }
+    },
+    "type": "object",
+    "required": [
+     "invited"
+    ],
+    "title": "InvitedOut"
    },
    "JoinIn": {
     "properties": {
@@ -21106,6 +21406,31 @@
     ],
     "title": "PageVerseOut"
    },
+   "PersonOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name",
+     "region"
+    ],
+    "title": "PersonOut",
+    "description": "A member as others see them: name and city, never a phone number."
+   },
    "PlaybackIn": {
     "properties": {
      "renew": {
@@ -21484,6 +21809,33 @@
     ],
     "title": "RecitalBroadcast",
     "description": "How the host sends the recital: from the app on their phone (WebRTC, not recordable),\nor from an encoder such as OBS (RTMPS/SRT, can keep a replay)."
+   },
+   "RecitalGuestsOut": {
+    "properties": {
+     "guests": {
+      "items": {
+       "$ref": "#/components/schemas/PersonOut"
+      },
+      "type": "array",
+      "title": "Guests"
+     },
+     "limit": {
+      "type": "integer",
+      "title": "Limit"
+     },
+     "left": {
+      "type": "integer",
+      "title": "Left"
+     }
+    },
+    "type": "object",
+    "required": [
+     "guests",
+     "limit",
+     "left"
+    ],
+    "title": "RecitalGuestsOut",
+    "description": "People the host invited (at most `limit` per recital) and how many places are left to invite."
    },
    "RecitalIn": {
     "properties": {
@@ -23483,6 +23835,52 @@
      "screening"
     ],
     "title": "ScreeningIn"
+   },
+   "SearchOut": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "title": "Query"
+     },
+     "terms": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Terms"
+     },
+     "creators": {
+      "items": {
+       "$ref": "#/components/schemas/CreatorOut"
+      },
+      "type": "array",
+      "title": "Creators"
+     },
+     "clips": {
+      "items": {
+       "$ref": "#/components/schemas/ClipOut"
+      },
+      "type": "array",
+      "title": "Clips"
+     },
+     "recitals": {
+      "items": {
+       "$ref": "#/components/schemas/RecitalOut"
+      },
+      "type": "array",
+      "title": "Recitals"
+     }
+    },
+    "type": "object",
+    "required": [
+     "query",
+     "terms",
+     "creators",
+     "clips",
+     "recitals"
+    ],
+    "title": "SearchOut",
+    "description": "Talents, videos and recitals for the words typed (by how many words match, then by date)."
    },
    "SeatState": {
     "type": "string",

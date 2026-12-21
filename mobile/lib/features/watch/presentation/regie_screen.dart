@@ -7,6 +7,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import 'broadcast_panel.dart';
+import 'share_invite.dart';
 import 'watch_widgets.dart';
 
 /// The host's control room (régie): start and end, the recitation switch,
@@ -77,6 +78,30 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                       ]),
                       const SizedBox(height: NafarSpacing.md),
                       _Stats(recital: r),
+                      if (r.open) ...<Widget>[
+                        const SizedBox(height: NafarSpacing.md),
+                        Row(children: <Widget>[
+                          if (r.canHost || r.isCohost) ...<Widget>[
+                            Expanded(
+                              child: FilledButton.icon(
+                                key: const Key('regie-invite'),
+                                icon: const Icon(Icons.person_add_alt_1_outlined),
+                                label: Text(l10n.inviteAction),
+                                onPressed: () => inviteToRecital(context, ref, r),
+                              ),
+                            ),
+                            const SizedBox(width: NafarSpacing.sm),
+                          ],
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const Key('regie-share'),
+                              icon: const Icon(Icons.ios_share),
+                              label: Text(l10n.shareAction),
+                              onPressed: () => shareRecital(context, r),
+                            ),
+                          ),
+                        ]),
+                      ],
                       if (s.error != null) WatchErrorText(s.error!),
                       const SizedBox(height: NafarSpacing.md),
                       _Controls(

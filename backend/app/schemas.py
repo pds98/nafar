@@ -1845,3 +1845,38 @@ class TourStopIn(BaseModel):
 
 class TourStopTalentsIn(BaseModel):
     user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+
+
+# ------------------------------------------------------------------ search and invitations
+class PersonOut(BaseModel):
+    """A member as others see them: name and city, never a phone number."""
+
+    user_id: uuid.UUID
+    display_name: str
+    region: str
+
+
+class SearchOut(BaseModel):
+    """Talents, videos and recitals for the words typed (by how many words match, then by date)."""
+
+    query: str
+    terms: list[str]
+    creators: list[CreatorOut]
+    clips: list[ClipOut]
+    recitals: list[RecitalOut]
+
+
+class InvitePeopleIn(BaseModel):
+    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=20)
+
+
+class RecitalGuestsOut(BaseModel):
+    """People the host invited (at most `limit` per recital) and how many places are left to invite."""
+
+    guests: list[PersonOut]
+    limit: int
+    left: int
+
+
+class InvitedOut(BaseModel):
+    invited: int

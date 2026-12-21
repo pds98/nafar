@@ -1,5 +1,5 @@
-/// Route paths. Tabs: Accueil (video feed), Live, + (post or start),
-/// Événements, Moi. Communauté and Coran open from Moi.
+/// Route paths. Tabs: Accueil (video feed, search, +), Live, Coran, Communauté, Moi.
+/// Événements (big events in a hall, requests and tickets) open from Moi.
 abstract final class Routes {
   static const splash = '/splash';
 
@@ -22,6 +22,10 @@ abstract final class Routes {
   /// Publish a recitation video (and "Mes vidéos").
   static const watchPost = '/feed/post';
   static const watchExplore = '/feed/explore';
+
+  /// Search talents, videos and recitals ("comment prier", "Al Badri").
+  static const watchSearch = '/feed/search';
+  static String watchSearchFor(String q) => '$watchSearch?q=${Uri.encodeQueryComponent(q)}';
   static String watchClip(String id) => '/feed/clips/${Uri.encodeComponent(id)}';
   static String watchCollection(String id, {int start = 0}) =>
       '/feed/collections/${Uri.encodeComponent(id)}${start > 0 ? '?start=$start' : ''}';

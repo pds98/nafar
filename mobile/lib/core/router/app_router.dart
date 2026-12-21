@@ -52,6 +52,7 @@ import '../../features/watch/presentation/live_hub_screen.dart';
 import '../../features/watch/presentation/post_clip_screen.dart';
 import '../../features/watch/presentation/recital_screen.dart';
 import '../../features/watch/presentation/regie_screen.dart';
+import '../../features/watch/presentation/search_screen.dart';
 import '../prefs/app_prefs.dart';
 import '../../features/onboarding/interests_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
@@ -158,6 +159,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'explore',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const ExploreScreen(),
+                  ),
+                  GoRoute(
+                    path: 'search',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, state) => SearchScreen(initial: state.uri.queryParameters['q'] ?? ''),
                   ),
                   GoRoute(
                     path: 'tours',

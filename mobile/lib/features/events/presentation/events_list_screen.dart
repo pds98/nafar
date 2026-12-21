@@ -12,6 +12,8 @@ import '../../../core/widgets/status_pill.dart';
 import '../data/events_repository.dart';
 import 'event_status_l10n.dart';
 
+/// Big events in a hall (Grand Théâtre, Arena…): free places by request and draw, then a ticket.
+/// Opened from "Moi"; my requests and my tickets are here too.
 class EventsListScreen extends ConsumerWidget {
   const EventsListScreen({super.key});
 
@@ -19,7 +21,31 @@ class EventsListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final events = ref.watch(eventsListProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.eventsTitle)),
+      appBar: AppBar(
+        leading: Navigator.of(context).canPop()
+            ? null
+            : IconButton(
+                key: const Key('events-back'),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const BackButtonIcon(),
+                onPressed: () => context.go(Routes.mySpace),
+              ),
+        title: Text(context.l10n.eventsTitle),
+        actions: <Widget>[
+          IconButton(
+            key: const Key('events-applications'),
+            tooltip: context.l10n.myApplicationsTitle,
+            icon: const Icon(Icons.assignment_outlined),
+            onPressed: () => context.push(Routes.applications),
+          ),
+          IconButton(
+            key: const Key('events-tickets'),
+            tooltip: context.l10n.ticketsTitle,
+            icon: const Icon(Icons.qr_code_2_outlined),
+            onPressed: () => context.push(Routes.tickets),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(eventsListProvider.future),
         child: events.when(
@@ -38,7 +64,7 @@ class EventsListScreen extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.all(NafarSpacing.xxl),
                       child: Text(
-                        context.l10n.eventsEmpty,
+                        '${context.l10n.eventsIntro}\n\n${context.l10n.eventsEmpty}',
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -46,10 +72,14 @@ class EventsListScreen extends ConsumerWidget {
                 )
               : ListView.separated(
                   padding: const EdgeInsets.all(NafarSpacing.lg),
-                  itemCount: list.length,
+                  itemCount: list.length + 1,
                   separatorBuilder: (_, __) =>
                       const SizedBox(height: NafarSpacing.md),
-                  itemBuilder: (context, i) => _EventCard(event: list[i]),
+                  itemBuilder: (context, i) => i == 0
+                      ? Text(context.l10n.eventsIntro,
+                          key: const Key('events-intro'),
+                          style: const TextStyle(color: NafarColors.textMuted, height: 1.45))
+                      : _EventCard(event: list[i - 1]),
                 ),
         ),
       ),
