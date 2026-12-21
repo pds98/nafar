@@ -62,7 +62,7 @@ class WebOfflineFiles implements OfflineFiles {
   @override
   Future<int> saveUrl(String key, String url, {Map<String, String> headers = const <String, String>{}}) async {
     final h = web.Headers();
-    headers.forEach(h.append);
+    headers.forEach((name, value) => h.append(name, value));
     final res = await web.window.fetch(url.toJS, web.RequestInit(headers: h)).toDart;
     if (!res.ok) throw StateError('download failed (${res.status})');
     final blob = await res.blob().toDart;
