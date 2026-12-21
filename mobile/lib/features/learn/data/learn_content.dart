@@ -29,6 +29,8 @@ const learnKeywords = <String, List<String>>{
   LearnIds.salat: <String>['prier', 'priere', 'pray', 'prayer', 'julli', 'salat', 'rakka', 'raka', 'rukuu', 'sujud',
       'sujjoot', 'tashahhud', 'صلا', 'أصلي', 'ركعة', 'subh', 'suba', 'tisbaar', 'takkusaan', 'timis', 'gee',
       'maghrib', 'isha', 'dhuhr', 'asr', 'fajr'],
+  LearnIds.duas: <String>['invocation', 'douaa', 'doua', 'dua', 'tahiyyat', 'tashahud', 'tachahoud', 'dhikr', 'zikr',
+      'tasbih', 'salawat', 'nyaan', 'ñaan', 'what to say', 'دعاء', 'أذكار', 'الأذكار', 'التشهد', 'تسبيح'],
   LearnIds.times: <String>['heure', 'horaire', 'time', 'quand', 'when', 'waxtu', 'kañ', 'kan', 'وقت', 'مواقيت', 'متى'],
   LearnIds.pillars: <String>['pilier', 'pillar', 'kenu', 'ponk', 'base', 'zakat', 'asaka', 'aumone', 'shahada', 'seede',
       'jeune', 'ramadan', 'koor', 'woor', 'fast', 'أركان', 'ركن', 'الزكاة', 'صوم', 'رمضان'],

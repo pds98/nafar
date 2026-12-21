@@ -3,10 +3,10 @@ import 'dart:ui' show Offset;
 import 'learn_models.dart';
 
 /// Which side of the body a 3D picture shows, for the small "right / left" marker.
-enum BodySide { rightHand, leftHand, rightArm, leftArm, rightFoot, leftFoot }
+enum BodySide { rightHand, leftHand, rightArm, leftArm, rightFoot, leftFoot, headRight, headLeft }
 
 extension BodySideX on BodySide {
-  bool get isRight => this == BodySide.rightHand || this == BodySide.rightArm || this == BodySide.rightFoot;
+  bool get isRight => this == BodySide.rightHand || this == BodySide.rightArm || this == BodySide.rightFoot || this == BodySide.headRight;
 }
 
 /// A movement drawn on top of a 3D picture. Points are fractions of the picture (0..1, from the top left).
@@ -115,7 +115,11 @@ const guide3dFrames = <String, Map<int, List<List<Guide3dFrame>>>>{
     ],
     1: <List<Guide3dFrame>>[
       <Guide3dFrame>[Guide3dFrame('s8')],
-      <Guide3dFrame>[Guide3dFrame('s9')],
+      // Taslim: the head turns right, then left (s9b is s9 mirrored).
+      <Guide3dFrame>[
+        Guide3dFrame('s9', side: BodySide.headRight),
+        Guide3dFrame('s9b', side: BodySide.headLeft),
+      ],
     ],
   },
 };

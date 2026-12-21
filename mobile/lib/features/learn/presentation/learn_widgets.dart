@@ -16,6 +16,7 @@ IconData learnIcon(String id) => switch (id) {
       LearnIds.wudu => Icons.water_drop_outlined,
       LearnIds.salat => Icons.mosque_outlined,
       LearnIds.farata => Icons.checklist_rtl,
+      LearnIds.duas => Icons.menu_book_outlined,
       LearnIds.times => Icons.schedule,
       'qibla' => Icons.explore,
       LearnIds.makkah => Icons.explore_outlined,

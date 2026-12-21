@@ -75,8 +75,8 @@ const learnAr = <LearnTopic>[
         LearnStep('السجدة الثانية', 'اسجد سجدة ثانية مثل الأولى، وبها تتم الركعة.'),
       ]),
       LearnSection('ختام الصلاة', <LearnStep>[
-        LearnStep('التشهد', 'بعد الركعة الثانية اجلس واقرأ التشهد (التحيات لله…). وفي الثلاثية والرباعية قم بعده وأكمل.'),
-        LearnStep('التسليم', 'في آخر الصلاة، جالسًا، قل: السلام عليكم، ملتفتًا إلى اليمين.', arabic: Formula.salam),
+        LearnStep('التشهد', 'بعد الركعة الثانية اجلس واقرأ التشهد (التحيات لله…). وفي الثلاثية والرباعية قم بعده وأكمل.', action: LearnAction.duas),
+        LearnStep('التسليم', 'في آخر الصلاة، جالسًا، قل: السلام عليكم، ملتفتًا إلى اليمين ثم إلى اليسار.', arabic: Formula.salam),
       ]),
       LearnSection('الصلوات الخمس', <LearnStep>[
         LearnStep('الصبح', 'ركعتان، جهرًا.'),
@@ -87,6 +87,27 @@ const learnAr = <LearnTopic>[
       ], numbered: false),
     ],
     note: 'في السنغال يتبع أكثر الناس المذهب المالكي، ويصلي كثير منهم بالسدل. ولحفظ التشهد اسأل إمامًا أو أستاذًا.',
+  ),
+  LearnTopic(
+    id: LearnIds.duas,
+    title: 'أذكار الصلاة',
+    subtitle: 'التشهد والصلاة على النبي ﷺ والأذكار',
+    intro: 'ما يقال في الجلوس آخر الصلاة، ثم بعدها مباشرة. ردّدها بهدوء حتى تحفظها.',
+    sections: <LearnSection>[
+      LearnSection('في الجلوس قبل السلام', <LearnStep>[
+        LearnStep('التشهد', 'تشهد عمر رضي الله عنه، كما في الموطأ والرسالة.', arabic: Formula.tashahhud),
+        LearnStep('الصلاة على النبي ﷺ', 'في التشهد الأخير فقط.', arabic: Formula.salawat),
+        LearnStep('دعاء', 'قبل السلام يستحب التعوذ:', arabic: Formula.refuge),
+        LearnStep('التسليم', 'قل: السلام عليكم، ملتفتًا إلى اليمين ثم إلى اليسار.', arabic: Formula.salam),
+      ]),
+      LearnSection('بعد الصلاة', <LearnStep>[
+        LearnStep('الاستغفار', 'ثلاث مرات.', arabic: Formula.istighfar),
+        LearnStep('التسبيح', 'ثلاثًا وثلاثين مرة.', arabic: Formula.subhanallah),
+        LearnStep('التحميد', 'ثلاثًا وثلاثين مرة.', arabic: Formula.alhamdulillah),
+        LearnStep('التكبير', 'ثلاثًا وثلاثين مرة.', arabic: Formula.takbir),
+      ], numbered: false),
+    ],
+    note: 'اعرض قراءتك على إمام أو أستاذ ليصحح لك النطق.',
   ),
   LearnTopic(
     id: LearnIds.farata,

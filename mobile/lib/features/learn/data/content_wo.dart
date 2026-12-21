@@ -82,8 +82,8 @@ const learnWo = <LearnTopic>[
       ]),
       LearnSection('Jeexal julli bi', <LearnStep>[
         LearnStep('Tashahhud', 'Ginnaaw ñaareelu rakka, toog te jàng tashahhud (« At-tahiyyâtu lillâh… »). '
-            'Su julli bi amee ñatt walla ñeenti rakka, jóg te wéy.'),
-        LearnStep('Salaam (Taslîm)', 'Ci mujj gi, toog te ne « As-salâmu \'alaykum », walbatiku ci sa ndijoor.',
+            'Su julli bi amee ñatt walla ñeenti rakka, jóg te wéy.', action: LearnAction.duas),
+        LearnStep('Salaam (Taslîm)', 'Ci mujj gi, toog te ne « As-salâmu \'alaykum », walbatiku ci sa ndijoor, ba noppi ci sa càmmooñ.',
             arabic: Formula.salam),
       ]),
       LearnSection('Juróomi julli yi', <LearnStep>[
@@ -96,6 +96,30 @@ const learnWo = <LearnTopic>[
     ],
     note: 'Ci Senegaal, ñu bari dañuy topp mazhabu Maalik : ñu bari dañuy julli ak seeni loxo wàcc. Ngir jàng tashahhud, '
         'laajal ab imaam walla ab oustaz.',
+  ),
+  LearnTopic(
+    id: LearnIds.duas,
+    title: 'Li ñuy wax ci julli',
+    subtitle: 'Tashahhud, julli ci Yonent bi ﷺ ak zikr',
+    intro: 'Li ñuy wax bu ñuy toog ci mujjug julli bi, ak li ñuy wax ginnaaw ko. Mbind mu araab, ni ñuy ko jànge ak '
+        'araf yu tubaab, ak lu mu tekki. Baamtu leen ndànk ba nga xam leen ci sa xel.',
+    sections: <LearnSection>[
+      LearnSection('Toog, balaa salaam', <LearnStep>[
+        LearnStep('Tashahhud', 'At-tahiyyâtu lillâh, az-zâkiyâtu lillâh, at-tayyibâtu-s-salawâtu lillâh. As-salâmu \'alayka ayyuha-n-nabiyyu wa rahmatu-llâhi wa barakâtuh. As-salâmu \'alaynâ wa \'alâ \'ibâdi-llâhi-s-sâlihîn. Ash-hadu an lâ ilâha illa-llâhu wahdahu lâ sharîka lah, wa ash-hadu anna Muhammadan \'abduhu wa rasûluh. Lu mu tekki : nuyoo yi, jëf yu baax yi ak julli yi, Yàlla la. Jàmm ci yaw Yonent bi… '
+            'Seede naa ne amul yàlla ju dul Yàlla, te Muhammad jaamam la ak ndawam.', arabic: Formula.tashahhud),
+        LearnStep('Julli ci Yonent bi ﷺ', 'Ci mujjug tashahhud rekk. Allâhumma salli \'alâ Muhammadin wa \'alâ âli Muhammad, kamâ sallayta \'alâ Ibrâhîma wa \'alâ âli Ibrâhîm, wa bârik \'alâ Muhammadin wa \'alâ âli Muhammad, kamâ bârakta \'alâ Ibrâhîma wa \'alâ âli Ibrâhîm, fi-l-\'âlamîna innaka hamîdun majîd.', arabic: Formula.salawat),
+        LearnStep('Ñaan', 'Balaa salaam, mën nga ñaan musiba : Allâhumma innî a\'ûdhu bika min \'adhâbi jahannam, wa min \'adhâbi-l-qabr, wa min fitnati-l-mahyâ wa-l-mamât, wa min sharri fitnati-l-masîhi-d-dajjâl.', arabic: Formula.refuge),
+        LearnStep('Salaam', 'Ne « As-salâmu \'alaykum », walbatiku ci sa ndijoor, ba noppi ci sa càmmooñ.',
+            arabic: Formula.salam),
+      ]),
+      LearnSection('Ginnaaw julli', <LearnStep>[
+        LearnStep('Jéggalu', '« Astaghfiru-llâh », 3 yoon.', arabic: Formula.istighfar),
+        LearnStep('Subhâna-llâh', '33 yoon.', arabic: Formula.subhanallah),
+        LearnStep('Al-hamdu li-llâh', '33 yoon.', arabic: Formula.alhamdulillah),
+        LearnStep('Allâhu akbar', '33 yoon.', arabic: Formula.takbir),
+      ], numbered: false),
+    ],
+    note: 'Laajal imaam walla oustaz mu xool sa jàng, mu jubbanti sa kàddu.',
   ),
   LearnTopic(
     id: LearnIds.farata,

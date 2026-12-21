@@ -16,6 +16,9 @@ enum LearnAction {
 
   /// Open the ablutions guide.
   wudu,
+
+  /// Open the page of what is said in prayer (tashahhud, salat on the Prophet, dhikr).
+  duas,
 }
 
 class LearnStep {
@@ -62,13 +65,14 @@ abstract final class LearnIds {
   static const wudu = 'wudu';
   static const salat = 'salat';
   static const farata = 'farata';
+  static const duas = 'duas';
   static const times = 'times';
   static const makkah = 'makkah';
   static const waxtaan = 'waxtaan';
   static const assistant = 'assistant';
 
   /// Topics with a text guide (see learn_content.dart).
-  static const guides = <String>[pillars, faith, wudu, salat, farata, makkah];
+  static const guides = <String>[pillars, faith, wudu, salat, duas, farata, makkah];
 }
 
 /// Formulas said aloud during prayer (dhikr, not Quranic text).
@@ -81,4 +85,23 @@ abstract final class Formula {
   static const salam = 'ٱلسَّلَامُ عَلَيْكُمْ';
   static const bismillah = 'بِسْمِ ٱللَّٰهِ';
   static const talbiya = 'لَبَّيْكَ ٱللَّٰهُمَّ لَبَّيْكَ';
+
+  /// Tashahhud of Umar, as taught in the Maliki school (Muwatta, Risala of Ibn Abi Zayd).
+  static const tashahhud = 'ٱلتَّحِيَّاتُ لِلَّٰهِ، ٱلزَّاكِيَاتُ لِلَّٰهِ، ٱلطَّيِّبَاتُ ٱلصَّلَوَاتُ لِلَّٰهِ، '
+      'ٱلسَّلَامُ عَلَيْكَ أَيُّهَا ٱلنَّبِيُّ وَرَحْمَةُ ٱللَّٰهِ وَبَرَكَاتُهُ، '
+      'ٱلسَّلَامُ عَلَيْنَا وَعَلَىٰ عِبَادِ ٱللَّٰهِ ٱلصَّالِحِينَ، '
+      'أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا ٱللَّٰهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ';
+
+  /// The prayer on the Prophet (salat ibrahimiyya, Muwatta wording).
+  static const salawat = 'ٱللَّٰهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ وَعَلَىٰ آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَىٰ إِبْرَاهِيمَ وَعَلَىٰ آلِ إِبْرَاهِيمَ، '
+      'وَبَارِكْ عَلَىٰ مُحَمَّدٍ وَعَلَىٰ آلِ مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَىٰ إِبْرَاهِيمَ وَعَلَىٰ آلِ إِبْرَاهِيمَ، '
+      'فِي ٱلْعَالَمِينَ إِنَّكَ حَمِيدٌ مَجِيدٌ';
+
+  /// Seeking refuge before the salam (hadith in Muslim).
+  static const refuge = 'ٱللَّٰهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ عَذَابِ جَهَنَّمَ، وَمِنْ عَذَابِ ٱلْقَبْرِ، '
+      'وَمِنْ فِتْنَةِ ٱلْمَحْيَا وَٱلْمَمَاتِ، وَمِنْ شَرِّ فِتْنَةِ ٱلْمَسِيحِ ٱلدَّجَّالِ';
+
+  static const istighfar = 'أَسْتَغْفِرُ ٱللَّٰهَ';
+  static const subhanallah = 'سُبْحَانَ ٱللَّٰهِ';
+  static const alhamdulillah = 'ٱلْحَمْدُ لِلَّٰهِ';
 }
