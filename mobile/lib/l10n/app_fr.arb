@@ -2002,5 +2002,30 @@
         "type": "int"
       }
     }
+  },
+  "liveEnd": "Terminer le live",
+  "liveEndConfirm": "Le live s'arrête pour tout le monde. On termine maintenant ?",
+  "liveKeepGoing": "Continuer",
+  "liveEndedForAll": "Le live est terminé. Merci !",
+  "liveHostTag": "Hôte",
+  "liveSendLight": "Envoyer des lumières",
+  "liveLightsHint": "Touchez autant que vous voulez : vos lumières scintillent sur l'écran de tout le monde.",
+  "liveJoinAsk": "Demander à rejoindre",
+  "liveJoinAskTitle": "Rejoindre le live",
+  "liveJoinAskHint": "L'hôte reçoit votre demande. S'il accepte, vous passez à l'écran avec votre caméra et votre micro.",
+  "liveJoinSent": "Demande envoyée",
+  "liveJoinTitle": "Ils veulent rejoindre le live",
+  "liveJoinNone": "Personne n'attend pour l'instant.",
+  "liveJoinOnStage": "À l'écran avec vous",
+  "liveBackToLive": "Revenir au live",
+  "liveOnAirShort": "EN DIRECT",
+  "liveMinimize": "Réduire : le live continue",
+  "liveJoinCount": "{count, plural, =1{1 demande} other{{count} demandes}}",
+  "@liveJoinCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

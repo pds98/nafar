@@ -19,10 +19,16 @@ import 'package:nafar/features/watch/presentation/create_recital_screen.dart';
 import 'package:nafar/features/watch/presentation/explore_screen.dart';
 import 'package:nafar/features/watch/presentation/feed_screen.dart';
 import 'package:nafar/features/watch/presentation/live_hub_screen.dart';
+import 'package:nafar/features/watch/presentation/live_lights.dart';
+import 'package:nafar/features/watch/presentation/on_air_bubble.dart';
 import 'package:nafar/features/watch/presentation/live_stage_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
 import 'package:nafar/features/watch/presentation/recital_screen.dart';
 import 'package:nafar/features/watch/presentation/regie_screen.dart';
+
+import 'package:nafar/core/auth/token_storage.dart';
+import 'package:nafar/core/l10n/l10n.dart';
+import 'package:nafar/core/theme/tokens.dart';
 
 import 'helpers.dart';
 
@@ -248,6 +254,21 @@ class FakeWatchRepository extends WatchRepository {
 
   @override
   Future<void> stopSpeaking(String id) async => calls.add('stopSpeaking');
+
+  int sparklesValue = 0;
+
+  @override
+  Future<int?> light(String id, {int taps = 1}) async {
+    calls.add('light:$taps');
+    return sparklesValue += taps;
+  }
+
+  @override
+  Future<void> askToSpeak(String id, {String note = '', bool forMinor = false}) async =>
+      calls.add('ask:$note:$forMinor');
+
+  @override
+  Future<void> end(String id) async => calls.add('end');
 
   @override
   Future<RecitalIngest> ingest(String id) async {
@@ -587,6 +608,148 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('broadcast-panel')), findsNothing);
+    expect(pub.calls, isNot(contains('stop')));
+  });
+
+  testWidgets('live: each tap on the Light button sends lights that twinkle, sent together', (tester) async {
+    final repo = FakeWatchRepository()..recitalValue = _recital(extra: const <String, dynamic>{'sparkles': 10});
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    LiveLightsState lights() => tester.state<LiveLightsState>(find.byType(LiveLights));
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('live-light')));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(lights().showing, greaterThan(0)); // mine rise at once
+    await tester.pump(RecitalController.lightBatch);
+    expect(repo.calls.where((c) => c.startsWith('light:')), <String>['light:3']); // one request for 3 taps
+    await tester.pump(const Duration(seconds: 4)); // my lights fade away
+    expect(lights().showing, 0);
+    // others sent 5 more: they appear on my screen too (mine are not counted twice)
+    repo.recitalValue = _recital(extra: const <String, dynamic>{'sparkles': 18});
+    await ProviderScope.containerOf(tester.element(find.byKey(const Key('live-stage'))))
+        .read(recitalControllerProvider('rc1').notifier)
+        .refresh();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(lights().showing, 5);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('live: comments in colour, the host marked', (tester) async {
+    final repo = FakeWatchRepository()
+      ..chatValue = ChatPage.fromJson(const <String, dynamic>{
+        'paused': false,
+        'slow_mode_s': 0,
+        'messages': <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'm1', 'display_name': 'Awa Démo', 'body': 'Bienvenue', 'is_host': true},
+          <String, dynamic>{'id': 'm2', 'display_name': 'Ibou Démo', 'body': 'Salam', 'is_host': false},
+        ],
+      });
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    expect(find.text('Bienvenue'), findsOneWidget);
+    expect(find.text('Hôte'), findsOneWidget);
+    final name = tester.widget<Text>(find.text('Ibou Démo'));
+    expect(name.style?.color, isNot(NafarBrand.gold));
+  });
+
+  testWidgets('live: someone watching asks to join, the host accepts from the live', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    await tester.tap(find.byKey(const Key('live-join')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('live-join-note')), 'Sourate Al-Asr');
+    await tester.tap(find.byKey(const Key('live-join-send')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('ask:Sourate Al-Asr:false'));
+  });
+
+  testWidgets('live: the host sees who asks to join and accepts', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(host: true)
+      ..speakersValue = <Speaker>[
+        Speaker.fromJson(const <String, dynamic>{
+          'id': 'sp1',
+          'user_id': 'u1',
+          'display_name': 'Fatou Démo',
+          'region': 'Thiès',
+          'note': 'Al-Ikhlas',
+          'for_minor': false,
+          'camera_allowed': true,
+          'status': 'pending',
+          'muted': false,
+        }),
+      ];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    expect(find.text('1 demande'), findsOneWidget);
+    expect(find.byKey(const Key('live-light')), findsNothing); // the host does not light their own live
+    await tester.tap(find.byKey(const Key('live-join-requests')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-join-accept-sp1')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('decide:sp1:accept'));
+  });
+
+  testWidgets('live: the host ends the live in two taps, for everyone', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    await _pump(tester, const _Leaving(), repo, extra: <Override>[whipPublisherProvider.overrideWithValue(pub)]);
+    await tester.tap(find.text('régie'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-end')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-end-confirm')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, contains('stop'));
+    expect(repo.calls, contains('end'));
+    expect(find.byKey(const Key('live-stage')), findsNothing);
+    expect(find.text('Le live est terminé. Merci !'), findsOneWidget);
+  });
+
+  testWidgets('leaving the live while on air: a small floating picture, a tap brings the live back',
+      (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    final nav = GlobalKey<NavigatorState>();
+    tester.view.physicalSize = const Size(900, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: <Override>[
+        secureStoreProvider.overrideWithValue(InMemorySecureStore()),
+        ...testOverrides(repo),
+        whipPublisherProvider.overrideWithValue(pub),
+      ],
+      child: MaterialApp(
+        navigatorKey: nav,
+        builder: (context, child) => OnAirLayer(navigatorKey: nav, child: child!),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('fr'),
+        home: const _Leaving(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('on-air-bubble')), findsNothing);
+    await tester.tap(find.text('régie'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    expect(find.byKey(const Key('on-air-bubble')), findsNothing); // the live is on screen
+    await tester.tap(find.byKey(const Key('live-close')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.byKey(const Key('on-air-bubble')), findsOneWidget); // still live, it shows
+    await tester.tap(find.byKey(const Key('on-air-bubble')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    expect(find.byKey(const Key('on-air-bubble')), findsNothing);
     expect(pub.calls, isNot(contains('stop')));
   });
 

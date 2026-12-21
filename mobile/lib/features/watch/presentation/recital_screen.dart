@@ -15,6 +15,7 @@ import '../../../core/widgets/simulated_badge.dart';
 import '../../notifications/presentation/remind_button.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
+import 'live_chat.dart';
 import 'live_stage_screen.dart';
 import 'rtc_view.dart';
 import 'share_invite.dart';
@@ -232,26 +233,9 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           if ((s.chat?.messages ?? const <ChatMessage>[]).isEmpty)
             Text(l10n.recitalChatEmpty, style: const TextStyle(color: NafarColors.onStageMuted)),
           for (final m in s.chat?.messages ?? const <ChatMessage>[])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-                Expanded(
-                  child: Text.rich(TextSpan(children: <InlineSpan>[
-                    TextSpan(
-                        text: '${m.displayName}  ',
-                        style: TextStyle(
-                            color: m.isHost ? NafarBrand.gold : NafarBrand.goldLight, fontWeight: FontWeight.w800)),
-                    TextSpan(text: m.body, style: const TextStyle(color: NafarBrand.ivory)),
-                  ])),
-                ),
-                if (m.canDelete)
-                  InkWell(
-                    onTap: () => ctrl.deleteChat(m.id),
-                    child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(Icons.close, size: 16, color: NafarColors.onStageMuted)),
-                  ),
-              ]),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LiveChatLine(m, onDelete: m.canDelete ? () => ctrl.deleteChat(m.id) : null),
             ),
           const SizedBox(height: NafarSpacing.sm),
           if (paused)

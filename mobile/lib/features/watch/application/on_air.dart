@@ -72,3 +72,7 @@ class OnAirController extends StateNotifier<OnAirState> {
 
 final onAirProvider = StateNotifierProvider<OnAirController, OnAirState>(
     (ref) => OnAirController(ref.watch(whipPublisherProvider)));
+
+/// The recital whose full-screen live is open on this phone (null: none). While the host or a
+/// guest sends and the live is not on screen, a small floating picture shows they are still on air.
+final stageOpenProvider = StateProvider<String?>((ref) => null);

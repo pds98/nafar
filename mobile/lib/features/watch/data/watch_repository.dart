@@ -274,7 +274,11 @@ class WatchRepository {
   Future<void> end(String id) => _call(() => _dio.post<Object?>('${_r(id)}/end'));
   Future<void> setRecitation(String id, {required bool active}) =>
       _call(() => _dio.put<Object?>('${_r(id)}/recitation', data: <String, dynamic>{'active': active}));
-  Future<void> light(String id) => _call(() => _dio.post<Object?>('${_r(id)}/light'));
+  /// Lights my Light (once) and makes [taps] lights twinkle for everyone; returns the new total.
+  Future<int?> light(String id, {int taps = 1}) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/light', data: <String, dynamic>{'taps': taps});
+        return jIntOrNull(asJson(res.data), 'sparkles');
+      });
 
   Future<Playback> playback(String id, {String? renew}) => _call(() async {
         final res = await _dio.post<Object?>('${_r(id)}/playback',

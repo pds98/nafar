@@ -89,7 +89,7 @@ from app.schemas import (
     InvitationOut,
     InvitePeopleIn,
     InviteSpeakerIn,
-    LightOut,
+    LightIn,
     ModerationNoteIn,
     PersonOut,
     PlaybackIn,
@@ -97,6 +97,7 @@ from app.schemas import (
     RecitalGuestsOut,
     RecitalIn,
     RecitalJoinIn,
+    RecitalLightOut,
     RecitalOut,
     RecitalSettingsIn,
     RecitalUserIn,
@@ -219,7 +220,8 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         blocked_words=list(r.blocked_words or []) if staff else None,
         invite_code=r.invite_code if staff else None,
         lights=live_counters.lights(r.id) if on_air or r.status == RecitalStatus.ENDED else None,
-        lit_by_me=on_air and live_counters.has_lit(r.id, p.id), my_seat=seat.state if seat else None,
+        lit_by_me=on_air and live_counters.has_lit(r.id, p.id),
+        sparkles=live_counters.sparkles(r.id) if on_air else None, my_seat=seat.state if seat else None,
         my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff, started_at=r.started_at,
         ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"),
         broadcast=r.broadcast, keep_replay=r.keep_replay, replay_state=r.replay_state if staff else None,
@@ -654,16 +656,20 @@ def heartbeat(recital_id: uuid.UUID, data: HeartbeatIn) -> Response:
     return Response(status_code=204)
 
 
-@router.post("/{recital_id}/light", response_model=LightOut)
-def light(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """One silent Light per person, allowed during a recitation too."""
+@router.post("/{recital_id}/light", response_model=RecitalLightOut)
+def light(recital_id: uuid.UUID, data: LightIn | None = None, p: Principal = Depends(current_principal),
+          db: Session = Depends(get_db)):
+    """One silent Light per person, allowed during a recitation too. Each tap also makes lights
+    twinkle over the picture for everyone (the app gathers taps and sends them about once a second)."""
     r = _load(db, recital_id, p)
     if not _inside(db, r, p):
         raise conflict("no_place", "Take a place first")
     if r.status != RecitalStatus.LIVE:
         raise conflict("not_live", "Lights can be lit while the recital is on air")
+    ratelimit.hit("sparkle", str(p.id), limit=90, window_s=60)
     live_counters.light(r.id, p.id)
-    return LightOut(lit=True, lights=live_counters.lights(r.id))
+    total = live_counters.sparkle(r.id, (data or LightIn()).taps)
+    return RecitalLightOut(lit=True, lights=live_counters.lights(r.id), sparkles=total)
 
 
 # ------------------------------------------------------------------ the stage

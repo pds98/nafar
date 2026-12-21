@@ -141,7 +141,12 @@ def test_chat_pauses_during_recitation_and_counters_hide(client):
     assert seen["seats_taken"] is None and seen["recitation_active"]  # no counter during recitation
     assert client.get(f"/recitals/{rid}", headers=host.h).json()["seats_taken"] == 1  # the host still manages places
     lit = client.post(f"/recitals/{rid}/light", headers=a.h).json()
-    assert lit["lit"] and lit["lights"] == 1
+    assert lit["lit"] and lit["lights"] == 1 and lit["sparkles"] == 1
+    # more taps make more lights twinkle on screen, still one Light per person
+    lit = client.post(f"/recitals/{rid}/light", headers=a.h, json={"taps": 7}).json()
+    assert lit["lights"] == 1 and lit["sparkles"] == 8
+    assert client.post(f"/recitals/{rid}/light", headers=a.h, json={"taps": 500}).status_code == 422
+    assert client.get(f"/recitals/{rid}", headers=a.h).json()["sparkles"] == 8
     assert client.get(f"/recitals/{rid}/chat", headers=a.h).json()["paused"]
     client.put(f"/recitals/{rid}/recitation", headers=host.h, json={"active": False})
     # blocked words and slow mode for the audience

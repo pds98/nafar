@@ -6,6 +6,8 @@
 - Light: one Redis set per event holding the ids of users who lit their light, so a person
   lights at most one light per event, whatever the device. Only per-minute totals reach
   PostgreSQL (light_counts); the set expires a week after the last light.
+- Sparkles: every tap on the Light button of a recital adds to one running total, which the
+  apps turn into lights twinkling over the picture (like hearts elsewhere, never a ranking).
 
 Unlike rate limiting, these do not fail open silently: a Redis outage surfaces as 503 on the
 light button and as "unknown" (None) audience on dashboards.
@@ -108,6 +110,33 @@ def lights(event_id: uuid.UUID) -> int | None:
         return int(_client().scard(_lights_key(event_id)))
     except redis.RedisError:  # pragma: no cover
         return None
+
+
+def _sparkles_key(event_id: uuid.UUID) -> str:
+    return f"nafar:sparkles:{event_id}"
+
+
+def sparkle(event_id: uuid.UUID, taps: int) -> int | None:
+    """Add `taps` sparkles (a tap on the Light button: lights that twinkle on everyone's screen).
+
+    Only a running total, never per person: it feeds the animation, not a ranking.
+    """
+    try:
+        pipe = _client().pipeline()
+        pipe.incrby(_sparkles_key(event_id), taps)
+        pipe.expire(_sparkles_key(event_id), _LIGHT_TTL)
+        total, _ = pipe.execute()
+    except redis.RedisError:  # pragma: no cover - the twinkle is best effort
+        return None
+    return int(total)
+
+
+def sparkles(event_id: uuid.UUID) -> int | None:
+    try:
+        v = _client().get(_sparkles_key(event_id))
+    except redis.RedisError:  # pragma: no cover
+        return None
+    return int(v) if v is not None else 0
 
 
 def public_count(n: int | None) -> int | None:

@@ -408,7 +408,38 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// A guest on stage: where to send my camera and microphone.
   Future<GuestIngest> guestIngest() => _repo.guestIngest(_id);
 
-  Future<void> light() => _act(() => _repo.light(_id));
+  int _pendingTaps = 0;
+  int _myTaps = 0;
+  Timer? _tapFlush;
+
+  /// Taps on the Light button from this phone since it opened the live (its own lights are
+  /// already shown: not counted twice when the total comes back).
+  int get myTaps => _myTaps;
+
+  /// A tap on the Light button: lights my Light once and adds lights that twinkle for everyone.
+  /// Taps are gathered and sent together about once a second.
+  void light() {
+    _pendingTaps++;
+    _myTaps++;
+    _tapFlush ??= Timer(lightBatch, () => unawaited(_flushTaps()));
+  }
+
+  static const lightBatch = Duration(milliseconds: 900);
+
+  Future<void> _flushTaps() async {
+    _tapFlush = null;
+    final n = _pendingTaps.clamp(0, 50);
+    _pendingTaps = 0;
+    if (n == 0) return;
+    final wasLit = state.recital?.litByMe ?? false;
+    try {
+      await _repo.light(_id, taps: n);
+    } on Object catch (e) {
+      _patch((s) => s.copyWith(error: e));
+      return;
+    }
+    if (!wasLit) await refresh();
+  }
   Future<void> askToSpeak({String note = '', bool forMinor = false}) =>
       _act(() => _repo.askToSpeak(_id, note: note, forMinor: forMinor));
   Future<void> acceptInvitation({bool forMinor = false}) =>
@@ -457,6 +488,7 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   void dispose() {
     _poll?.cancel();
     _heartbeat?.cancel();
+    _tapFlush?.cancel();
     unawaited(_errors?.cancel());
     unawaited(_rtcErrors?.cancel());
     unawaited(_player.stop());

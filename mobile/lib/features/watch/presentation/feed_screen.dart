@@ -82,10 +82,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.sm, 0),
               child: Row(children: <Widget>[
-                _Tab(l10n.feedForYou, selected: !s.following, onTap: () => ctrl.load(following: false)),
-                const SizedBox(width: NafarSpacing.lg),
-                _Tab(l10n.feedFollowing, selected: s.following, onTap: () => ctrl.load(following: true)),
-                const Spacer(),
+                // On a narrow phone the two tabs shrink a little rather than push the icons out.
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                      _Tab(l10n.feedForYou, selected: !s.following, onTap: () => ctrl.load(following: false)),
+                      const SizedBox(width: NafarSpacing.lg),
+                      _Tab(l10n.feedFollowing, selected: s.following, onTap: () => ctrl.load(following: true)),
+                    ]),
+                  ),
+                ),
                 _TopIcon(
                   key: const Key('feed-search'),
                   icon: Icons.search,
@@ -153,6 +161,7 @@ class _TopIcon extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         tooltip: tooltip,
         onPressed: onTap,
+        visualDensity: VisualDensity.compact,
         icon: Badge(
           isLabelVisible: dot,
           backgroundColor: NafarBrand.gold,
