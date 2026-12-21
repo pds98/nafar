@@ -8,6 +8,7 @@ volume until processed: they never leave the server with their original metadata
 
 import logging
 import mimetypes
+import shutil
 from pathlib import Path
 from typing import Protocol
 
@@ -42,7 +43,7 @@ class LocalStorage:
         dest = self._path(key)
         if dest != local.resolve():
             dest.parent.mkdir(parents=True, exist_ok=True)
-            local.replace(dest)
+            shutil.move(local, dest)  # a rename on the same disk, a copy when the file comes from /tmp
 
     def get(self, key: str) -> bytes:
         return self._path(key).read_bytes()
