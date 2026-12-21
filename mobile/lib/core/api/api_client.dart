@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../auth/token_storage.dart';
 import '../config/app_config.dart';
+import '../offline/offline_files.dart';
+import '../offline/offline_texts.dart';
 import 'api_exception.dart';
 import 'idempotency.dart';
 
@@ -71,6 +73,8 @@ final dioProvider = Provider<Dio>((ref) {
     onUnauthorized: () =>
         ref.read(authControllerProvider.notifier).handleUnauthorized(),
   );
+  // Quran texts read once stay readable without network.
+  dio.interceptors.add(OfflineTextInterceptor(ref.watch(offlineFilesProvider)));
   ref.onDispose(dio.close);
   return dio;
 });

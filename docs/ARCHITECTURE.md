@@ -650,3 +650,25 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   élément `<audio>` après l'arrivée du flux. `data/page_audio*.dart` relance les éléments en pause au
   toucher, et la puce « Touchez pour le son » s'affiche tant qu'un son attend.
 - **Réseaux qui bloquent l'UDP** : MediaMTX écoute aussi en TCP sur 8189 (`webrtcLocalTCPAddress`).
+
+## 24. Suivi du Coran et hors connexion
+
+- **Suivi de lecture et mémorisation** (`features/quran_progress`) : tout reste sur le téléphone
+  (`SharedPreferences`, clé `nafar.quran_progress`), rien n'est envoyé au serveur.
+  - Le livre enregistre la page ouverte et le verset touché : c'est la carte « Reprendre ».
+  - Les pages lues chaque jour (90 jours gardés) donnent l'objectif du jour et les jours d'affilée.
+  - Un verset peut être « J'apprends » ou « Appris » (panneau du livre, appui long sur la page d'une
+    sourate). Un verset appris revient à réviser après 1, 3, 7, 14, 30, 60 puis 120 jours ; « À revoir »
+    le remet au lendemain.
+- **Hors connexion** (`core/offline`, `features/offline`) :
+  - `OfflineFiles` : fichiers de l'app sur Android et iPhone (`path_provider`), Cache Storage du
+    navigateur dans l'app web (lu en `blob:` préparé avant le toucher, pour Safari).
+  - `OfflineTextInterceptor` garde chaque texte du Coran lu (`/quran/*`, `/academy/surahs`) et le rend
+    sans réseau.
+  - Télécharger une sourate garde la récitation complète du récitateur choisi (avec la basmala) et,
+    pour Hafs, son texte, son sens et ses pages du livre. `OfflineFirstPlayer` joue la copie du
+    téléphone quand elle existe.
+  - Les vidéos du fil se téléchargent dans l'app seulement (lecture sur l'écran « Hors connexion »).
+  - App web : `web/nafar_sw.js` garde la dernière version des fichiers du site pour l'ouvrir sans
+    réseau (réseau d'abord, copie ensuite). Les récitateurs dont le site refuse le téléchargement
+    depuis un navigateur (CORS) restent écoutables en ligne.
