@@ -1084,7 +1084,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/ReasonIn"
+        "$ref": "#/components/schemas/app__schemas__ReasonIn"
        }
       }
      }
@@ -14905,6 +14905,228 @@
     ]
    }
   },
+  "/admin/overview": {
+   "get": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Overview",
+    "description": "Everything at a glance: sign-ups, what waits for a decision, what is live, latest activity.",
+    "operationId": "overview_admin_overview_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/admin/users/{user_id}/suspend": {
+   "post": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Suspend User",
+    "description": "Block an account at once: sign-in refused and every open session ended.",
+    "operationId": "suspend_user_admin_users__user_id__suspend_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/app__api__admin_console__ReasonIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountStateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/admin/users/{user_id}/reactivate": {
+   "post": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Reactivate User",
+    "operationId": "reactivate_user_admin_users__user_id__reactivate_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountStateOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/admin/roles/{role_id}": {
+   "delete": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Revoke Role",
+    "operationId": "revoke_role_admin_roles__role_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "role_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Role Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/admin/voice-log": {
+   "post": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Voice Log",
+    "description": "Each voice command is noted in the audit log (the sound itself never leaves the browser).",
+    "operationId": "voice_log_admin_voice_log_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceCommandIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -14924,6 +15146,63 @@
  },
  "components": {
   "schemas": {
+   "AccountStateOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "is_active": {
+      "type": "boolean",
+      "title": "Is Active"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "is_active"
+    ],
+    "title": "AccountStateOut"
+   },
+   "ActivityItem": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "title": "Id"
+     },
+     "at": {
+      "type": "string",
+      "title": "At"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "actor": {
+      "type": "string",
+      "title": "Actor"
+     },
+     "entity_type": {
+      "type": "string",
+      "title": "Entity Type"
+     },
+     "entity_id": {
+      "type": "string",
+      "title": "Entity Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "at",
+     "action",
+     "actor",
+     "entity_type",
+     "entity_id"
+    ],
+    "title": "ActivityItem"
+   },
    "AdminUserOut": {
     "properties": {
      "id": {
@@ -20581,6 +20860,86 @@
     ],
     "title": "OtpVerifyIn"
    },
+   "OverviewOut": {
+    "properties": {
+     "users_total": {
+      "type": "integer",
+      "title": "Users Total"
+     },
+     "users_24h": {
+      "type": "integer",
+      "title": "Users 24H"
+     },
+     "users_7d": {
+      "type": "integer",
+      "title": "Users 7D"
+     },
+     "users_suspended": {
+      "type": "integer",
+      "title": "Users Suspended"
+     },
+     "signups_14d": {
+      "items": {
+       "$ref": "#/components/schemas/SignupPoint"
+      },
+      "type": "array",
+      "title": "Signups 14D"
+     },
+     "recent_signups": {
+      "items": {
+       "$ref": "#/components/schemas/RecentSignup"
+      },
+      "type": "array",
+      "title": "Recent Signups"
+     },
+     "queues": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "Queues"
+     },
+     "live_now": {
+      "type": "integer",
+      "title": "Live Now"
+     },
+     "events_active": {
+      "type": "integer",
+      "title": "Events Active"
+     },
+     "clips_published": {
+      "type": "integer",
+      "title": "Clips Published"
+     },
+     "recitals_upcoming": {
+      "type": "integer",
+      "title": "Recitals Upcoming"
+     },
+     "activity": {
+      "items": {
+       "$ref": "#/components/schemas/ActivityItem"
+      },
+      "type": "array",
+      "title": "Activity"
+     }
+    },
+    "type": "object",
+    "required": [
+     "users_total",
+     "users_24h",
+     "users_7d",
+     "users_suspended",
+     "signups_14d",
+     "recent_signups",
+     "queues",
+     "live_now",
+     "events_active",
+     "clips_published",
+     "recitals_upcoming",
+     "activity"
+    ],
+    "title": "OverviewOut"
+   },
    "PageIndexOut": {
     "properties": {
      "pages": {
@@ -21079,20 +21438,29 @@
     ],
     "title": "QuotaTransferIn"
    },
-   "ReasonIn": {
+   "RecentSignup": {
     "properties": {
-     "reason": {
+     "id": {
       "type": "string",
-      "maxLength": 2000,
-      "minLength": 5,
-      "title": "Reason"
+      "format": "uuid",
+      "title": "Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "created_at": {
+      "type": "string",
+      "title": "Created At"
      }
     },
     "type": "object",
     "required": [
-     "reason"
+     "id",
+     "full_name",
+     "created_at"
     ],
-    "title": "ReasonIn"
+    "title": "RecentSignup"
    },
    "RecitalAudience": {
     "type": "string",
@@ -22272,6 +22640,18 @@
    },
    "RoleOut": {
     "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
      "role": {
       "$ref": "#/components/schemas/Role"
      },
@@ -23210,6 +23590,24 @@
      "public_key"
     ],
     "title": "SigningKeyOut"
+   },
+   "SignupPoint": {
+    "properties": {
+     "day": {
+      "type": "string",
+      "title": "Day"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count"
+     }
+    },
+    "type": "object",
+    "required": [
+     "day",
+     "count"
+    ],
+    "title": "SignupPoint"
    },
    "SpeakActionIn": {
     "properties": {
@@ -24786,6 +25184,28 @@
     ],
     "title": "VersesOut"
    },
+   "VoiceCommandIn": {
+    "properties": {
+     "transcript": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Transcript"
+     },
+     "intent": {
+      "type": "string",
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Intent"
+     }
+    },
+    "type": "object",
+    "required": [
+     "transcript",
+     "intent"
+    ],
+    "title": "VoiceCommandIn"
+   },
    "WaveIn": {
     "properties": {
      "gate": {
@@ -24860,6 +25280,33 @@
      "assigned"
     ],
     "title": "WaveOut"
+   },
+   "app__api__admin_console__ReasonIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Reason",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "ReasonIn"
+   },
+   "app__schemas__ReasonIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 5,
+      "title": "Reason"
+     }
+    },
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "ReasonIn"
    }
   },
   "securitySchemes": {
