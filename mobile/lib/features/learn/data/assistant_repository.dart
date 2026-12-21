@@ -20,10 +20,16 @@ class AssistantRepository {
 
   /// Asks the server's assistant. Throws [ApiException]; code `assistant_offline` when the server
   /// has no assistant (the app then answers from its own guides).
-  Future<AssistantAnswer> ask(String question, String lang) async {
+  ///
+  /// [context]: passages of the app's guides that match the question; the server's model answers
+  /// from them first.
+  Future<AssistantAnswer> ask(String question, String lang, {List<String> context = const <String>[]}) async {
     try {
-      final res = await _dio.post<Object?>('/assistant/ask',
-          data: <String, dynamic>{'question': question, 'lang': lang});
+      final res = await _dio.post<Object?>('/assistant/ask', data: <String, dynamic>{
+        'question': question,
+        'lang': lang,
+        'context': <String>[for (final c in context.take(6)) c.length > 900 ? c.substring(0, 900) : c],
+      });
       final data = res.data;
       if (data is! Map) throw const ApiException(message: 'bad_response');
       final open = data['open'];

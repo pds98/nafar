@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'content_ar.dart';
 import 'content_en.dart';
 import 'content_fr.dart';
@@ -83,4 +85,100 @@ List<String> matchLearnPlaces(String question) {
   });
   final order = scores.keys.toList()..sort((a, b) => scores[b]!.compareTo(scores[a]!));
   return order.take(3).toList();
+}
+
+/// One piece of a guide: a step (or the intro, or the note) with the guide it belongs to.
+class GuidePassage {
+  const GuidePassage(
+      {required this.topicId, required this.topicTitle, required this.title, required this.text, this.heading = ''});
+
+  final String topicId;
+  final String topicTitle;
+  final String title;
+  final String text;
+
+  /// The step's own title (empty for an intro or a note): its words weigh double.
+  final String heading;
+
+  /// One line for the assistant on the server: "Guide > step: text".
+  String get forModel => '$topicTitle > $title: $text';
+}
+
+/// Every passage of the guides in [lang].
+List<GuidePassage> guidePassages(String lang) {
+  final out = <GuidePassage>[];
+  for (final t in learnTopics(lang)) {
+    out.add(GuidePassage(topicId: t.id, topicTitle: t.title, title: t.title, text: t.intro));
+    for (final s in t.sections) {
+      for (final st in s.steps) {
+        final title = s.numbered ? st.title : '${s.title} : ${st.title}';
+        out.add(GuidePassage(topicId: t.id, topicTitle: t.title, title: title, text: st.text, heading: st.title));
+      }
+    }
+    if (t.note case final note?) {
+      out.add(GuidePassage(topicId: t.id, topicTitle: t.title, title: t.title, text: note));
+    }
+  }
+  return <GuidePassage>[for (final p in out) if (p.text.trim().isNotEmpty) p];
+}
+
+/// Small words that say nothing about the subject (fr, en, wo), skipped when matching.
+const _stopWords = <String>{
+  'comment', 'quoi', 'quel', 'quelle', 'quels', 'quelles', 'est', 'les', 'des', 'une', 'pour', 'que', 'qui', 'dans',
+  'avec', 'sur', 'par', 'pas', 'faire', 'fait', 'faut', 'peut', 'peux', 'doit', 'dois', 'mon', 'mes', 'son', 'ses',
+  'avant', 'apres', 'quand', 'combien', 'pourquoi', 'elle', 'ils', 'nous', 'vous', 'moi', 'toi', 'cette', 'ces',
+  'the', 'what', 'how', 'when', 'why', 'which', 'does', 'and', 'for', 'with', 'can', 'should', 'must', 'are', 'you',
+  'naka', 'lan', 'nan', 'ndax', 'ana', 'dafa', 'dama', 'mooy', 'ngir', 'ak', 'ci', 'bi', 'yi', 'li', 'la', 'le',
+  'fois', 'times', 'yoon',
+};
+
+Set<String> _terms(String s) => normalizeQuery(s)
+    .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+    .where((w) => w.length >= 3 && !_stopWords.contains(w))
+    .map((w) => w.length > 6 ? w.substring(0, 6) : w) // rough stem: priere/prieres, ablution/ablutions
+    .toSet();
+
+/// The passages of the guides that best answer [question], best first. Rare words weigh more than
+/// common ones (a word found in few passages says more), a word in a step's title counts double, and
+/// the guide that the keywords point to gets a small bonus.
+List<GuidePassage> searchGuides(String lang, String question, {int limit = 4}) {
+  final q = _terms(question);
+  if (q.isEmpty) return const <GuidePassage>[];
+  final places = matchLearnPlaces(question);
+  final all = guidePassages(lang);
+  final indexed = <(GuidePassage, Set<String>, Set<String>)>[
+    for (final p in all) (p, _terms(p.heading), _terms('${p.title} ${p.text}')),
+  ];
+  double idf(String w) {
+    final df = indexed.where((e) => e.$2.contains(w) || e.$3.contains(w)).length;
+    return df == 0 ? 0 : math.log(1 + all.length / df);
+  }
+
+  final weights = <String, double>{for (final w in q) w: idf(w)};
+  final scored = <(GuidePassage, double)>[];
+  for (final (p, title, body) in indexed) {
+    var score = 0.0;
+    for (final w in q) {
+      if (title.contains(w)) {
+        score += 2 * weights[w]!;
+      } else if (body.contains(w)) {
+        score += weights[w]!;
+      }
+    }
+    if (score == 0) continue;
+    final rank = places.indexOf(p.topicId);
+    if (rank >= 0) score += 1.0 - rank * 0.3;
+    scored.add((p, score));
+  }
+  scored.sort((a, b) => b.$2.compareTo(a.$2));
+  return <GuidePassage>[for (final s in scored.take(limit)) s.$1];
+}
+
+/// The guides to open for a question: those of the best passages first, then the keyword matches.
+List<String> placesFor(String lang, String question, List<GuidePassage> passages) {
+  final out = <String>[];
+  for (final id in <String>[...passages.map((p) => p.topicId), ...matchLearnPlaces(question)]) {
+    if (!out.contains(id)) out.add(id);
+  }
+  return out.take(3).toList();
 }

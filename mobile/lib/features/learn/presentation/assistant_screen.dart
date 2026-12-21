@@ -26,9 +26,12 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   String? _micError;
   late final VoiceIO _voice = ref.read(voiceProvider);
 
-  /// The last answer: text (null when it comes from the guides) and places to open.
+  /// The last answer and places to open. Without the server's assistant the answer is made of the
+  /// passages of the guides that match best ([_fromGuides]); null when nothing matches.
   String? _answer;
   List<String>? _places;
+  List<GuidePassage> _passages = const <GuidePassage>[];
+  bool _fromGuides = false;
 
   @override
   void initState() {
@@ -78,22 +81,32 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       _asking = true;
       _answer = null;
       _places = null;
+      _passages = const <GuidePassage>[];
     });
+    final passages = searchGuides(lang, q);
     String? answer;
     List<String> places;
+    var fromGuides = false;
     try {
-      final a = await ref.read(assistantRepositoryProvider).ask(q, lang);
+      final a = await ref.read(assistantRepositoryProvider)
+          .ask(q, lang, context: <String>[for (final p in passages) p.forModel]);
       answer = a.answer;
-      places = a.open;
+      places = <String>[...a.open];
+      for (final id in placesFor(lang, q, passages)) {
+        if (places.length < 3 && !places.contains(id)) places.add(id);
+      }
     } on ApiException {
-      // No assistant on the server, no network or no session: answer from the app's own guides.
-      places = matchLearnPlaces(q);
+      // No assistant on the server, no network or no session: answer with the guides' own words.
+      fromGuides = passages.isNotEmpty;
+      places = placesFor(lang, q, passages);
     }
     if (!mounted) return;
     setState(() {
       _asking = false;
       _answer = answer;
       _places = places;
+      _fromGuides = fromGuides;
+      _passages = fromGuides ? passages.take(2).toList() : const <GuidePassage>[];
     });
   }
 
@@ -195,12 +208,44 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                 ),
               ]),
             ),
+          if (_fromGuides && _passages.isNotEmpty)
+            Container(
+              key: const Key('assistant-guide-answer'),
+              padding: const EdgeInsets.all(NafarSpacing.lg),
+              decoration: BoxDecoration(
+                color: NafarColors.surface,
+                borderRadius: BorderRadius.circular(NafarRadius.card),
+                border: Border.all(color: NafarColors.border),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                Text(l10n.learnAssistantFromGuide(_passages.first.topicTitle),
+                    style: const TextStyle(color: NafarColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+                for (final p in _passages) ...<Widget>[
+                  const SizedBox(height: NafarSpacing.sm),
+                  Text(p.topicId == _passages.first.topicId ? p.title : '${p.topicTitle} · ${p.title}',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(p.text, style: const TextStyle(fontSize: 16, height: 1.5)),
+                ],
+                const SizedBox(height: NafarSpacing.sm),
+                TextButton.icon(
+                  key: const Key('assistant-speak'),
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  icon: Icon(_speaking ? Icons.stop_rounded : Icons.volume_up_outlined),
+                  label: Text(_speaking ? l10n.learnAssistantStop : l10n.learnAssistantSpeak),
+                  onPressed: () => _toggleSpeak(<String>[for (final p in _passages) '${p.title}. ${p.text}'].join(' ')),
+                ),
+              ]),
+            ),
           if (places != null) ...<Widget>[
-            if (answer == null)
+            if (answer == null && !_fromGuides)
               Text(places.isEmpty ? l10n.learnAssistantNoMatch : l10n.learnAssistantOffline,
                   key: const Key('assistant-offline'), style: const TextStyle(fontSize: 15.5)),
             if (places.isNotEmpty) ...<Widget>[
-              if (answer != null) LearnHeading(l10n.learnAssistantSeeAlso) else const SizedBox(height: NafarSpacing.md),
+              if (answer != null || _fromGuides)
+                LearnHeading(l10n.learnAssistantSeeAlso)
+              else
+                const SizedBox(height: NafarSpacing.md),
               for (final id in places)
                 if (learnPlace(context, id) case final place?)
                   LearnTile(

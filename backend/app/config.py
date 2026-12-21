@@ -71,8 +71,14 @@ class Settings(BaseSettings):
     stream_retention_days: int = 30
     # Voice assistant ("Apprendre l'islam"): questions on practice and help finding things in the app.
     # Without a key the app answers offline from its own guides (free). With a key, Claude answers.
+    # Without a key but with a local Ollama (free, runs on the server), a small open model answers
+    # from the passages of the app's guides that the app sends with the question.
     assistant_api_key: str = ""  # Anthropic API key, server .env only
     assistant_model: str = "claude-opus-5-5"
+    assistant_ollama_url: str = ""  # e.g. http://ollama:11434 (compose profile "ai")
+    # Qwen3 4B Instruct (Apache-2.0), 4-bit, about 2.5 GB, pulled by Ollama straight from Hugging Face.
+    assistant_ollama_model: str = "huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
+    assistant_ollama_timeout: int = 120  # seconds: usually 3 to 15 s on 2 CPU cores
     assistant_per_hour: int = 30  # questions per member per hour
 
 

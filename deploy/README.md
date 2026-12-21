@@ -118,6 +118,22 @@ Rien n'est modifié chez l'autre projet : un fichier de site en plus (le retirer
 arrière). L'API doit déjà être sur `web-proxy` sous le nom `nafar-api` (c'est le cas sur ce VPS).
 Ports à ouvrir s'il y a un pare-feu : 1935/tcp (OBS), 8890/udp (SRT), 8189/udp et 8189/tcp (téléphones ; le TCP sert de secours quand le réseau bloque l'UDP).
 
+## 3 quater. Assistant gratuit (petite IA sur le serveur)
+
+L'assistant de « Apprendre l'islam » peut répondre avec une petite IA libre qui tourne sur le serveur
+(Ollama + Qwen3 4B, licence Apache-2.0), sans clé ni paiement. Elle ne fait que reformuler les guides de
+l'appli : si les guides ne couvrent pas la question, l'appli le dit et conseille un imam ou un oustaz.
+
+```
+cd /opt/nafar/deploy/staging
+printf '\nCOMPOSE_PROFILES=ai\nNAFAR_ASSISTANT_OLLAMA_URL=http://ollama:11434\n' >> .env
+docker compose up -d
+docker compose logs -f worker | grep -i assistant   # « local assistant model ready » après quelques minutes
+```
+
+Limites : 2 cœurs et 4 Go de mémoire au plus pendant une réponse (quelques secondes). Si `COMPOSE_PROFILES`
+existe déjà dans `.env`, ajoutez `ai` à sa liste au lieu d'une nouvelle ligne.
+
 ## 4. Exploitation
 
 - **Mise à jour** : `git pull && docker compose up -d --build` (les migrations passent au démarrage de l'API).
