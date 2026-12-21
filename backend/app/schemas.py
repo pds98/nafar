@@ -129,6 +129,30 @@ class UserOut(ORM):
     roles: list[RoleOut]
 
 
+class AdminUserOut(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    phone: str | None
+    email: str | None
+    preferred_language: str
+    created_at: datetime
+    is_active: bool
+    phone_verified: bool
+    created_via_assisted: bool
+    demo: bool  # fictional demo account (seed), never a real person
+    region: str = ""
+    country: str | None = None
+    roles: list[RoleOut]
+
+
+class AdminUsersOut(BaseModel):
+    total: int  # real people only (demo accounts left out)
+    last_24h: int
+    last_7d: int
+    matching: int  # with the search applied
+    items: list[AdminUserOut]
+
+
 class RoleAssignIn(BaseModel):
     user_id: uuid.UUID
     role: Role

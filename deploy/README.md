@@ -66,6 +66,11 @@ Sur un serveur **de test** seulement, pour que l'accueil vidéo et le Live ne so
 docker compose exec api python -m tools.seed_watch_demo
 ```
 
+Une démo ajoutée avant décembre 2026 avait un léger bruit de fond ; pour le remplacer par du silence :
+`docker compose exec api python -m tools.seed_watch_demo --silence`.
+
+La liste des inscrits est dans la console admin, page **Inscrits** (`/users`, rôle platform_admin).
+
 ## 3. Vérifications après déploiement
 
 - `https://api.<domaine>/health` → `"simulated": {"sms": false, "streaming": false, …}` ;

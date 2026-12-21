@@ -2492,6 +2492,88 @@
     }
    }
   },
+  "/admin/users": {
+   "get": {
+    "tags": [
+     "operations"
+    ],
+    "summary": "List Users",
+    "description": "Everyone who signed up, newest first (platform admin only). Each read is written to the audit log.",
+    "operationId": "list_users_admin_users_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "Q"
+      }
+     },
+     {
+      "name": "include_demo",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Include Demo"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminUsersOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/admin/roles": {
    "post": {
     "tags": [
@@ -14842,6 +14924,140 @@
  },
  "components": {
   "schemas": {
+   "AdminUserOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "full_name": {
+      "type": "string",
+      "title": "Full Name"
+     },
+     "phone": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phone"
+     },
+     "email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Email"
+     },
+     "preferred_language": {
+      "type": "string",
+      "title": "Preferred Language"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "is_active": {
+      "type": "boolean",
+      "title": "Is Active"
+     },
+     "phone_verified": {
+      "type": "boolean",
+      "title": "Phone Verified"
+     },
+     "created_via_assisted": {
+      "type": "boolean",
+      "title": "Created Via Assisted"
+     },
+     "demo": {
+      "type": "boolean",
+      "title": "Demo"
+     },
+     "region": {
+      "type": "string",
+      "title": "Region",
+      "default": ""
+     },
+     "country": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "roles": {
+      "items": {
+       "$ref": "#/components/schemas/RoleOut"
+      },
+      "type": "array",
+      "title": "Roles"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "full_name",
+     "phone",
+     "email",
+     "preferred_language",
+     "created_at",
+     "is_active",
+     "phone_verified",
+     "created_via_assisted",
+     "demo",
+     "roles"
+    ],
+    "title": "AdminUserOut"
+   },
+   "AdminUsersOut": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "last_24h": {
+      "type": "integer",
+      "title": "Last 24H"
+     },
+     "last_7d": {
+      "type": "integer",
+      "title": "Last 7D"
+     },
+     "matching": {
+      "type": "integer",
+      "title": "Matching"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/AdminUserOut"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "last_24h",
+     "last_7d",
+     "matching",
+     "items"
+    ],
+    "title": "AdminUsersOut"
+   },
    "AlertIn": {
     "properties": {
      "message": {

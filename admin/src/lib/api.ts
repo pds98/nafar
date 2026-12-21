@@ -48,6 +48,32 @@ export interface RoleOut {
   scope_id: string | null;
 }
 
+/** AdminUserOut — one person who signed up (platform admin view). */
+export interface AdminUserOut {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  preferred_language: string;
+  created_at: string;
+  is_active: boolean;
+  phone_verified: boolean;
+  created_via_assisted: boolean;
+  demo: boolean;
+  region: string;
+  country: string | null;
+  roles: RoleOut[];
+}
+
+/** AdminUsersOut — counts leave demo accounts out. */
+export interface AdminUsersOut {
+  total: number;
+  last_24h: number;
+  last_7d: number;
+  matching: number;
+  items: AdminUserOut[];
+}
+
 /** UserOut */
 export interface UserOut {
   id: string;
@@ -1290,6 +1316,17 @@ export const api = {
    */
   verifyOtp: (body: OtpVerifyIn) => request<TokenOut>("/auth/otp/verify", { method: "POST", body }),
   me: () => request<UserOut>("/me"),
+
+  /** `GET /admin/users` — everyone who signed up, newest first (platform admin; each read is audited). */
+  listUsers: (params: { q?: string; includeDemo?: boolean; limit?: number; offset?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (params.q) q.set("q", params.q);
+    if (params.includeDemo) q.set("include_demo", "true");
+    if (params.limit) q.set("limit", String(params.limit));
+    if (params.offset) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return request<AdminUsersOut>(`/admin/users${qs ? `?${qs}` : ""}`);
+  },
 
   // venues
   /** `GET /venues?status=` — backend defaults to `approved`. */
