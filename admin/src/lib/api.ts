@@ -43,6 +43,8 @@ export type ScopeType = "platform" | "region" | "event" | "venue" | "school" | "
 
 /** RoleOut */
 export interface RoleOut {
+  /** Present on admin views; needed to revoke the role. */
+  id?: string | null;
   role: Role;
   scope_type: ScopeType;
   scope_id: string | null;
@@ -72,6 +74,22 @@ export interface AdminUsersOut {
   last_7d: number;
   matching: number;
   items: AdminUserOut[];
+}
+
+/** OverviewOut — the admin cockpit (`GET /admin/overview`). */
+export interface OverviewOut {
+  users_total: number;
+  users_24h: number;
+  users_7d: number;
+  users_suspended: number;
+  signups_14d: { day: string; count: number }[];
+  recent_signups: { id: string; full_name: string; created_at: string }[];
+  queues: Record<"venues" | "teachers" | "daaras" | "videos" | "reports", number>;
+  live_now: number;
+  events_active: number;
+  clips_published: number;
+  recitals_upcoming: number;
+  activity: { id: number; at: string; action: string; actor: string; entity_type: string; entity_id: string }[];
 }
 
 /** UserOut */
@@ -1327,6 +1345,21 @@ export const api = {
     const qs = q.toString();
     return request<AdminUsersOut>(`/admin/users${qs ? `?${qs}` : ""}`);
   },
+
+  /** `GET /admin/overview` — the whole platform at a glance (platform admin; audited). */
+  overview: () => request<OverviewOut>("/admin/overview"),
+  /** Blocks sign-in and ends every open session of that person. */
+  suspendUser: (id: string, reason = "") =>
+    request<{ id: string; is_active: boolean }>(`/admin/users/${enc(id)}/suspend`, { method: "POST", body: { reason } }),
+  reactivateUser: (id: string) =>
+    request<{ id: string; is_active: boolean }>(`/admin/users/${enc(id)}/reactivate`, { method: "POST" }),
+  /** 409 `committee_approval_required` for committee/juror roles. */
+  assignRole: (user_id: string, role: Role) =>
+    request<RoleOut>("/admin/roles", { method: "POST", body: { user_id, role, scope_type: "platform" } }),
+  revokeRole: (roleId: string) => request<void>(`/admin/roles/${enc(roleId)}`, { method: "DELETE" }),
+  /** Notes a voice command in the audit log (only the words, never the sound). */
+  voiceLog: (transcript: string, intent: string) =>
+    request<void>("/admin/voice-log", { method: "POST", body: { transcript: transcript.slice(0, 200), intent } }),
 
   // venues
   /** `GET /venues?status=` — backend defaults to `approved`. */

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
+    admin_console,
     academy,
     allocation,
     applications,
@@ -43,7 +44,7 @@ app.add_middleware(
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
           connect, impact, watch, recitals, quran, night, notifications, tours, media_gate,
-          assistant):
+          assistant, admin_console):
     app.include_router(r.router)
 
 
