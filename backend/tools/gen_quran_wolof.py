@@ -6,8 +6,11 @@ cibfaye/wolof-french-alxuraan (Apache-2.0). Never generated, never machine-trans
 
 The dataset's numbering slips in places (verses repeated, missing or shifted), so a Wolof verse is
 kept only when two signals agree: its own label is unique, and the French printed beside it in the
-dataset matches our verified French (Hamidullah) for that same verse. Every other verse has no
-Wolof here, and the app says so instead of showing a doubtful one.
+dataset matches our verified French (Hamidullah) for that same verse. In places the dataset's Wolof
+column itself slips against its French (the end of one verse printed as the next one), so two more
+checks drop a verse: a Wolof text far shorter or longer than its French, and a Wolof verse that only
+finishes the sentence of the one before (both are dropped then). Every other verse has no Wolof
+here, and the app says so instead of showing a doubtful one.
 
     pip install pyarrow   # only for this tool
     curl -LO https://huggingface.co/datasets/cibfaye/wolof-french-alxuraan/resolve/main/data/train-00000-of-00001.parquet
@@ -27,6 +30,8 @@ import pyarrow.parquet as pq
 
 DATASET = "huggingface.co/datasets/cibfaye/wolof-french-alxuraan"
 MIN_FRENCH_MATCH = 0.85
+# Wolof length / French length outside this range (on texts long enough to judge) = a slipped verse.
+MIN_LENGTH_RATIO, MAX_LENGTH_RATIO, MIN_JUDGED = 0.35, 2.2, 30
 HAFS = Path(__file__).resolve().parent.parent / "app" / "data" / "quran_text_hafs.json.gz"
 
 
@@ -54,11 +59,26 @@ def main(parquet: str, out: str) -> None:
         match = difflib.SequenceMatcher(None, ours[key], _norm(r["translation"]["fr"]), autojunk=False).ratio()
         if match >= MIN_FRENCH_MATCH:
             verses[f"{key[0]}:{key[1]}"] = re.sub(r"\s+([,.;:!?])", r"\1", re.sub(r"\s+", " ", wo))
+    # A Wolof verse that starts in lower case after one that stops mid-sentence, where the French
+    # starts a new sentence: the dataset cut a verse in two. Neither half can be trusted.
+    for key in list(verses):
+        s, v = map(int, key.split(":"))
+        prev, wo = verses.get(f"{s}:{v - 1}"), verses[key]
+        fr = hafs["surahs"][s - 1][v - 1][col]
+        if prev and wo[:1].islower() and prev[-1:] not in ".!?»”\")" and fr[:1].isupper():
+            verses.pop(key, None)
+            verses.pop(f"{s}:{v - 1}", None)
+    for key in list(verses):
+        s, v = map(int, key.split(":"))
+        fr, wo = hafs["surahs"][s - 1][v - 1][col], verses[key]
+        ratio = len(wo) / max(len(fr), 1)
+        if (ratio < MIN_LENGTH_RATIO and len(fr) >= MIN_JUDGED) or (ratio > MAX_LENGTH_RATIO and len(wo) >= MIN_JUDGED):
+            del verses[key]
     assert len(verses) > 6000, f"only {len(verses)} verses kept: has the dataset changed?"
     doc = {
         "source": ("Wolof: Sëriñ Seexunaa Lóo Ngaabu (written by Allaaji Mamadu Ngeer and Góorgi Jaw, updated by "
                    f"Sëriñ Muntaqaa Mbàkke), from {DATASET} (Apache-2.0). Kept only where the dataset's French "
-                   "matches the verified French verse. Regenerate with backend/tools/gen_quran_wolof.py."),
+                   "matches the verified French verse and the Wolof fits its verse. Regenerate with backend/tools/gen_quran_wolof.py."),
         "verses": verses,  # "surah:verse" -> Wolof translation of the meaning
     }
     with gzip.open(out, "wt", encoding="utf-8", compresslevel=9) as f:

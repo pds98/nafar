@@ -9,6 +9,8 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../watch/presentation/watch_widgets.dart';
 import '../application/mushaf_controllers.dart';
+import '../application/reading_mode.dart';
+import 'reading_mode_sheet.dart';
 
 /// The Quran: the 114 surahs of the chosen reading (Hafs or Warsh, never mixed), each read and
 /// listened to with a great reciter.
@@ -22,6 +24,15 @@ class MushafScreen extends ConsumerStatefulWidget {
 class _MushafScreenState extends ConsumerState<MushafScreen> {
   late String _riwaya = ref.read(appPrefsProvider).riwaya ?? 'hafs';
   final _search = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // When the Quran opens, ask how to read it (unless the person said not to ask again).
+    ref.read(readingModeProvider.notifier).loaded.then((_) {
+      if (mounted && ref.read(readingModeProvider).askEachTime) showReadingModeSheet(context);
+    });
+  }
 
   @override
   void dispose() {
@@ -42,7 +53,7 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
     final surahs = ref.watch(mushafSurahsProvider(_riwaya));
     final q = _search.text.trim();
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.mushafTitle)),
+      appBar: AppBar(title: Text(l10n.mushafTitle), actions: const <Widget>[ReadingModeButton()]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.md, NafarSpacing.gutter, NafarSpacing.xxxl),
         children: <Widget>[

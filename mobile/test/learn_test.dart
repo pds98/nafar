@@ -405,6 +405,30 @@ void main() {
       await sensors.close();
     });
 
+    testWidgets('automatic: the phone position is used, and one tap turns on an iPhone compass', (tester) async {
+      final sensors = _FakeSensors()
+        ..here = (lat: 48.8566, lng: 2.3522) // Paris
+        ..tapFirst = true;
+      await tester.pumpWidget(testApp(const QiblaScreen(), overrides: [
+        phoneSensorsProvider.overrideWithValue(sensors),
+      ]));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('qibla-bearing')), findsOneWidget);
+      expect(find.textContaining('119'), findsWidgets);
+      expect(find.text('Depuis ta position'), findsOneWidget);
+      expect(find.byKey(const Key('qibla-enable')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('qibla-enable')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('qibla-enable')), findsNothing);
+      for (var i = 0; i < 30; i++) {
+        sensors.heading.add(119);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Tu es face à la Qibla'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await sensors.close();
+    });
+
     testWidgets('no compass: turn the figure by hand', (tester) async {
       final sensors = _FakeSensors();
       await tester.pumpWidget(testApp(const QiblaScreen(), overrides: [
@@ -432,6 +456,18 @@ class _FakeSensors implements PhoneSensors {
 
   @override
   Stream<(double, double)> tilt() => tilts.stream;
+
+  ({double lat, double lng})? here;
+  bool tapFirst = false;
+
+  @override
+  Future<({double lat, double lng})?> position() async => here;
+
+  @override
+  bool get needsCompassTap => tapFirst;
+
+  @override
+  Future<bool> requestCompass() async => true;
 
   Future<void> close() async {
     await heading.close();

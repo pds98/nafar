@@ -54,3 +54,14 @@ def test_demo_videos_are_silent(client, monkeypatch):
             assert "-91" in _max_volume(c.video_key), c.title  # -91 dB: digital silence
     viewer = member(client, "Lecteur")
     assert len(client.get("/watch/feed", headers=viewer.h).json()) == len(seed_watch_demo.CLIPS)
+
+
+def test_worker_silences_an_older_demo_once(client, monkeypatch):
+    monkeypatch.setattr(seed_watch_demo, "SECONDS", 4)
+    assert seed_watch_demo.main() == 0
+    from app.services.media import media_root
+
+    (media_root() / seed_watch_demo.SILENCED_MARK).unlink(missing_ok=True)
+    assert seed_watch_demo.silence_demo_once() == len(seed_watch_demo.CLIPS)
+    assert seed_watch_demo.silence_demo_once() == 0  # done once per server
+    (media_root() / seed_watch_demo.SILENCED_MARK).unlink()

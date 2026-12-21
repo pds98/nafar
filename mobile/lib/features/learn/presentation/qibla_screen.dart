@@ -35,6 +35,12 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
   (double, double) _tilt = (0, 0);
   bool _wasAligned = false;
 
+  /// The phone's own position, when it gives one (else the prayer-times city).
+  ({double lat, double lng})? _here;
+
+  /// iPhone Safari: the compass needs one tap from the person first.
+  bool _askTap = false;
+
   late final AnimationController _idle = AnimationController(vsync: this, duration: const Duration(seconds: 4))
     ..repeat(reverse: true);
 
@@ -42,6 +48,33 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
   void initState() {
     super.initState();
     final sensors = ref.read(phoneSensorsProvider);
+    sensors.position().then((p) {
+      if (mounted && p != null) setState(() => _here = p);
+    }, onError: (Object _) {});
+    _tiltSub = sensors.tilt().listen((t) {
+      if (!mounted) return;
+      setState(() => _tilt = (_tilt.$1 * 0.8 + t.$1 * 0.2, _tilt.$2 * 0.8 + t.$2 * 0.2));
+    }, onError: (Object _) {});
+    if (sensors.needsCompassTap) {
+      _askTap = true;
+    } else {
+      _startCompass();
+    }
+  }
+
+  Future<void> _enableCompass() async {
+    final ok = await ref.read(phoneSensorsProvider).requestCompass();
+    if (!mounted) return;
+    setState(() {
+      _askTap = false;
+      if (!ok) _manual = true;
+    });
+    if (ok) _startCompass();
+  }
+
+  void _startCompass() {
+    final sensors = ref.read(phoneSensorsProvider);
+    _headingSub?.cancel();
     _headingSub = sensors.headings().listen((h) {
       if (!mounted) return;
       if (h == null) {
@@ -56,12 +89,9 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
     }, onError: (Object _) {
       if (mounted) setState(() => _manual = true);
     });
-    _tiltSub = sensors.tilt().listen((t) {
-      if (!mounted) return;
-      setState(() => _tilt = (_tilt.$1 * 0.8 + t.$1 * 0.2, _tilt.$2 * 0.8 + t.$2 * 0.2));
-    }, onError: (Object _) {});
-    // No reading after a moment (web, phone without compass): turn by hand.
-    _noCompass = Timer(const Duration(seconds: 2), () {
+    // No reading after a moment (a computer, a phone without compass): turn by hand.
+    _noCompass?.cancel();
+    _noCompass = Timer(const Duration(seconds: 3), () {
       if (mounted && _heading == null) setState(() => _manual = true);
     });
   }
@@ -79,15 +109,18 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final city = ref.watch(prayerCityProvider);
-    final qibla = qiblaBearing(city.lat, city.lng);
-    final km = kaabaDistanceKm(city.lat, city.lng).round();
+    final at = _here ?? (lat: city.lat, lng: city.lng);
+    final qibla = qiblaBearing(at.lat, at.lng);
+    final km = kaabaDistanceKm(at.lat, at.lng).round();
     final heading = _manual ? _manualHeading : (_heading ?? 0);
     final relative = norm180(qibla - heading);
-    final aligned = (_manual || _heading != null) && relative.abs() <= 5;
+    final aligned = !_askTap && (_manual || _heading != null) && relative.abs() <= 5;
     if (aligned && !_wasAligned) HapticFeedback.mediumImpact();
     _wasAligned = aligned;
 
-    final status = aligned
+    final status = _askTap
+        ? l10n.qiblaEnableHint
+        : aligned
         ? l10n.qiblaAligned
         : relative < 0
             ? l10n.qiblaTurnLeft(relative.abs().round())
@@ -140,6 +173,16 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
                   key: const Key('qibla-bearing'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: NafarColors.onStageMuted)),
+              if (_askTap) ...<Widget>[
+                const SizedBox(height: NafarSpacing.sm),
+                FilledButton.icon(
+                  key: const Key('qibla-enable'),
+                  style: FilledButton.styleFrom(backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy),
+                  onPressed: _enableCompass,
+                  icon: const Icon(Icons.explore),
+                  label: Text(l10n.qiblaEnable),
+                ),
+              ],
               const SizedBox(height: NafarSpacing.sm),
               Text(_manual ? l10n.qiblaNoSensor : '${l10n.qiblaHold} ${l10n.qiblaCalibrate}',
                   key: Key(_manual ? 'qibla-manual' : 'qibla-hint'),
@@ -151,7 +194,7 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProv
                 style: TextButton.styleFrom(foregroundColor: NafarBrand.goldLight),
                 onPressed: () => context.push(Routes.learnTimes),
                 icon: const Icon(Icons.place_outlined, size: 18),
-                label: Text('${l10n.qiblaFrom(city.name)} · ${l10n.qiblaChangeCity}'),
+                label: Text(_here != null ? l10n.qiblaFromHere : '${l10n.qiblaFrom(city.name)} · ${l10n.qiblaChangeCity}'),
               ),
             ]),
           ),

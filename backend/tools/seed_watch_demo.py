@@ -117,6 +117,25 @@ def _silence(db) -> int:
     return done
 
 
+SILENCED_MARK = ".demo-silenced-v1"
+
+
+def silence_demo_once() -> int:
+    """Run once per server (the worker calls it at start): an older demo with background noise is
+    made silent without anyone having to type a command. A marker file in the media folder says it
+    is done."""
+    from app.services.media import media_root
+
+    mark = media_root() / SILENCED_MARK
+    if mark.exists():
+        return 0
+    with SessionLocal() as db:
+        done = _silence(db)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text("done\n")
+    return done
+
+
 def _user(db, email: str, name: str) -> User:
     u = db.scalars(select(User).where(User.email == email)).first()
     if u:
