@@ -123,7 +123,8 @@ class MushafIndex {
 }
 
 class PageVerse {
-  const PageVerse({required this.surah, required this.number, required this.text, required this.translations});
+  const PageVerse(
+      {required this.surah, required this.number, required this.text, required this.translations, this.transliteration});
 
   factory PageVerse.fromJson(Json j) => PageVerse(
         surah: jInt(j, 'surah'),
@@ -133,6 +134,7 @@ class PageVerse {
           for (final e in ((j['translations'] as Map<Object?, Object?>?) ?? const <Object?, Object?>{}).entries)
             e.key! as String: e.value! as String,
         },
+        transliteration: jStringOrNull(j, 'transliteration'),
       );
 
   final int surah;
@@ -143,6 +145,9 @@ class PageVerse {
 
   /// lang -> verified translation of the meaning.
   final Map<String, String> translations;
+
+  /// The verse in Latin letters (Tanzil). Null in data saved before it existed.
+  final String? transliteration;
 
   VerseRef get ref => (surah: surah, verse: number);
 }

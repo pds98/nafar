@@ -15,6 +15,8 @@ import '../../quran_progress/application/progress_controller.dart';
 import '../../quran_progress/presentation/progress_screen.dart' show MemoButtons;
 import '../application/book_controllers.dart';
 import '../application/mushaf_controllers.dart';
+import '../application/reading_mode.dart';
+import 'reading_mode_sheet.dart';
 
 /// One surah: the verified text (Hafs) with its meaning, and a human reciter. With a per-verse
 /// reciter the verse being recited is highlighted, and a tap on a verse plays from there.
@@ -64,6 +66,7 @@ class _SurahBody extends ConsumerWidget {
       appBar: AppBar(
         title: Text('${meta.number}. ${meta.nameTranslit}'),
         actions: <Widget>[
+          if (riwaya == 'hafs') const ReadingModeButton(),
           if (reciter != null) SurahDownloadButton(surah: meta, reciter: reciter),
           if (riwaya == 'hafs')
             IconButton(
@@ -139,7 +142,10 @@ class _HafsText extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final text = ref.watch(surahTextProvider((surah: meta.number, verses: meta.ayahs, lang: lang)));
+    final mode = ref.watch(readingModeProvider.select((p) => p.mode));
+    // Arabic readers get no translation by default; asking for one shows the French.
+    final textLang = mode.showsMeaning && lang == 'ar' ? 'fr' : lang;
+    final text = ref.watch(surahTextProvider((surah: meta.number, verses: meta.ayahs, lang: textLang)));
     final memo = ref.watch(progressProvider.select((p) => p.memo));
     return text.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -149,7 +155,7 @@ class _HafsText extends ConsumerWidget {
         itemCount: p.verses.length + 2,
         itemBuilder: (context, i) {
           if (i == 0) {
-            return meta.number == 1 || meta.number == 9
+            return meta.number == 1 || meta.number == 9 || !mode.showsArabic
                 ? const SizedBox.shrink()
                 : Padding(
                     padding: const EdgeInsets.only(bottom: NafarSpacing.lg),
@@ -164,7 +170,11 @@ class _HafsText extends ConsumerWidget {
           if (i == p.verses.length + 1) {
             return Padding(
               padding: const EdgeInsets.only(top: NafarSpacing.lg),
-              child: Text(l10n.versesSource(p.source), style: Theme.of(context).textTheme.bodySmall),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                Text(l10n.versesSource(p.source), style: Theme.of(context).textTheme.bodySmall),
+                if (mode.showsPhonetic)
+                  Text(l10n.readingModePhoneticNote, style: Theme.of(context).textTheme.bodySmall),
+              ]),
             );
           }
           final v = p.verses[i - 1];
@@ -200,11 +210,27 @@ class _HafsText extends ConsumerWidget {
                     child: Icon(memo['${meta.number}:${v.number}']!.learned ? Icons.verified : Icons.psychology_alt_outlined,
                         key: Key('mushaf-memo-${v.number}'), size: 18, color: NafarBrand.gold),
                   ),
-                Text('${v.text} ${verseMark(v.number)}',
-                    textDirection: TextDirection.rtl, style: NafarTypography.quranVerse),
-                if (v.translation != null) ...<Widget>[
-                  const SizedBox(height: NafarSpacing.xs),
-                  Text('${v.number}. ${v.translation}', style: const TextStyle(color: NafarColors.textMuted)),
+                if (mode.showsArabic)
+                  Text('${v.text} ${verseMark(v.number)}',
+                      key: Key('mushaf-arabic-${v.number}'),
+                      textDirection: TextDirection.rtl, style: NafarTypography.quranVerse),
+                if (mode.showsPhonetic && v.transliteration != null) ...<Widget>[
+                  if (mode.showsArabic) const SizedBox(height: NafarSpacing.xs),
+                  Text(mode.showsArabic ? v.transliteration! : '${v.number}. ${v.transliteration}',
+                      key: Key('mushaf-phonetic-${v.number}'),
+                      style: TextStyle(
+                          fontStyle: FontStyle.italic,
+                          fontSize: mode.showsArabic ? 15 : 18,
+                          height: 1.5,
+                          color: mode.showsArabic ? NafarColors.primary : null)),
+                ],
+                if (mode.showsMeaning && v.translation != null) ...<Widget>[
+                  if (mode != QuranReadingMode.meaning) const SizedBox(height: NafarSpacing.xs),
+                  Text('${v.number}. ${v.translation}',
+                      key: Key('mushaf-meaning-${v.number}'),
+                      style: mode == QuranReadingMode.meaning
+                          ? const TextStyle(fontSize: 17, height: 1.55)
+                          : const TextStyle(color: NafarColors.textMuted)),
                 ],
               ]),
             ),

@@ -961,6 +961,15 @@ class _LightPanel extends ConsumerWidget {
                     height: 1.7)),
           ),
         ),
+        if (v.transliteration != null) ...<Widget>[
+          const SizedBox(height: NafarSpacing.xs),
+          Text(v.transliteration!,
+              key: const Key('book-phonetic'),
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: NafarBrand.goldLight, fontStyle: FontStyle.italic, height: 1.4)),
+        ],
         const SizedBox(height: NafarSpacing.xs),
         ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 96),

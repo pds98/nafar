@@ -589,17 +589,21 @@ class FeedFilter {
 
 /// One verse of verified text (Hafs, Uthmani) with its translation of the meanings.
 class Verse {
-  const Verse({required this.number, required this.text, required this.translation});
+  const Verse({required this.number, required this.text, required this.translation, this.transliteration});
 
   factory Verse.fromJson(Json j) => Verse(
         number: jInt(j, 'number'),
         text: jString(j, 'text'),
         translation: jStringOrNull(j, 'translation'),
+        transliteration: jStringOrNull(j, 'transliteration'),
       );
 
   final int number;
   final String text;
   final String? translation;
+
+  /// The verse in Latin letters (Tanzil), to read along. Null in data saved before it existed.
+  final String? transliteration;
 }
 
 class VersePassage {
