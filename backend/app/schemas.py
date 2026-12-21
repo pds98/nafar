@@ -114,6 +114,7 @@ class OtpVerifyIn(BaseModel):
 
 
 class RoleOut(ORM):
+    id: uuid.UUID | None = None
     role: Role
     scope_type: ScopeType
     scope_id: str | None

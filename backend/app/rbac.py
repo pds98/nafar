@@ -115,6 +115,14 @@ _grant(P.USER_MANAGE, R.PLATFORM_ADMIN)
 _grant(P.AUDIT_READ, R.ORGANIZER, R.COMMITTEE, R.PLATFORM_ADMIN)
 _grant(P.DATA_EXPORT, R.ORGANIZER, R.PLATFORM_ADMIN)
 
+# The platform admin sees and steers every operational area (person's request, 2026-12-21). Still kept for
+# other roles on purpose: jury marks and conflicts, guardian consent, Quranic text approval, the lottery
+# draw (four-eyes), capacity approval (the venue's own team), gate scanning, Relay reciters and public
+# talent profiles (committee).
+for _perm in (P.QUOTA_CONFIGURE, P.APPLICATION_ASSISTED, P.RESERVATION_LIST, P.ALERT_EMERGENCY, P.VENUE_APPROVE,
+              P.STREAM_MANAGE, P.CONTENT_PUBLISH):
+    _grant(_perm, R.PLATFORM_ADMIN)
+
 # Roles the platform admin may not assign alone (matrix note 14).
 ROLES_NEEDING_COMMITTEE_APPROVAL = {Role.COMMITTEE, Role.JUROR}
 
