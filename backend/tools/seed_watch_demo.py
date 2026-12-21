@@ -1,10 +1,11 @@
 """Fictional demo content for Nafar Watch, so the video feed and Live are not empty on a test server.
 
     python -m tools.seed_watch_demo          (after `alembic upgrade head`)
+    python -m tools.seed_watch_demo --silence   (older demo: replace its background noise by silence)
 
 What it adds, once (it does nothing if the demo is already there):
   - four FICTIONAL talents, marked "(démo)". Nobody can sign in with these accounts;
-  - eight short videos: soft moving colours and a quiet background sound. No face, no voice,
+  - eight short videos: soft moving colours and silence. No face, no voice,
     no Quranic text: a real recitation only ever comes from a real person;
   - one of them is marked "a child recites", so it is sound only, as the rules require;
   - three recitals: one on air (simulated stream), one tomorrow, one by invitation.
@@ -14,7 +15,9 @@ The videos go through the same processing as real uploads (ffmpeg, then storage)
 import secrets
 import subprocess
 import sys
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -44,6 +47,7 @@ from app.models import (
     User,
     utcnow,
 )
+from app.providers.storage import storage
 from app.security import hash_password
 from app.services.clips import process_pending_clips, raw_relpath
 from app.services.media import abs_path
@@ -77,18 +81,40 @@ CLIPS = [
 
 
 def _make_video(path, colours: tuple[str, str]) -> int:
-    """Moving colours + a quiet brown noise (no voice). Returns the file size."""
+    """Moving colours + silence (no voice, no noise). Returns the file size."""
     path.parent.mkdir(parents=True, exist_ok=True)
     c0, c1 = colours
     seconds = SECONDS
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-y",
         "-f", "lavfi", "-i", f"gradients=s=720x1280:c0=0x{c0}:c1=0x{c1}:speed=0.015:d={seconds}:r=24",
-        "-f", "lavfi", "-i", f"anoisesrc=color=brown:amplitude=0.04:d={seconds}",
+        "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={seconds}",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac", "-shortest",
         "-f", "mp4", str(path),
     ], check=True, timeout=300)
     return path.stat().st_size
+
+
+def _silence(db) -> int:
+    """Replace the sound of the demo videos made before by silence (they had a background noise)."""
+    done = 0
+    for clip in db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"), Clip.video_key.is_not(None))).all():
+        key = clip.video_key
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / Path(key).name
+            src.write_bytes(storage().get(key))
+            out = Path(tmp) / ("silent-" + Path(key).name)
+            if clip.audio_only:
+                args = ["-f", "lavfi", "-i", f"anullsrc=r=44100:cl=mono:d={clip.duration_s or SECONDS}",
+                        "-c:a", "aac", "-b:a", "32k", "-f", "mp4"]
+            else:
+                args = ["-i", str(src), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "32k",
+                        "-shortest", "-movflags", "+faststart", "-f", "mp4"]
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *args, str(out)], check=True, timeout=300)
+            storage().put(key, out)
+        done += 1
+    return done
 
 
 def _user(db, email: str, name: str) -> User:
@@ -162,6 +188,9 @@ def _tour(db) -> None:
 
 def main() -> int:
     with SessionLocal() as db:
+        if "--silence" in sys.argv[1:]:
+            print(f"Demo videos now silent: {_silence(db)}.")
+            return 0
         if db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"))).first():
             print("Nafar Watch demo already present.")
             _selection(db)
@@ -184,7 +213,7 @@ def main() -> int:
 
         for title, who, riwaya, surah, a_from, a_to, minor, colours in CLIPS:
             author, region = people[who]
-            clip = Clip(author_id=author.id, title=title, description="Vidéo de démonstration : aucune voix.",
+            clip = Clip(author_id=author.id, title=title, description="Vidéo de démonstration : aucune voix, aucun son.",
                         riwaya=riwaya, surah=surah, ayah_from=a_from, ayah_to=a_to, region=region,
                         features_minor=minor, consent_text_version=CONSENT_TEXT_VERSION if minor else None,
                         status=ClipStatus.PROCESSING, upload_length=1, completed_at=now)

@@ -9,6 +9,7 @@ import { formatPhone } from "@/lib/phone";
 import { SimBadge } from "./SimBadge";
 
 const NAV: { href: string; label: string; roles?: string[] }[] = [
+  { href: "/users", label: "Inscrits", roles: ["platform_admin"] },
   { href: "/events", label: "Événements" },
   { href: "/venues", label: "Lieux (validation)" },
   { href: "/assisted", label: "Inscription assistée" },

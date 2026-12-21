@@ -1,7 +1,22 @@
 """The Nafar Watch demo fills the feed and Live with fictional content, processed like real uploads."""
 
+import subprocess
+import sys
+
+from sqlalchemy import select
+
+from app.db import SessionLocal
+from app.models import Clip
+from app.providers.storage import storage
 from tests.test_connect import member
 from tools import seed_watch_demo
+
+
+def _max_volume(key: str) -> str:
+    path = storage().local_path(key)
+    r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-map", "0:a:0", "-af", "volumedetect", "-f", "null",
+                        "-"], capture_output=True, text=True, check=True)
+    return next(line for line in r.stderr.splitlines() if "max_volume" in line)
 
 
 def test_seed_fills_feed_and_live(client, monkeypatch):
@@ -25,3 +40,17 @@ def test_seed_fills_feed_and_live(client, monkeypatch):
     assert len(tours) == 1 and len(tours[0]["stops"]) == len(seed_watch_demo.TOUR_STOPS)
     named = [t["display_name"] for s in tours[0]["stops"] for t in s["talents"]]
     assert named == ["Aïssatou Ba (démo)", "Moussa Diop (démo)"]  # verified talents only
+
+
+def test_demo_videos_are_silent(client, monkeypatch):
+    monkeypatch.setattr(seed_watch_demo, "SECONDS", 4)
+    assert seed_watch_demo.main() == 0
+    monkeypatch.setattr(sys, "argv", ["seed_watch_demo", "--silence"])
+    assert seed_watch_demo.main() == 0  # an older demo is fixed in place
+    with SessionLocal() as db:
+        clips = db.scalars(select(Clip).where(Clip.title.like("%(démo)"))).all()
+        assert len(clips) == len(seed_watch_demo.CLIPS)
+        for c in clips:
+            assert "-91" in _max_volume(c.video_key), c.title  # -91 dB: digital silence
+    viewer = member(client, "Lecteur")
+    assert len(client.get("/watch/feed", headers=viewer.h).json()) == len(seed_watch_demo.CLIPS)

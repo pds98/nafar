@@ -1,11 +1,12 @@
 """Venue operations: scanning, offline manifest, occupancy dashboards, admin jobs."""
 
 import uuid
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.deps import Principal, current_principal
 from app.api.events import ev_target
@@ -18,15 +19,19 @@ from app.models import (
     ApplicationMode,
     ApplicationStatus,
     AuditLog,
+    ConnectProfile,
     Event,
     EventStatus,
     EventVenue,
     RoleAssignment,
     Scan,
     User,
+    utcnow,
 )
 from app.rbac import ROLES_NEEDING_COMMITTEE_APPROVAL, P
 from app.schemas import (
+    AdminUserOut,
+    AdminUsersOut,
     EstimateIn,
     GateOut,
     ManifestOut,
@@ -183,6 +188,45 @@ def set_estimate(event_venue_id: uuid.UUID, data: EstimateIn, p: Principal = Dep
 
 
 # ------------------------------------------------------------------ admin
+DEMO_EMAIL_DOMAIN = "@demo.nafar.test"
+
+
+@router.get("/admin/users", response_model=AdminUsersOut)
+def list_users(q: str = "", include_demo: bool = False, limit: int = Query(100, ge=1, le=500),
+               offset: int = Query(0, ge=0), p: Principal = Depends(current_principal),
+               db: Session = Depends(get_db)):
+    """Everyone who signed up, newest first (platform admin only). Each read is written to the audit log."""
+    p.require(P.USER_MANAGE)
+    real = or_(User.email.is_(None), ~User.email.like(f"%{DEMO_EMAIL_DOMAIN}"))
+    now = utcnow()
+
+    def count(*where) -> int:
+        return db.scalar(select(func.count()).select_from(User).where(real, *where)) or 0
+
+    base = select(User) if include_demo else select(User).where(real)
+    term = q.strip()
+    if term:
+        like = f"%{term.replace('%', '').replace('_', '')}%"
+        base = base.where(or_(User.full_name.ilike(like), User.email.ilike(like), User.phone.ilike(like)))
+    matching = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    users = db.scalars(base.options(selectinload(User.roles)).order_by(User.created_at.desc(), User.id)
+                       .offset(offset).limit(limit)).all()
+    places = {c.user_id: c for c in db.scalars(select(ConnectProfile)
+                                                .where(ConnectProfile.user_id.in_([u.id for u in users])))}
+    items = [AdminUserOut(
+        id=u.id, full_name=u.full_name, phone=u.phone, email=u.email, preferred_language=u.preferred_language,
+        created_at=u.created_at, is_active=u.is_active, phone_verified=u.phone_verified_at is not None,
+        created_via_assisted=u.created_via_assisted, demo=bool(u.email and u.email.endswith(DEMO_EMAIL_DOMAIN)),
+        region=places[u.id].region if u.id in places else "",
+        country=places[u.id].country if u.id in places else None,
+        roles=[RoleOut.model_validate(r) for r in u.roles],
+    ) for u in users]
+    audit(db, p.id, "users.listed", "user", "all", search=bool(term), count=len(items))
+    db.commit()
+    return AdminUsersOut(total=count(), last_24h=count(User.created_at >= now - timedelta(days=1)),
+                         last_7d=count(User.created_at >= now - timedelta(days=7)), matching=matching, items=items)
+
+
 @router.post("/admin/roles", response_model=RoleOut, status_code=201)
 def assign_role(data: RoleAssignIn, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     p.require(P.USER_MANAGE)
