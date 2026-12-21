@@ -62,6 +62,7 @@ abstract final class Routes {
   /// times, Waxtaan talks and the voice assistant.
   static const learn = '/quran/islam';
   static const learnTimes = '/quran/islam/times';
+  static const learnQibla = '/quran/islam/qibla';
   static const learnWaxtaan = '/quran/islam/waxtaan';
   static const learnAsk = '/quran/islam/ask';
   static String learnTopic(String id) => '$learn/guide/${Uri.encodeComponent(id)}';

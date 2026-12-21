@@ -1742,5 +1742,58 @@
   "liveMuted": "Micro coupé",
   "liveMutedByHost": "L'hôte a coupé votre micro.",
   "liveStopSending": "Arrêter le direct",
-  "liveStillOnAir": "Vous êtes en direct : l'image continue même si vous changez d'écran."
+  "liveStillOnAir": "Vous êtes en direct : l'image continue même si vous changez d'écran.",
+  "learn3dRightHand": "Main droite",
+  "learn3dLeftHand": "Main gauche",
+  "learn3dRightArm": "Bras droit",
+  "learn3dLeftArm": "Bras gauche",
+  "learn3dRightFoot": "Pied droit",
+  "learn3dLeftFoot": "Pied gauche",
+  "qiblaTitle": "Direction de la Qibla",
+  "qiblaMenuHint": "Un personnage 3D se tourne vers La Mecque avec toi.",
+  "qiblaBearing": "La Qibla est à {deg}° du nord",
+  "@qiblaBearing": {
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "qiblaDistance": "La Mecque à {km} km",
+  "@qiblaDistance": {
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "qiblaFrom": "Depuis {city}",
+  "@qiblaFrom": {
+    "placeholders": {
+      "city": {
+        "type": "String"
+      }
+    }
+  },
+  "qiblaChangeCity": "Changer de ville",
+  "qiblaAligned": "Tu es face à la Qibla",
+  "qiblaTurnLeft": "Tourne-toi vers la gauche ({deg}°)",
+  "@qiblaTurnLeft": {
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "qiblaTurnRight": "Tourne-toi vers la droite ({deg}°)",
+  "@qiblaTurnRight": {
+    "placeholders": {
+      "deg": {
+        "type": "int"
+      }
+    }
+  },
+  "qiblaHold": "Tiens le téléphone à plat, écran vers le ciel.",
+  "qiblaCalibrate": "Direction bizarre ? Dessine un 8 dans l'air avec le téléphone, loin du métal.",
+  "qiblaNoSensor": "Pas de boussole ici : fais glisser pour tourner, le personnage montre la Qibla par rapport au nord."
 }

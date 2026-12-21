@@ -61,6 +61,13 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           const _Hero(),
           const SizedBox(height: NafarSpacing.md),
           const _NextPrayer(),
+          LearnTile(
+            key: const Key('learn-qibla'),
+            icon: learnIcon('qibla'),
+            title: l10n.qiblaTitle,
+            subtitle: l10n.qiblaMenuHint,
+            onTap: () => context.push(Routes.learnQibla),
+          ),
           LearnHeading(l10n.learnMenuGuides),
           guide(LearnIds.pillars),
           guide(LearnIds.wudu),

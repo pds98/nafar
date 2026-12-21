@@ -174,7 +174,7 @@ class _Open3d extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final first = guide3dImages[topicId]!.values.first.first;
+    final first = guide3dFrames[topicId]!.values.first.first.first.image;
     return Material(
       color: NafarColors.stage,
       borderRadius: BorderRadius.circular(NafarRadius.card),

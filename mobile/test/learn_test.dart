@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,8 @@ import 'package:nafar/features/learn/data/voice.dart';
 import 'package:nafar/features/learn/data/waxtaan.dart';
 import 'package:nafar/features/learn/presentation/assistant_screen.dart';
 import 'package:nafar/features/learn/presentation/guide_3d_screen.dart';
+import 'package:nafar/features/learn/data/qibla.dart';
+import 'package:nafar/features/learn/presentation/qibla_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_screen.dart';
 import 'package:nafar/features/learn/presentation/learn_topic_screen.dart';
 import 'package:nafar/features/learn/presentation/prayer_times_screen.dart';
@@ -240,7 +245,7 @@ void main() {
       await tester.pumpWidget(testApp(const Guide3dScreen(topicId: LearnIds.salat)));
       await tester.pump();
       expect(find.text('Étape 1 sur 9'), findsOneWidget);
-      expect(find.byKey(const Key('guide3d-image-1')), findsOneWidget);
+      expect(find.byKey(const Key('guide3d-image-1-0')), findsOneWidget);
       await tester.tap(find.byKey(const Key('guide3d-next')));
       await tester.pumpAndSettle();
       expect(find.text('Étape 2 sur 9'), findsOneWidget);
@@ -260,10 +265,123 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('guide3d-auto')));
       await tester.pump(const Duration(seconds: 7));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('guide3d-image-2')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('guide3d-image-2-0')), findsOneWidget);
       await tester.tap(find.byKey(const Key('guide3d-auto')));
       await tester.pump();
     });
+  
+    test('ablution pictures: precise parts, both sides in order, every file present', () {
+      final steps = guide3dSteps(learnTopic('fr', LearnIds.wudu)!);
+      expect(steps.length, 9);
+      List<BodySide?> sides(int i) => <BodySide?>[for (final f in steps[i].$2) f.side];
+      expect(sides(1), <BodySide>[BodySide.rightHand, BodySide.leftHand]);
+      expect(sides(3), <BodySide>[BodySide.rightHand, BodySide.leftHand]);
+      expect(sides(5), <BodySide>[BodySide.rightArm, BodySide.leftArm]);
+      expect(sides(8), <BodySide>[BodySide.rightFoot, BodySide.leftFoot]);
+      for (final (_, frames) in steps.skip(1)) {
+        for (final f in frames) {
+          expect(f.arrows, isNotEmpty, reason: f.image);
+          for (final a in f.arrows) {
+            for (final p in a.points) {
+              expect(p.dx >= 0 && p.dx <= 1 && p.dy >= 0 && p.dy <= 1, isTrue, reason: f.image);
+            }
+          }
+        }
+      }
+      for (final id in <String>[LearnIds.wudu, LearnIds.salat]) {
+        for (final (_, frames) in guide3dSteps(learnTopic('fr', id)!)) {
+          for (final f in frames) {
+            expect(File(guide3dAsset(f.image)).existsSync(), isTrue, reason: f.image);
+          }
+        }
+      }
+    });
+
+    testWidgets('arms: right arm first, then the left, with the side marker', (tester) async {
+      await tester.pumpWidget(testApp(const Guide3dScreen(topicId: LearnIds.wudu)));
+      await tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byKey(const Key('guide3d-next')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('Étape 6 sur 9'), findsOneWidget);
+      expect(find.byKey(const Key('guide3d-image-6-0')), findsOneWidget);
+      expect(find.text('Bras droit'), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('guide3d-side-6-1')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('guide3d-image-6-1')), findsOneWidget);
+      expect(find.text('Bras gauche'), findsNWidgets(2));
+    });
   });
+
+  group('Qibla', () {
+    test('direction and distance from known cities', () {
+      expect(qiblaBearing(14.6928, -17.4467), closeTo(73.9, 0.2));
+      expect(qiblaBearing(45.5019, -73.5674), closeTo(58.7, 0.2));
+      expect(qiblaBearing(48.8566, 2.3522), closeTo(119.2, 0.2));
+      expect(kaabaDistanceKm(14.6928, -17.4467), closeTo(6070, 20));
+    });
+
+    test('the figure turns to face Mecca', () {
+      expect(qiblaFrameFor(0).$1, 18); // straight ahead: seen from behind
+      expect(qiblaFrameFor(90).$1, 9); // to the right: faces right
+      expect(qiblaFrameFor(180).$1, 0); // behind you: faces you
+      expect(qiblaFrameFor(-90).$1, 27);
+      expect(qiblaFrameFor(5).$3, closeTo(0.5, 1e-9));
+      expect(smoothAngle(359, 1, 0.5), closeTo(0, 1e-9));
+      expect(norm180(350), -10);
+    });
+
+    testWidgets('compass: turn right, then facing the Qibla', (tester) async {
+      final sensors = _FakeSensors();
+      await tester.pumpWidget(testApp(const QiblaScreen(), overrides: [
+        phoneSensorsProvider.overrideWithValue(sensors),
+      ]));
+      sensors.heading.add(0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Tourne-toi vers la droite (74°)'), findsOneWidget);
+      expect(find.byKey(const Key('qibla-frame-10')), findsOneWidget);
+      for (var i = 0; i < 30; i++) {
+        sensors.heading.add(74);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Tu es face à la Qibla'), findsOneWidget);
+      expect(find.byKey(const Key('qibla-frame-18')), findsOneWidget);
+      expect(find.textContaining('Depuis Dakar'), findsOneWidget);
+      await sensors.close();
+    });
+
+    testWidgets('no compass: turn the figure by hand', (tester) async {
+      final sensors = _FakeSensors();
+      await tester.pumpWidget(testApp(const QiblaScreen(), overrides: [
+        phoneSensorsProvider.overrideWithValue(sensors),
+      ]));
+      sensors.heading.add(null);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('qibla-manual')), findsOneWidget);
+      await tester.drag(find.byKey(const Key('qibla-stage')), const Offset(-120, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Tu es face à la Qibla'), findsOneWidget);
+      await sensors.close();
+    });
+  });
+}
+
+class _FakeSensors implements PhoneSensors {
+  final heading = StreamController<double?>.broadcast();
+  final tilts = StreamController<(double, double)>.broadcast();
+
+  @override
+  Stream<double?> headings() => heading.stream;
+
+  @override
+  Stream<(double, double)> tilt() => tilts.stream;
+
+  Future<void> close() async {
+    await heading.close();
+    await tilts.close();
+  }
 }

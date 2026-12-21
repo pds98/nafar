@@ -1,0 +1,301 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/l10n/l10n.dart';
+import '../../../core/router/routes.dart';
+import '../../../core/theme/tokens.dart';
+import '../application/learn_controllers.dart';
+import '../data/qibla.dart';
+
+/// Qibla direction: a 3D figure stands on a compass ring and turns towards Mecca as the phone turns.
+/// Straight ahead you see him from behind, as if you prayed behind him.
+class QiblaScreen extends ConsumerStatefulWidget {
+  const QiblaScreen({super.key});
+
+  @override
+  ConsumerState<QiblaScreen> createState() => _QiblaScreenState();
+}
+
+class _QiblaScreenState extends ConsumerState<QiblaScreen> with SingleTickerProviderStateMixin {
+  StreamSubscription<double?>? _headingSub;
+  StreamSubscription<(double, double)>? _tiltSub;
+  Timer? _noCompass;
+
+  /// Phone heading in degrees from north; null until the compass answers.
+  double? _heading;
+  bool _manual = false;
+  double _manualHeading = 0;
+  (double, double) _tilt = (0, 0);
+  bool _wasAligned = false;
+
+  late final AnimationController _idle = AnimationController(vsync: this, duration: const Duration(seconds: 4))
+    ..repeat(reverse: true);
+
+  @override
+  void initState() {
+    super.initState();
+    final sensors = ref.read(phoneSensorsProvider);
+    _headingSub = sensors.headings().listen((h) {
+      if (!mounted) return;
+      if (h == null) {
+        setState(() => _manual = true);
+        return;
+      }
+      _noCompass?.cancel();
+      setState(() {
+        _manual = false;
+        _heading = _heading == null ? h : smoothAngle(_heading!, h, 0.25);
+      });
+    }, onError: (Object _) {
+      if (mounted) setState(() => _manual = true);
+    });
+    _tiltSub = sensors.tilt().listen((t) {
+      if (!mounted) return;
+      setState(() => _tilt = (_tilt.$1 * 0.8 + t.$1 * 0.2, _tilt.$2 * 0.8 + t.$2 * 0.2));
+    }, onError: (Object _) {});
+    // No reading after a moment (web, phone without compass): turn by hand.
+    _noCompass = Timer(const Duration(seconds: 2), () {
+      if (mounted && _heading == null) setState(() => _manual = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _headingSub?.cancel();
+    _tiltSub?.cancel();
+    _noCompass?.cancel();
+    _idle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final city = ref.watch(prayerCityProvider);
+    final qibla = qiblaBearing(city.lat, city.lng);
+    final km = kaabaDistanceKm(city.lat, city.lng).round();
+    final heading = _manual ? _manualHeading : (_heading ?? 0);
+    final relative = norm180(qibla - heading);
+    final aligned = (_manual || _heading != null) && relative.abs() <= 5;
+    if (aligned && !_wasAligned) HapticFeedback.mediumImpact();
+    _wasAligned = aligned;
+
+    final status = aligned
+        ? l10n.qiblaAligned
+        : relative < 0
+            ? l10n.qiblaTurnLeft(relative.abs().round())
+            : l10n.qiblaTurnRight(relative.round());
+
+    return Scaffold(
+      backgroundColor: NafarColors.stage,
+      appBar: AppBar(
+        backgroundColor: NafarColors.stage,
+        foregroundColor: NafarColors.onStage,
+        title: Text(l10n.qiblaTitle, style: const TextStyle(color: NafarColors.onStage)),
+      ),
+      body: SafeArea(
+        child: Column(children: <Widget>[
+          Expanded(
+            child: GestureDetector(
+              key: const Key('qibla-stage'),
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate:
+                  _manual ? (d) => setState(() => _manualHeading = norm360(_manualHeading - d.delta.dx * 0.6)) : null,
+              child: AnimatedBuilder(
+                animation: _idle,
+                builder: (context, _) => _Stage(
+                  heading: heading,
+                  qibla: qibla,
+                  relative: relative,
+                  aligned: aligned,
+                  tilt: _tilt,
+                  idle: Curves.easeInOut.transform(_idle.value),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, 0, NafarSpacing.gutter, NafarSpacing.md),
+            child: Column(children: <Widget>[
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 250),
+                style: TextStyle(
+                  color: aligned ? NafarBrand.goldLight : NafarColors.onStage,
+                  fontWeight: FontWeight.w800,
+                  fontSize: aligned ? 24 : 20,
+                ),
+                child: Text(status, key: const Key('qibla-status'), textAlign: TextAlign.center),
+              ),
+              const SizedBox(height: NafarSpacing.xs),
+              Text('${l10n.qiblaBearing(qibla.round())} · ${l10n.qiblaDistance(_thousands(km))}',
+                  key: const Key('qibla-bearing'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: NafarColors.onStageMuted)),
+              const SizedBox(height: NafarSpacing.sm),
+              Text(_manual ? l10n.qiblaNoSensor : '${l10n.qiblaHold} ${l10n.qiblaCalibrate}',
+                  key: Key(_manual ? 'qibla-manual' : 'qibla-hint'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12, height: 1.4)),
+              const SizedBox(height: NafarSpacing.sm),
+              TextButton.icon(
+                key: const Key('qibla-city'),
+                style: TextButton.styleFrom(foregroundColor: NafarBrand.goldLight),
+                onPressed: () => context.push(Routes.learnTimes),
+                icon: const Icon(Icons.place_outlined, size: 18),
+                label: Text('${l10n.qiblaFrom(city.name)} · ${l10n.qiblaChangeCity}'),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  static String _thousands(int n) {
+    final s = n.toString();
+    final b = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write('\u202F');
+      b.write(s[i]);
+    }
+    return b.toString();
+  }
+}
+
+class _Stage extends StatelessWidget {
+  const _Stage({
+    required this.heading,
+    required this.qibla,
+    required this.relative,
+    required this.aligned,
+    required this.tilt,
+    required this.idle,
+  });
+
+  final double heading;
+  final double qibla;
+  final double relative;
+  final bool aligned;
+  final (double, double) tilt;
+  final double idle;
+
+  @override
+  Widget build(BuildContext context) {
+    final (a, b, mix) = qiblaFrameFor(relative);
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      final h = box.maxHeight;
+      final figureH = math.min(h * 0.82, w * 1.4);
+      final figureW = figureH * 300 / 540;
+      // The figure follows the phone's tilt a little, so he feels present in the room.
+      final dx = tilt.$1 * w * 0.04;
+      final dy = tilt.$2 * h * 0.015;
+      return Stack(alignment: Alignment.center, children: <Widget>[
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _RingPainter(heading: heading, qibla: qibla, aligned: aligned, glow: idle),
+          ),
+        ),
+        Positioned(
+          left: (w - figureW) / 2 + dx,
+          top: h * 0.02 + dy - idle * 3,
+          width: figureW,
+          height: figureH,
+          child: Stack(fit: StackFit.expand, children: <Widget>[
+            Image.asset(qiblaFrameAsset(a), key: Key('qibla-frame-$a'), fit: BoxFit.contain, gaplessPlayback: true),
+            Opacity(
+              opacity: mix,
+              child: Image.asset(qiblaFrameAsset(b), fit: BoxFit.contain, gaplessPlayback: true),
+            ),
+          ]),
+        ),
+      ]);
+    });
+  }
+}
+
+/// The floor: a compass ring in perspective that turns with the phone, north marked,
+/// and a golden path from the figure to Mecca.
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.heading, required this.qibla, required this.aligned, required this.glow});
+
+  final double heading;
+  final double qibla;
+  final bool aligned;
+  final double glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height * 0.80);
+    final rx = math.min(size.width * 0.44, size.height * 0.5);
+    final ry = rx * 0.32;
+    Offset at(double bearing, double scale) {
+      // Screen angle: 0 = away from you (up on the floor), clockwise.
+      final a = (bearing - heading) * math.pi / 180;
+      return Offset(c.dx + math.sin(a) * rx * scale, c.dy - math.cos(a) * ry * scale);
+    }
+
+    final rect = Rect.fromCenter(center: c, width: rx * 2, height: ry * 2);
+    canvas.drawOval(
+        rect.inflate(18),
+        Paint()
+          ..shader = RadialGradient(colors: <Color>[
+            (aligned ? NafarBrand.gold : NafarBrand.emerald2).withValues(alpha: 0.35 + glow * 0.15),
+            Colors.transparent,
+          ]).createShader(rect.inflate(18)));
+    canvas.drawOval(
+        rect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xFF5FD3B0).withValues(alpha: 0.55));
+    canvas.drawOval(
+        Rect.fromCenter(center: c, width: rx * 1.4, height: ry * 1.4),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = const Color(0xFF5FD3B0).withValues(alpha: 0.25));
+    for (var d = 0; d < 360; d += 15) {
+      final major = d % 90 == 0;
+      canvas.drawLine(
+          at(d.toDouble(), major ? 0.86 : 0.92),
+          at(d.toDouble(), 1),
+          Paint()
+            ..strokeWidth = major ? 2 : 1
+            ..color = NafarColors.onStageMuted.withValues(alpha: major ? 0.8 : 0.4));
+    }
+    final n = at(0, 1.16);
+    final tp = TextPainter(
+      text: const TextSpan(
+          text: 'N', style: TextStyle(color: NafarColors.onStage, fontWeight: FontWeight.w800, fontSize: 13)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, n - Offset(tp.width / 2, tp.height / 2));
+
+    // Golden path to Mecca, then the Kaaba marker on the ring.
+    final k = at(qibla, 1);
+    final path = Paint()
+      ..strokeWidth = aligned ? 5 : 3
+      ..strokeCap = StrokeCap.round
+      ..color = NafarBrand.gold.withValues(alpha: aligned ? 1 : 0.8);
+    canvas.drawLine(c, k, path);
+    canvas.drawCircle(
+        k,
+        13 + glow * 3,
+        Paint()
+          ..color = NafarBrand.gold.withValues(alpha: 0.35)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+    final cube = Rect.fromCenter(center: k, width: 16, height: 16);
+    canvas.drawRRect(RRect.fromRectAndRadius(cube, const Radius.circular(2)), Paint()..color = const Color(0xFF111111));
+    canvas.drawRect(Rect.fromLTWH(cube.left, cube.top + 4, cube.width, 3), Paint()..color = NafarBrand.gold);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.heading != heading || old.qibla != qibla || old.aligned != aligned || old.glow != glow;
+}

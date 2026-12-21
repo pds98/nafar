@@ -36,6 +36,8 @@ dependencies:
   url_launcher: ^6.3.3
   speech_to_text: ^7.5.0
   flutter_tts: ^4.2.5
+  flutter_compass: ^0.8.1
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   flutter_test:
@@ -51,6 +53,7 @@ flutter:
     # "Apprendre l'islam" (Higgsfield illustrations, no person).
     - assets/images/learn/
     - assets/images/learn/3d/
+    - assets/images/learn/qibla/
   # Design-system fonts (nafar/design/tokens.json), SIL Open Font License
   # (assets/fonts/OFL-*.txt). Arabic still uses the platform font for now.
   fonts:
