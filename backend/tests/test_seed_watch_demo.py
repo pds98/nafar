@@ -32,9 +32,7 @@ def test_seed_fills_feed_and_live(client, monkeypatch):
     assert child["audio_only"] and child["poster_url"] is None
     assert all(c["poster_url"] for c in feed if not c["features_minor"])
 
-    recitals = client.get("/recitals", headers=viewer.h).json()
-    assert any(r["status"] == "live" for r in recitals)
-    assert all(r["audience"] != "invite" for r in recitals)  # invitation-only stays hidden
+    assert client.get("/recitals", headers=viewer.h).json() == []  # Live: only recitals real people create
 
     tours = client.get("/tours", headers=viewer.h).json()
     assert len(tours) == 1 and len(tours[0]["stops"]) == len(seed_watch_demo.TOUR_STOPS)
@@ -54,3 +52,27 @@ def test_demo_videos_are_silent(client, monkeypatch):
             assert "-91" in _max_volume(c.video_key), c.title  # -91 dB: digital silence
     viewer = member(client, "Lecteur")
     assert len(client.get("/watch/feed", headers=viewer.h).json()) == len(seed_watch_demo.CLIPS)
+
+
+def test_remove_lives_clears_older_demo_recitals(client, monkeypatch):
+    from datetime import timedelta
+
+    from app.models import Recital, RecitalAudience, Riwaya, SpeakPolicy, User, utcnow
+
+    monkeypatch.setattr(seed_watch_demo, "SECONDS", 4)
+    assert seed_watch_demo.main() == 0
+    host = member(client, "Hôte réel")
+    real = client.post("/recitals", headers=host.h, json={
+        "title": "Mon vrai récital", "scheduled_at": (utcnow() + timedelta(hours=1)).isoformat(), "riwaya": "hafs",
+        "audience": "public", "capacity": 50, "speak_policy": "none"}).json()
+    with SessionLocal() as db:  # what an older demo left
+        demo = db.scalars(select(User).where(User.email == "talent1@demo.nafar.test")).one()
+        db.add(Recital(host_id=demo.id, title="Veillée Al-Mulk entre amis (démo)", scheduled_at=utcnow(),
+                       riwaya=Riwaya.HAFS, audience=RecitalAudience.PUBLIC, capacity=200,
+                       speak_policy=SpeakPolicy.REQUEST))
+        db.commit()
+    viewer = member(client, "Spectateur")
+    assert len(client.get("/recitals", headers=viewer.h).json()) == 2
+    monkeypatch.setattr(sys, "argv", ["seed_watch_demo", "--remove-lives"])
+    assert seed_watch_demo.main() == 0
+    assert [r["id"] for r in client.get("/recitals", headers=viewer.h).json()] == [real["id"]]

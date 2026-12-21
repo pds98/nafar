@@ -1,14 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../core/config/app_config.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/academy.dart';
@@ -19,6 +15,8 @@ import '../../offline/presentation/downloads_screen.dart' show ClipDownloadButto
 import '../application/watch_controllers.dart';
 import '../../notifications/data/notifications_repository.dart';
 import '../data/watch_repository.dart';
+import '../../home/presentation/home_shell.dart' show showCreateSheet;
+import 'share_invite.dart';
 import 'verse_panel.dart';
 import 'watch_widgets.dart';
 
@@ -89,6 +87,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 _Tab(l10n.feedFollowing, selected: s.following, onTap: () => ctrl.load(following: true)),
                 const Spacer(),
                 _TopIcon(
+                  key: const Key('feed-search'),
+                  icon: Icons.search,
+                  tooltip: l10n.searchTitle,
+                  onTap: () => context.push(Routes.watchSearch),
+                ),
+                _TopIcon(
                   key: const Key('feed-filter'),
                   icon: Icons.tune,
                   tooltip: l10n.feedFilters,
@@ -111,6 +115,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     onTap: () => context.push(Routes.notifications),
                   );
                 }),
+                _TopIcon(
+                  key: const Key('feed-create'),
+                  icon: Icons.add_circle,
+                  tooltip: l10n.navCreate,
+                  onTap: () => showCreateSheet(context),
+                ),
               ]),
             ),
             if (live > 0)
@@ -608,33 +618,12 @@ class _ClipPageState extends ConsumerState<ClipPage> {
   }
 }
 
-/// Link to a clip: the browser's own address on the web, the configured public address on phones.
-String? clipLink(String id) {
-  final base = kIsWeb ? Uri.base.origin : AppConfig.publicAppUrl;
-  if (base.isEmpty) return null;
-  return '$base/#${Routes.watchClip(id)}';
-}
+/// Link to a clip (see [appLink]).
+String? clipLink(String id) => appLink(Routes.watchClip(id));
 
 /// Share to WhatsApp or anywhere: title, reference, author and link. Falls back to the clipboard.
-Future<void> shareClip(BuildContext context, WatchClip c) async {
-  final link = clipLink(c.id);
-  final text = <String>[
-    '${c.title} · ${c.authorName}',
-    if (c.reference != null) c.reference!,
-    if (link != null) link,
-    'NAFAR',
-  ].join('\n');
-  final messenger = ScaffoldMessenger.of(context);
-  final copied = context.l10n.watchLinkCopied;
-  try {
-    final r = await SharePlus.instance.share(ShareParams(text: text, subject: c.title));
-    if (r.status != ShareResultStatus.unavailable) return;
-  } on Object {
-    // no share sheet here (some desktop browsers): copy instead
-  }
-  await Clipboard.setData(ClipboardData(text: text));
-  messenger.showSnackBar(SnackBar(content: Text(copied)));
-}
+Future<void> shareClip(BuildContext context, WatchClip c) =>
+    shareText(context, <String?>['${c.title} · ${c.authorName}', c.reference, clipLink(c.id)], subject: c.title);
 
 String _compact(int n) => n >= 1000000
     ? '${(n / 1000000).toStringAsFixed(1)} M'

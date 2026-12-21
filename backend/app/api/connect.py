@@ -38,6 +38,7 @@ from app.models import (
     ConnectProfile,
     ConnectStatus,
     MemberRole,
+    NotificationKind,
     PostLike,
     PostStatus,
     Report,
@@ -64,6 +65,8 @@ from app.schemas import (
     ConnectProfileOut,
     HeartbeatIn,
     IngestOut,
+    InvitedOut,
+    InvitePeopleIn,
     JoinIn,
     LightOut,
     LikeOut,
@@ -89,6 +92,7 @@ from app.schemas import (
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
 from app.services.live import disconnect
+from app.services.notify import notify
 
 router = APIRouter(prefix="/connect", tags=["connect"])
 log = logging.getLogger("nafar.connect")
@@ -384,6 +388,38 @@ def join_by_code(data: JoinIn, request: Request, p: Principal = Depends(current_
     if room is None:
         raise not_found("room")
     return _join(db, room, p)
+
+
+@router.post("/rooms/{room_id}/invite", response_model=InvitedOut)
+def invite_people(room_id: uuid.UUID, data: InvitePeopleIn, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    """Invite members by name: each one is told in the app and joins in one touch. In a private room
+    only those who may share the code invite (moderators; every member of a family room)."""
+    _profile(db, p)
+    room, role = _visible_room(db, room_id, p)
+    _writable(room)
+    if role is None or (room.is_private and room.kind != RoomKind.FAMILY and role not in MODS):
+        raise forbidden("Only the room's members who share its code invite")
+    ratelimit.hit("room_invite", str(p.id), limit=60, window_s=3600)
+    already = set(db.scalars(select(RoomMember.user_id).where(RoomMember.room_id == room.id)).all())
+    wanted = [u for u in dict.fromkeys(data.user_ids) if u not in already]
+    active = set(db.scalars(select(ConnectProfile.user_id).where(
+        ConnectProfile.user_id.in_(wanted), ConnectProfile.status == ConnectStatus.ACTIVE)).all()) if wanted else set()
+    banned = set(db.scalars(select(RoomBan.user_id).where(RoomBan.room_id == room.id,
+                                                          RoomBan.user_id.in_(wanted))).all()) if wanted else set()
+    by = _names(db, {p.id}).get(p.id, "")
+    sent = 0
+    for u in wanted:
+        if u not in active or u in banned:
+            continue
+        notify(db, u, NotificationKind.INVITATION, f"room:{room.id}", {
+            "invitation": "room", "room_id": str(room.id), "title": room.name, "host_name": by,
+            "invite_code": room.invite_code or ""})
+        sent += 1
+    if sent:
+        audit(db, p.id, "room.people_invited", "room", room.id, count=sent)
+    db.commit()
+    return InvitedOut(invited=sent)
 
 
 @router.post("/rooms/{room_id}/leave", status_code=204)

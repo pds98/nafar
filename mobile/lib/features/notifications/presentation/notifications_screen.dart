@@ -7,6 +7,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/notifications.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../connect/data/connect_repository.dart';
 import '../data/notifications_repository.dart';
 
 /// The text of a notification, in the reader's language.
@@ -24,6 +25,8 @@ String notificationText(BuildContext context, AppNotification n) {
     'invitation' => switch (n.p('invitation')) {
         'surprise' => l10n.notifInvitationSurprise(n.p('host_name'), title),
         'cohost' => l10n.notifInvitationCohost(n.p('host_name'), title),
+        'guest' => l10n.notifInvitationGuest(n.p('host_name'), title),
+        'room' => l10n.notifInvitationRoom(n.p('host_name'), title),
         _ => l10n.notifInvitationStage(n.p('host_name'), title),
       },
     _ => title,
@@ -32,6 +35,7 @@ String notificationText(BuildContext context, AppNotification n) {
 
 /// Where a notification leads, or null.
 String? notificationTarget(AppNotification n) => switch (n.kind) {
+      'invitation' when n.p('room_id').isNotEmpty => Routes.connectRoom(n.p('room_id')),
       'live_followed' || 'reminder_recital' || 'invitation' when n.p('recital_id').isNotEmpty =>
         Routes.watchRecital(n.p('recital_id')),
       'clip_followed' when n.p('clip_id').isNotEmpty => Routes.watchClip(n.p('clip_id')),
@@ -43,7 +47,12 @@ IconData _icon(AppNotification n) => switch (n.kind) {
       'live_followed' => Icons.sensors,
       'clip_followed' => n.p('kind') == 'highlight' ? Icons.bookmark : Icons.play_circle_outline,
       'reminder_recital' || 'reminder_event' => Icons.alarm,
-      'invitation' => n.p('invitation') == 'surprise' ? Icons.auto_awesome : Icons.mic_none,
+      'invitation' => switch (n.p('invitation')) {
+          'surprise' => Icons.auto_awesome,
+          'guest' => Icons.podcasts,
+          'room' => Icons.groups_outlined,
+          _ => Icons.mic_none,
+        },
       _ => Icons.notifications_none,
     };
 
@@ -105,9 +114,19 @@ class NotificationsScreen extends ConsumerWidget {
                 title: Text(notificationText(context, n),
                     style: TextStyle(fontWeight: n.read ? FontWeight.w500 : FontWeight.w800, height: 1.35)),
                 subtitle: Text(Fmt.shortDateTime(context, n.createdAt.toLocal())),
-                onTap: () {
+                onTap: () async {
                   final to = notificationTarget(n);
-                  if (to != null) context.push(to);
+                  if (to == null) return;
+                  final code = n.p('invite_code');
+                  if (n.p('invitation') == 'room' && code.isNotEmpty) {
+                    // a private room: the invitation carries its code, joining takes one touch
+                    try {
+                      await ref.read(connectRepositoryProvider).joinByCode(code);
+                    } on Object {
+                      // already a member, or the code changed: the room says so
+                    }
+                  }
+                  if (context.mounted) await context.push(to);
                 },
               ),
           ],

@@ -8,7 +8,8 @@ import '../../../core/theme/tokens.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/phone.dart';
 
-/// "Moi": my talent page, my videos, community, Quran, requests, tickets, settings.
+/// "Moi": what I publish (my page, my videos), what I take part in (auditions, daaras, events
+/// in a hall with their requests and tickets) and my account. Coran and Communauté are tabs.
 class MySpaceScreen extends ConsumerWidget {
   const MySpaceScreen({super.key});
 
@@ -68,11 +69,13 @@ class MySpaceScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          _Section(l10n.mySpaceSectionMine),
           if (me != null)
             ListTile(
               key: const Key('my-space-page'),
               leading: const Icon(Icons.account_circle_outlined),
               title: Text(l10n.mySpacePage),
+              subtitle: Text(l10n.mySpacePageHint),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push(Routes.watchCreator(me.id)),
             ),
@@ -83,52 +86,12 @@ class MySpaceScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.watchPost),
           ),
-          ListTile(
-            key: const Key('my-space-community'),
-            leading: const Icon(Icons.groups_outlined),
-            title: Text(l10n.navDiscover),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go(Routes.discover),
-          ),
-          ListTile(
-            key: const Key('my-space-learn'),
-            leading: const Icon(Icons.mosque_outlined),
-            title: Text(l10n.learnTitle),
-            subtitle: Text(l10n.learnSubtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go(Routes.learn),
-          ),
-          ListTile(
-            key: const Key('my-space-mushaf'),
-            leading: const Icon(Icons.auto_stories_outlined),
-            title: Text(l10n.mushafOpen),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go(Routes.mushaf),
-          ),
-          ListTile(
-            key: const Key('my-space-quran'),
-            leading: const Icon(Icons.menu_book_outlined),
-            title: Text(l10n.navQuran),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.go(Routes.quran),
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.assignment_outlined),
-            title: Text(l10n.myApplicationsTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(Routes.applications),
-          ),
-          ListTile(
-            leading: const Icon(Icons.qr_code_2_outlined),
-            title: Text(l10n.ticketsTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(Routes.tickets),
-          ),
+          _Section(l10n.mySpaceSectionTakePart),
           ListTile(
             key: const Key('my-space-talents'),
             leading: const Icon(Icons.mic_none_outlined),
             title: Text(l10n.talentsTitle),
+            subtitle: Text(l10n.mySpaceTalentsHint),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.talents),
           ),
@@ -140,6 +103,15 @@ class MySpaceScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.impact),
           ),
+          ListTile(
+            key: const Key('my-space-events'),
+            leading: const Icon(Icons.stadium_outlined),
+            title: Text(l10n.mySpaceEvents),
+            subtitle: Text(l10n.mySpaceEventsHint),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.go(Routes.events),
+          ),
+          _Section(l10n.mySpaceSectionAccount),
           if (me != null &&
               (me.hasRole('event_staff') || me.hasRole('platform_admin')))
             ListTile(
@@ -158,4 +130,18 @@ class MySpaceScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.lg, NafarSpacing.gutter, NafarSpacing.xs),
+        child: Text(title.toUpperCase(),
+            style: const TextStyle(
+                color: NafarColors.textMuted, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
+      );
 }

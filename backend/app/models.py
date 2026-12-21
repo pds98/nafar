@@ -1713,6 +1713,19 @@ class RecitalBan(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class RecitalGuest(Base):
+    """Someone the host invited by name (at most five per recital). A guest finds the recital in
+    their notifications and takes a place without the code, even when it is invitation-only."""
+
+    __tablename__ = "recital_guests"
+
+    recital_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                               index=True)
+    invited_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SpeakRequest(Base):
     """Asking for (or being invited to) the stage. When a child speaks, the request comes from their
     parent or guardian with consent, and the child is heard with the camera off."""

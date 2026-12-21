@@ -19,6 +19,7 @@ from app.api import (
     operations,
     quran,
     recitals,
+    search,
     talents,
     tours,
     venues,
@@ -43,7 +44,7 @@ app.add_middleware(
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
           connect, impact, watch, recitals, quran, night, notifications, tours, media_gate,
-          assistant):
+          assistant, search):
     app.include_router(r.router)
 
 

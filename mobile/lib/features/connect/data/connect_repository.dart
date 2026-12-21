@@ -103,6 +103,13 @@ class ConnectRepository {
         return Room.fromJson(asJson(res.data));
       });
 
+  /// Invite members by name: each one is told in the app. Returns how many were told.
+  Future<int> invitePeople(String roomId, List<String> userIds) => _call(() async {
+        final res = await _dio.post<Object?>('/connect/rooms/${Uri.encodeComponent(roomId)}/invite',
+            data: <String, dynamic>{'user_ids': userIds});
+        return jInt(asJson(res.data), 'invited');
+      });
+
   Future<void> leave(String id) => _call(() async {
         await _dio.post<Object?>('${_room(id)}/leave');
       });

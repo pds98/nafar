@@ -5,21 +5,22 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 
-/// Bottom-navigation shell: Accueil (videos) · Live · + · Événements · Moi.
+/// Bottom-navigation shell: Accueil (videos, search, +) · Live · Coran · Communauté · Moi.
 ///
-/// Shell branches, in order: feed, live, events, community, Quran, me.
-/// Community and Quran open from "Moi"; while there, "Moi" stays selected.
+/// Shell branches, in order: feed, live, events, community, Quran, me. Events (big events in a
+/// hall, with requests and tickets) open from "Moi"; while there, "Moi" stays selected.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
-  static const _feed = 0, _live = 1, _events = 2, _me = 5;
+  static const _feed = 0, _live = 1, _community = 3, _quran = 4, _me = 5;
 
   int get _selected => switch (navigationShell.currentIndex) {
         _feed => 0,
         _live => 1,
-        _events => 3,
+        _quran => 2,
+        _community => 3,
         _ => 4,
       };
 
@@ -38,42 +39,40 @@ class HomeShell extends StatelessWidget {
         onDestinationSelected: (i) => switch (i) {
           0 => _go(_feed),
           1 => _go(_live),
-          2 => showCreateSheet(context),
-          3 => _go(_events),
+          2 => _go(_quran),
+          3 => _go(_community),
           _ => _go(_me),
         },
         destinations: <NavigationDestination>[
           NavigationDestination(
+            key: const Key('nav-home'),
             icon: const Icon(Icons.play_circle_outline),
             selectedIcon: const Icon(Icons.play_circle),
             label: l10n.navHome,
           ),
           NavigationDestination(
+            key: const Key('nav-live'),
             icon: const Icon(Icons.podcasts_outlined),
             selectedIcon: const Icon(Icons.podcasts),
             label: l10n.navLive,
           ),
           NavigationDestination(
-            key: const Key('nav-create'),
-            icon: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-              decoration: BoxDecoration(
-                color: NafarBrand.emerald,
-                borderRadius: BorderRadius.circular(NafarRadius.chip),
-              ),
-              child: const Icon(Icons.add, color: NafarBrand.gold),
-            ),
-            label: l10n.navCreate,
+            key: const Key('nav-quran'),
+            icon: const Icon(Icons.menu_book_outlined),
+            selectedIcon: const Icon(Icons.menu_book),
+            label: l10n.navQuran,
           ),
           NavigationDestination(
-            icon: const Icon(Icons.event_outlined),
-            selectedIcon: const Icon(Icons.event),
-            label: l10n.navEvents,
+            key: const Key('nav-community'),
+            icon: const Icon(Icons.groups_outlined),
+            selectedIcon: const Icon(Icons.groups),
+            label: l10n.navDiscover,
           ),
           NavigationDestination(
+            key: const Key('nav-me'),
             icon: const Icon(Icons.person_outline),
             selectedIcon: const Icon(Icons.person),
-            label: l10n.navMySpace,
+            label: l10n.navMe,
           ),
         ],
       ),

@@ -2,13 +2,14 @@
 
     python -m tools.seed_watch_demo          (after `alembic upgrade head`)
     python -m tools.seed_watch_demo --silence   (older demo: replace its background noise by silence)
+    python -m tools.seed_watch_demo --remove-lives   (older demo: remove its fictional recitals)
 
 What it adds, once (it does nothing if the demo is already there):
   - four FICTIONAL talents, marked "(démo)". Nobody can sign in with these accounts;
   - eight short videos: soft moving colours and silence. No face, no voice,
     no Quranic text: a real recitation only ever comes from a real person;
   - one of them is marked "a child recites", so it is sound only, as the rules require;
-  - three recitals: one on air (simulated stream), one tomorrow, one by invitation.
+  - no recital: Live only shows the recitals real people create.
 The videos go through the same processing as real uploads (ffmpeg, then storage).
 """
 
@@ -22,7 +23,6 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.api.connect import CONSENT_TEXT_VERSION, RULES_VERSION
-from app.config import get_settings
 from app.db import SessionLocal
 from app.models import (
     Clip,
@@ -33,13 +33,10 @@ from app.models import (
     CreatorProfile,
     Follow,
     Recital,
-    RecitalAudience,
-    RecitalStatus,
     Riwaya,
     Role,
     RoleAssignment,
     ScopeType,
-    SpeakPolicy,
     Tour,
     TourStatus,
     TourStop,
@@ -117,6 +114,16 @@ def _silence(db) -> int:
     return done
 
 
+def _remove_lives(db) -> int:
+    """Older demos also added three fictional recitals: Live must only show the real ones."""
+    hosts = select(User.id).where(User.email.like("%@demo.nafar.test"))
+    rows = db.scalars(select(Recital).where(Recital.host_id.in_(hosts), Recital.title.like(f"%{MARK}"))).all()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    return len(rows)
+
+
 def _user(db, email: str, name: str) -> User:
     u = db.scalars(select(User).where(User.email == email)).first()
     if u:
@@ -188,6 +195,9 @@ def _tour(db) -> None:
 
 def main() -> int:
     with SessionLocal() as db:
+        if "--remove-lives" in sys.argv[1:]:
+            print(f"Demo recitals removed: {_remove_lives(db)}.")
+            return 0
         if "--silence" in sys.argv[1:]:
             print(f"Demo videos now silent: {_silence(db)}.")
             return 0
@@ -233,29 +243,10 @@ def main() -> int:
                 clip.published_at = now - timedelta(hours=i * 5)
         failed = [c.title for c in clips if c.status != ClipStatus.PUBLISHED]
 
-        simulated = get_settings().streaming_simulated
-        db.add_all([
-            Recital(host_id=people[0][0].id, title="Veillée Al-Mulk entre amis (démo)",
-                    description="Récital de démonstration. Son simulé (tonalité de test).",
-                    scheduled_at=now - timedelta(minutes=20), riwaya=Riwaya.HAFS,
-                    audience=RecitalAudience.PUBLIC, capacity=200, speak_policy=SpeakPolicy.REQUEST,
-                    status=RecitalStatus.LIVE if simulated else RecitalStatus.SCHEDULED,
-                    provider="simulated" if simulated else None,
-                    provider_ref=f"sim-{secrets.token_hex(6)}" if simulated else None,
-                    started_at=now - timedelta(minutes=15) if simulated else None),
-            Recital(host_id=people[1][0].id, title="Soirée Ya-Sin de Saint-Louis (démo)",
-                    description="Récital fictif, demain soir.", scheduled_at=now + timedelta(days=1),
-                    riwaya=Riwaya.HAFS, audience=RecitalAudience.FOLLOWERS, capacity=500,
-                    speak_policy=SpeakPolicy.INVITED),
-            Recital(host_id=people[3][0].id, title="Cercle familial Montréal (démo)",
-                    description="Sur invitation, code DEMO2027.", scheduled_at=now + timedelta(days=2),
-                    riwaya=Riwaya.HAFS, audience=RecitalAudience.INVITE, invite_code="DEMO2027",
-                    capacity=30, speak_policy=SpeakPolicy.REQUEST),
-        ])
         db.commit()
         _selection(db)
         _tour(db)
-        print(f"Nafar Watch demo added: {len(TALENTS)} talents, {len(clips) - len(failed)} videos, 3 recitals.")
+        print(f"Nafar Watch demo added: {len(TALENTS)} talents, {len(clips) - len(failed)} videos.")
         if failed:
             print("Not processed: " + ", ".join(failed), file=sys.stderr)
             return 1

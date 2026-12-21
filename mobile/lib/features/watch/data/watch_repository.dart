@@ -181,6 +181,19 @@ class WatchRepository {
         return Creator.fromJson(asJson(res.data));
       });
 
+  // ---------------------------------------------------------------- search
+  /// Talents, videos and recitals for the words typed ("comment prier", "Al Badri").
+  Future<SearchResult> search(String q) => _call(() async {
+        final res = await _dio.get<Object?>('/search', queryParameters: <String, dynamic>{'q': q});
+        return SearchResult.fromJson(asJson(res.data));
+      });
+
+  /// Members by name, to invite them.
+  Future<List<Person>> people(String q) => _call(() async {
+        final res = await _dio.get<Object?>('/search/people', queryParameters: <String, dynamic>{'q': q});
+        return asJsonList(res.data).map(Person.fromJson).toList();
+      });
+
   // ---------------------------------------------------------------- recitals
   Future<List<Recital>> recitals({String scope = 'open'}) => _call(() async {
         final res = await _dio.get<Object?>('/recitals', queryParameters: <String, dynamic>{'scope': scope});
@@ -227,6 +240,17 @@ class WatchRepository {
   Future<Recital> settings(String id, Map<String, dynamic> changes) => _call(() async {
         final res = await _dio.put<Object?>('${_r(id)}/settings', data: changes);
         return Recital.fromJson(asJson(res.data));
+      });
+
+  Future<RecitalGuests> guests(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/guests');
+        return RecitalGuests.fromJson(asJson(res.data));
+      });
+
+  /// Invite people by name (five at most per recital).
+  Future<RecitalGuests> inviteGuests(String id, List<String> userIds) => _call(() async {
+        final res = await _dio.post<Object?>('${_r(id)}/guests', data: <String, dynamic>{'user_ids': userIds});
+        return RecitalGuests.fromJson(asJson(res.data));
       });
 
   Future<Recital> newInviteCode(String id) => _call(() async {

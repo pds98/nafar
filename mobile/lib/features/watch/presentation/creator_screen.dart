@@ -8,6 +8,7 @@ import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
 import 'explore_screen.dart';
 import 'live_hub_screen.dart';
+import 'share_invite.dart';
 import 'watch_widgets.dart';
 
 /// A talent's page: who they are, how they were discovered, their videos and
@@ -51,7 +52,18 @@ class CreatorScreen extends ConsumerWidget {
     final recitals = ref.watch(openRecitalsProvider).valueOrNull ?? const <Recital>[];
     final theirs = recitals.where((r) => r.hostId == userId).toList();
     return Scaffold(
-      appBar: AppBar(title: Text(creator.valueOrNull?.displayName ?? '')),
+      appBar: AppBar(
+        title: Text(creator.valueOrNull?.displayName ?? ''),
+        actions: <Widget>[
+          if (creator.valueOrNull != null)
+            IconButton(
+              key: const Key('creator-share'),
+              tooltip: l10n.shareAction,
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => shareCreator(context, creator.requireValue),
+            ),
+        ],
+      ),
       body: creator.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: WatchErrorText(e)),
