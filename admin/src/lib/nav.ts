@@ -15,7 +15,8 @@ export type IconName =
   | "book"
   | "teach"
   | "chat"
-  | "heart";
+  | "heart"
+  | "live";
 
 export interface NavItem {
   href: string;
@@ -33,6 +34,7 @@ const ADMIN = "platform_admin";
 export const NAV: NavItem[] = [
   { href: "/", label: "Cockpit", icon: "orbit", group: "Pilotage", say: ["cockpit", "accueil", "tableau de bord", "home", "dashboard"] },
   { href: "/users", label: "Inscrits", icon: "people", group: "Pilotage", roles: [ADMIN], say: ["inscrit", "utilisateur", "membre", "personne", "gens", "compte", "users"] },
+  { href: "/lives", label: "Lives", icon: "live", group: "Pilotage", roles: [ADMIN, "committee"], say: ["live", "lives", "les directs", "recital"] },
   { href: "/journal", label: "Journal", icon: "journal", group: "Pilotage", roles: [ADMIN, "committee", "organizer"], say: ["journal", "historique", "activite", "audit", "log"] },
   { href: "/events", label: "Événements", icon: "calendar", group: "Événements", say: ["evenement", "event", "soiree"] },
   { href: "/venues", label: "Lieux", icon: "pin", group: "Événements", say: ["lieu", "salle", "venue"] },

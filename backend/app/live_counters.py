@@ -6,6 +6,9 @@
 - Light: one Redis set per event holding the ids of users who lit their light, so a person
   lights at most one light per event, whatever the device. Only per-minute totals reach
   PostgreSQL (light_counts); the set expires a week after the last light.
+- Presence: who is inside a recital right now (the app asks for the recital every few seconds). Shown
+  to the host and moderators only, forgotten within a minute, never stored in PostgreSQL.
+- Cut: viewing links of someone taken out of a recital, refused until they would have expired.
 - Sparkles: every tap on the Light button of a recital adds to one running total, which the
   apps turn into lights twinkling over the picture (like hearts elsewhere, never a ranking).
 
@@ -80,6 +83,68 @@ def audience_by_country(session_id: uuid.UUID) -> dict[str, int]:
         return out
     except redis.RedisError:  # pragma: no cover
         return {}
+
+
+HERE_S = 25  # the app asks every 4 s; a phone on a slow network may miss a few
+
+
+def _here_key(live_id: uuid.UUID) -> str:
+    return f"nafar:here:{live_id}"
+
+
+def seen(live_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """This person has the live open now (best effort)."""
+    now = time.time()
+    try:
+        pipe = _client().pipeline()
+        pipe.zadd(_here_key(live_id), {str(user_id): now})
+        pipe.zremrangebyscore(_here_key(live_id), "-inf", now - HERE_S)
+        pipe.expire(_here_key(live_id), _MINUTE)
+        pipe.execute()
+    except redis.RedisError:  # pragma: no cover
+        pass
+
+
+def gone(live_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    try:
+        _client().zrem(_here_key(live_id), str(user_id))
+    except redis.RedisError:  # pragma: no cover
+        pass
+
+
+def here(live_id: uuid.UUID) -> set[uuid.UUID]:
+    """Who has the live open now (empty when Redis is unreachable)."""
+    try:
+        rows = _client().zrangebyscore(_here_key(live_id), time.time() - HERE_S, "+inf")
+    except redis.RedisError:  # pragma: no cover
+        return set()
+    return {uuid.UUID(x.decode()) for x in rows}
+
+
+_CUT_TTL = 24 * 3600  # longer than any viewing link
+
+
+def cut(viewer: str) -> None:
+    try:
+        _client().set(f"nafar:cut:{viewer}", 1, ex=_CUT_TTL)
+    except redis.RedisError:  # pragma: no cover - their WebRTC session is closed all the same
+        pass
+
+
+def uncut(viewer: str) -> None:
+    try:
+        _client().delete(f"nafar:cut:{viewer}")
+    except redis.RedisError:  # pragma: no cover
+        pass
+
+
+def is_cut(viewer: str) -> bool:
+    if not viewer:
+        return False
+    try:
+        return bool(_client().exists(f"nafar:cut:{viewer}"))
+    except redis.RedisError:  # pragma: no cover - the link itself is still checked
+        return False
 
 
 def _lights_key(event_id: uuid.UUID) -> str:

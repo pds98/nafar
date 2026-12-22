@@ -241,6 +241,8 @@ class RecitalViewState {
     this.speakers = const <Speaker>[],
     this.chat,
     this.audience = const <AudienceMember>[],
+    this.audienceLoaded = false,
+    this.removed = false,
     this.playing = false,
     this.starting = false,
     this.webrtc = false,
@@ -261,6 +263,10 @@ class RecitalViewState {
   final List<Speaker> speakers;
   final ChatPage? chat;
   final List<AudienceMember> audience; // staff only
+  final bool audienceLoaded;
+
+  /// The host took me out of this live.
+  final bool removed;
   final bool playing;
   final bool starting;
   final Object? error;
@@ -286,6 +292,8 @@ class RecitalViewState {
         speakers: speakers ?? this.speakers,
         chat: chat ?? this.chat,
         audience: audience ?? this.audience,
+        audienceLoaded: audienceLoaded || audience != null,
+        removed: removed,
         playing: playing ?? this.playing,
         starting: starting ?? this.starting,
         error: clearError ? null : (error ?? this.error),
@@ -352,10 +360,24 @@ class RecitalController extends StateNotifier<RecitalViewState> {
       }
       if (mounted && !r.onAir && state.playing) await stop();
     } on Object catch (e) {
-      _patch((s) => s.copyWith(error: e));
+      final wasInside = state.recital?.inside ?? false;
+      if (wasInside && !_left && ApiException.from(e).statusCode == 404) {
+        await _takenOut(e);
+      } else {
+        _patch((s) => s.copyWith(error: e));
+      }
     } finally {
       _busy = false;
     }
+  }
+
+  bool _left = false; // I left by myself (a live by invitation then no longer answers)
+
+  /// The live no longer exists for me: no picture, no sound, nothing more to ask.
+  Future<void> _takenOut(Object e) async {
+    _poll?.cancel();
+    if (mounted) state = RecitalViewState(removed: true, error: e);
+    await stop();
   }
 
   Future<void> _act(Future<void> Function() f) async {
@@ -368,8 +390,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
     await refresh();
   }
 
-  Future<void> join({String? code}) => _act(() => _repo.join(_id, inviteCode: code));
+  Future<void> join({String? code}) {
+    _left = false;
+    return _act(() => _repo.join(_id, inviteCode: code));
+  }
+
   Future<void> leave() async {
+    _left = true;
     await stop();
     await _act(() => _repo.leave(_id));
   }
@@ -497,6 +524,8 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   Future<void> decide(Speaker s, String action) => _act(() => _repo.decideSpeaker(_id, s.id, action));
   Future<void> invite(String userId) => _act(() => _repo.inviteSpeaker(_id, userId));
   Future<void> ban(String userId) => _act(() => _repo.ban(_id, userId));
+  Future<List<TakenOut>> takenOut() => _repo.bans(_id);
+  Future<void> letBack(String userId) => _act(() => _repo.unban(_id, userId));
   Future<void> makeModerator(String userId) => _act(() => _repo.addModerator(_id, userId));
   Future<void> settings(Map<String, dynamic> changes) => _act(() => _repo.settings(_id, changes));
   Future<void> newInviteCode() => _act(() => _repo.newInviteCode(_id));

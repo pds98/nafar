@@ -618,7 +618,6 @@
   "regieAudienceEmpty": "لم يدخل أحد بعد.",
   "regieInvite": "دعوة للكلام",
   "regieMakeModerator": "تعيين مشرفاً",
-  "regieBlock": "حظر",
   "regieModerator": "مشرف",
   "regieSettings": "الإعدادات",
   "regieCloseEntries": "إغلاق الدخول",
@@ -1113,5 +1112,18 @@
   "talentStageFilm": "صوّر موهبتي",
   "talentStageEmpty": "لا مقاطع بعد. كن أول صوت.",
   "talentStageMore": "عرض المزيد",
-  "talentStageAuditions": "المسابقات"
+  "talentStageAuditions": "المسابقات",
+  "livePeopleTitle": "الحاضرون في البث",
+  "livePeopleOnline": "{count, plural, =0{لا أحد متصل الآن} =1{شخص واحد متصل} =2{شخصان متصلان} few{{count} أشخاص متصلون} other{{count} شخصًا متصلًا}}",
+  "liveOnline": "متصل الآن",
+  "liveAway": "غير متصل",
+  "liveArrived": "انضم {name} إلى البث",
+  "liveArrivedMany": "{count, plural, =1{انضم {name} وشخص آخر} other{انضم {name} و{count} آخرون}}",
+  "takeOut": "إخراج",
+  "takeOutTitle": "إخراج {name}؟",
+  "takeOutBody": "يغادر هذا الشخص البث فورًا ولا يمكنه العودة إلا إذا سمحت له بذلك.",
+  "takenOutTitle": "أُخرجوا من البث",
+  "letBack": "السماح بالعودة",
+  "takenOutYou": "أخرجك المضيف من هذا البث.",
+  "liveEndedByTeam": "أنهى فريق NAFAR هذا البث."
 }

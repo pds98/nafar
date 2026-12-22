@@ -96,7 +96,15 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
       ),
       body: r == null
           ? Center(
-              child: s.error != null
+              child: s.removed
+                  ? Padding(
+                      padding: const EdgeInsets.all(NafarSpacing.gutter),
+                      child: Text(l10n.takenOutYou,
+                          key: const Key('recital-taken-out'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: NafarBrand.ivory, fontSize: 16)),
+                    )
+                  : s.error != null
                   ? WatchErrorText(s.error!, onDark: true)
                   : const CircularProgressIndicator(color: NafarBrand.gold))
           : ListView(

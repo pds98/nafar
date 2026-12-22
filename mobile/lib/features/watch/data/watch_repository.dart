@@ -357,6 +357,14 @@ class WatchRepository {
   Future<void> ban(String id, String userId, {String reason = ''}) => _call(() =>
       _dio.post<Object?>('${_r(id)}/bans', data: <String, dynamic>{'user_id': userId, 'reason': reason}));
 
+  Future<List<TakenOut>> bans(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/bans');
+        return asJsonList(res.data).map(TakenOut.fromJson).toList();
+      });
+
+  Future<void> unban(String id, String userId) =>
+      _call(() => _dio.delete<Object?>('${_r(id)}/bans/${Uri.encodeComponent(userId)}'));
+
   Future<void> addModerator(String id, String userId) =>
       _call(() => _dio.post<Object?>('${_r(id)}/moderators', data: <String, dynamic>{'user_id': userId}));
 

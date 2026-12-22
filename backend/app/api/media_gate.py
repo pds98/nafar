@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import live_counters
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
@@ -29,7 +30,7 @@ from app.models import (
     SpeakRequest,
     SpeakStatus,
 )
-from app.providers.stream import PATH_RE, PROVIDER, check_publish_key, check_read_token
+from app.providers.stream import PATH_RE, PROVIDER, check_publish_key, check_read_token, token_viewer
 
 router = APIRouter(prefix="/internal", include_in_schema=False)
 
@@ -105,5 +106,6 @@ def live_gate(uri: str = Header(default="", alias="X-Forwarded-Uri"),
     if kind == "webrtc" and rest[:1] == ["whip"]:
         ok = check_publish_key(path, token) and live_open(db, path)
     else:
-        ok = check_read_token(path, token)
+        # Someone the host took out keeps a link that has not expired: it no longer opens.
+        ok = check_read_token(path, token) and not live_counters.is_cut(token_viewer(token))
     return Response(status_code=200) if ok else Response(status_code=403)

@@ -104,7 +104,7 @@ def test_phone_recital_publishes_with_whip_and_plays_with_whep(client, settings)
     # people with a place play it with WebRTC, through a link that expires
     join(client, viewer, rid)
     pb = client.post(f"/recitals/{rid}/playback", headers=viewer.h).json()
-    assert pb["webrtc_url"].startswith("https://live.example.org/webrtc/") and pb["webrtc_url"].endswith(f"/{path}/whep")
+    assert pb["webrtc_url"].startswith("https://live.example.org/webrtc/") and f"/{path}/whep?v=" in pb["webrtc_url"]
     assert pb["renditions"][0]["kind"] == "webrtc" and pb["simulated"] is False
     assert client.post(f"/recitals/{rid}/playback", headers=other.h).json()["detail"]["code"] == "no_place"
     # Caddy lets the phone publish, and the viewer play
@@ -213,7 +213,7 @@ def test_a_guest_on_stage_sends_their_camera_and_everyone_inside_sees_them(clien
     # people inside (and the host) get a link to watch the guest; someone outside does not
     for who in (host, viewer):
         on = [s for s in client.get(f"/recitals/{rid}/speakers", headers=who.h).json() if s["status"] == "on_stage"]
-        assert on[0]["whep_url"].endswith(f"/{gpath}/whep")
+        assert f"/{gpath}/whep?v=" in on[0]["whep_url"]
         assert gate(on[0]["whep_url"].removeprefix("https://live.example.org")) == 200
         assert on[0]["is_me"] is False
     mine = client.get(f"/recitals/{rid}/speakers", headers=guest.h).json()

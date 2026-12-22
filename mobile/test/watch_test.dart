@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/api/api_exception.dart';
 import 'package:nafar/core/models/academy.dart';
 import 'package:nafar/core/models/watch.dart';
 import 'package:nafar/features/academy/data/academy_repository.dart';
@@ -21,6 +22,7 @@ import 'package:nafar/features/watch/presentation/explore_screen.dart';
 import 'package:nafar/features/watch/presentation/feed_screen.dart';
 import 'package:nafar/features/watch/presentation/live_hub_screen.dart';
 import 'package:nafar/features/watch/presentation/live_lights.dart';
+import 'package:nafar/features/watch/presentation/live_people.dart';
 import 'package:nafar/features/watch/presentation/on_air_bubble.dart';
 import 'package:nafar/features/watch/presentation/live_stage_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
@@ -193,7 +195,13 @@ class FakeWatchRepository extends WatchRepository {
   Future<List<WatchClip>> myClips() async => <WatchClip>[];
 
   @override
-  Future<Recital> recital(String id) async => recitalValue;
+  Future<Recital> recital(String id) async {
+    if (gone) throw const ApiException(message: 'not found', statusCode: 404, code: 'not_found');
+    return recitalValue;
+  }
+
+  /// The host took me out: the live no longer exists for me.
+  bool gone = false;
 
   @override
   Future<List<Speaker>> speakers(String id) async => speakersValue;
@@ -202,7 +210,27 @@ class FakeWatchRepository extends WatchRepository {
   Future<ChatPage> chat(String id) async => chatValue;
 
   @override
-  Future<List<AudienceMember>> audience(String id) async => const <AudienceMember>[];
+  Future<List<AudienceMember>> audience(String id) async => audienceValue;
+
+  List<AudienceMember> audienceValue = const <AudienceMember>[];
+  List<TakenOut> outValue = <TakenOut>[];
+
+  @override
+  Future<void> ban(String id, String userId, {String reason = ''}) async {
+    calls.add('ban:$userId');
+    final m = audienceValue.firstWhere((x) => x.userId == userId);
+    outValue = <TakenOut>[...outValue, TakenOut(userId: userId, displayName: m.displayName)];
+    audienceValue = audienceValue.where((x) => x.userId != userId).toList();
+  }
+
+  @override
+  Future<List<TakenOut>> bans(String id) async => outValue;
+
+  @override
+  Future<void> unban(String id, String userId) async {
+    calls.add('unban:$userId');
+    outValue = <TakenOut>[];
+  }
 
   @override
   Future<Recital> join(String id, {String? inviteCode}) async {
@@ -734,6 +762,125 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(lights().showing, 5);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  AudienceMember person(String id, String name, {bool online = true, bool mod = false, int minute = 0}) =>
+      AudienceMember.fromJson(<String, dynamic>{
+        'user_id': id,
+        'display_name': name,
+        'region': 'Dakar',
+        'seat': 'seated',
+        'is_moderator': mod,
+        'joined_at': '2027-01-01T20:${minute.toString().padLeft(2, '0')}:00Z',
+        'online': online,
+      });
+
+  RecitalController liveCtrl(WidgetTester tester) =>
+      ProviderScope.containerOf(tester.element(find.byKey(const Key('live-stage'))))
+          .read(recitalControllerProvider('rc1').notifier);
+
+  testWidgets('live: the host sees who joins, takes someone out, and lets them in again', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(host: true)
+      ..audienceValue = <AudienceMember>[person('u1', 'Moussa'), person('u2', 'Fatou', online: false)];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    expect(find.descendant(of: find.byKey(const Key('live-people')), matching: find.text('1')), findsOneWidget);
+    expect(find.byKey(const Key('live-arrival')), findsNothing); // already there when the live opened
+
+    repo.audienceValue = <AudienceMember>[...repo.audienceValue, person('u3', 'Khady', minute: 5)];
+    await liveCtrl(tester).refresh();
+    await tester.pump();
+    expect(find.text('Khady a rejoint le live'), findsOneWidget);
+    await tester.pump(LiveArrivals.showFor);
+    expect(find.byKey(const Key('live-arrival')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('live-people')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 personnes en ligne'), findsOneWidget);
+    // online first, the latest at the top; then those who left the app
+    final y = <String, double>{
+      for (final id in <String>['u1', 'u2', 'u3']) id: tester.getTopLeft(find.byKey(Key('live-person-$id'))).dy
+    };
+    expect(y['u3']! < y['u1']! && y['u1']! < y['u2']!, isTrue);
+
+    await tester.tap(find.byKey(const Key('live-take-out-u1')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, isNot(contains('ban:u1'))); // asks first
+    await tester.tap(find.byKey(const Key('take-out-confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('ban:u1'));
+    expect(find.byKey(const Key('live-person-u1')), findsNothing);
+    await tester.tap(find.byKey(const Key('live-let-back-u1')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('unban:u1'));
+    expect(find.byKey(const Key('live-out-u1')), findsNothing);
+  });
+
+  testWidgets('live: nothing pops up during a recitation, and viewers never see the list', (tester) async {
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, recitation: true);
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    repo.audienceValue = <AudienceMember>[person('u1', 'Moussa')];
+    await liveCtrl(tester).refresh();
+    await tester.pump();
+    expect(find.byKey(const Key('live-arrival')), findsNothing);
+
+    final viewer = FakeWatchRepository();
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), viewer);
+    expect(find.byKey(const Key('live-people')), findsNothing);
+    expect(find.byKey(const Key('live-end')), findsNothing);
+  });
+
+  testWidgets('live: a moderator does not take out another moderator', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(extra: const <String, dynamic>{'can_moderate': true})
+      ..audienceValue = <AudienceMember>[person('u1', 'Moussa'), person('u2', 'Fatou', mod: true)];
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    expect(find.byKey(const Key('live-end')), findsNothing);
+    await tester.tap(find.byKey(const Key('live-people')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-take-out-u1')), findsOneWidget);
+    expect(find.byKey(const Key('live-take-out-u2')), findsNothing);
+  });
+
+  testWidgets('live: the platform team can end the live of someone else', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(extra: const <String, dynamic>{'can_moderate': true, 'can_end': true});
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    await tester.tap(find.byKey(const Key('live-end')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-end-confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('end'));
+  });
+
+  testWidgets('live: someone taken out hears nothing more, stops sending and is told', (tester) async {
+    final pub = FakePublisher();
+    final viewer = FakeViewer();
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false, extra: const <String, dynamic>{'my_speak_status': 'on_stage'})
+      ..playbackValue = Playback.fromJson(const <String, dynamic>{
+        'token': 't',
+        'expires_at': '2027-01-01T20:00:00Z',
+        'webrtc_url': 'https://example.test/x/whep',
+        'renditions': <dynamic>[],
+      });
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo, extra: <Override>[
+      whipPublisherProvider.overrideWithValue(pub),
+      whepViewerProvider.overrideWithValue(viewer),
+    ]);
+    await tester.tap(find.byKey(const Key('live-guest-send')));
+    await tester.pumpAndSettle();
+    pub.calls.clear();
+    viewer.calls.clear();
+    repo.gone = true;
+    await liveCtrl(tester).refresh();
+    await tester.pumpAndSettle();
+    expect(viewer.calls, contains('stop'));
+    expect(pub.calls, contains('stop'));
+    expect(find.text("L'hôte vous a fait sortir de ce live."), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
+    expect(viewer.calls.where((c) => c.startsWith('play')), isEmpty); // never tries again
   });
 
   testWidgets('live: comments in colour, the host marked', (tester) async {

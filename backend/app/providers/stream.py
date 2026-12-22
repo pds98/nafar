@@ -67,8 +67,23 @@ def publish_key(path: str) -> str:
     return _sig("publish", path)
 
 
-def read_token(path: str, expires_at: int) -> str:
-    return f"{int(expires_at)}.{_sig('read', f'{path}:{int(expires_at)}')}"
+def viewer_tag(live_id, user_id) -> str:
+    """Names one person inside one live without saying who they are: carried by their viewing links,
+    so that someone taken out of the live is cut off (links refused, WebRTC session closed)."""
+    return _sig("viewer", f"{live_id}:{user_id}", 16)
+
+
+def read_token(path: str, expires_at: int, viewer: str = "") -> str:
+    exp = int(expires_at)
+    if not viewer:
+        return f"{exp}.{_sig('read', f'{path}:{exp}')}"
+    return f"{exp}.{viewer}.{_sig('read', f'{path}:{exp}:{viewer}')}"
+
+
+def token_viewer(token: str) -> str:
+    """The viewer tag of a token already checked ("" when the link names nobody)."""
+    parts = token.split(".")
+    return parts[1] if len(parts) == 3 else ""
 
 
 def check_publish_key(path: str, key: str) -> bool:
@@ -78,10 +93,10 @@ def check_publish_key(path: str, key: str) -> bool:
 def check_read_token(path: str, token: str, now: float | None = None) -> bool:
     if not PATH_RE.match(path) or "." not in token:
         return False
-    exp, _, _sig_part = token.partition(".")
+    exp = token.partition(".")[0]
     if not exp.isdigit() or int(exp) < (now or time.time()):
         return False
-    return hmac.compare_digest(read_token(path, int(exp)), token)
+    return hmac.compare_digest(read_token(path, int(exp), token_viewer(token)).encode(), token.encode())
 
 
 class MediaMTXStream:
@@ -124,6 +139,24 @@ class MediaMTXStream:
             except httpx.HTTPError as e:
                 raise StreamError(f"mediamtx kick: {type(e).__name__}") from e
 
+    def cut_viewer(self, viewer: str) -> int:
+        """Close the WebRTC sessions someone still watches with (their links carry `v=<tag>`). HLS
+        needs nothing: each segment goes through the gate, which refuses them."""
+        try:
+            ids, page, pages = [], 0, 1
+            while page < pages:
+                r = self.client.get("/v3/webrtcsessions/list", params={"itemsPerPage": 500, "page": page})
+                r.raise_for_status()
+                body = r.json() or {}
+                ids += [x["id"] for x in body.get("items") or []
+                        if x.get("state") == "read" and f"v={viewer}" in str(x.get("query", "")).split("&")]
+                pages, page = int(body.get("pageCount") or 0), page + 1
+            for sid in ids:
+                self.client.post(f"/v3/webrtcsessions/kick/{sid}")
+        except (httpx.HTTPError, ValueError) as e:
+            raise StreamError(f"mediamtx kick viewer: {type(e).__name__}") from e
+        return len(ids)
+
     def ingest(self, uid: str) -> Ingest:
         app, _, name = uid.partition("/")
         key = publish_key(uid)
@@ -133,12 +166,13 @@ class MediaMTXStream:
                       webrtc_url=f"https://{self.public}/webrtc/{key}/{uid}/whip")
 
     # ---------------------------------------------------------------- playback
-    def whep_url(self, uid: str, expires_at: int | None = None) -> str:
+    def whep_url(self, uid: str, expires_at: int | None = None, viewer: str = "") -> str:
         exp = expires_at or int(time.time()) + 12 * 3600
-        return f"https://{self.public}/webrtc/{read_token(uid, exp)}/{uid}/whep"
+        url = f"https://{self.public}/webrtc/{read_token(uid, exp, viewer)}/{uid}/whep"
+        return f"{url}?v={viewer}" if viewer else url
 
-    def signed_manifest(self, uid: str, expires_at: int) -> str:
-        return f"https://{self.public}/hls/{read_token(uid, expires_at)}/{uid}/index.m3u8"
+    def signed_manifest(self, uid: str, expires_at: int, viewer: str = "") -> str:
+        return f"https://{self.public}/hls/{read_token(uid, expires_at, viewer)}/{uid}/index.m3u8"
 
     # ---------------------------------------------------------------- recordings
     def _dir(self, uid: str) -> Path:

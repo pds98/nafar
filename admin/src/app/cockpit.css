@@ -1231,3 +1231,67 @@ label.check {
     font-size: 28px !important;
   }
 }
+
+/* Lives: the button to stop a live stays visible next to its summary. */
+.live-tabs {
+  margin-bottom: 16px;
+}
+.live-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline-end: 12px;
+}
+.live-row .user-sum {
+  flex: 1;
+  min-width: 0;
+}
+.live-people {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+}
+.live-people li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.live-people .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.live-people .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: currentColor;
+  opacity: 0.25;
+}
+.live-people .dot.on {
+  background: #2ecc8f;
+  opacity: 1;
+}
+@media (max-width: 640px) {
+  .live-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 12px 12px;
+  }
+  .live-row .user-sum {
+    padding-inline: 0;
+    flex-wrap: wrap;
+  }
+  .live-row .user-tags {
+    display: flex;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  .live-tabs button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}

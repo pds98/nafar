@@ -70,7 +70,7 @@ from app.models import (
     SpeakStatus,
     utcnow,
 )
-from app.providers.stream import PROVIDER, StreamError
+from app.providers.stream import PROVIDER, StreamError, viewer_tag
 from app.providers.stream import stream as live_stream
 from app.rbac import P
 from app.schemas import (
@@ -110,7 +110,7 @@ from app.schemas import (
     SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
-from app.services.live import disconnect
+from app.services.live import cut_viewer, disconnect
 from app.services.notify import fanout, notify
 
 router = APIRouter(prefix="/recitals", tags=["recitals"])
@@ -222,7 +222,8 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         lights=live_counters.lights(r.id) if on_air or r.status == RecitalStatus.ENDED else None,
         lit_by_me=on_air and live_counters.has_lit(r.id, p.id),
         sparkles=live_counters.sparkles(r.id) if on_air else None, my_seat=seat.state if seat else None,
-        my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff, started_at=r.started_at,
+        my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff,
+        can_end=r.host_id == p.id or _platform_mod(p), ended_by_moderator=r.ended_by_moderator, started_at=r.started_at,
         ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"),
         broadcast=r.broadcast, keep_replay=r.keep_replay, replay_state=r.replay_state if staff else None,
         replay_clip_id=db.scalar(select(Clip.id).where(Clip.recital_id == r.id, Clip.kind == "replay",
@@ -348,7 +349,11 @@ def my_invitations(p: Principal = Depends(current_principal), db: Session = Depe
 
 @router.get("/{recital_id}", response_model=RecitalOut)
 def get_recital(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    return _out(db, _load(db, recital_id, p), p)
+    """The app asks every few seconds: that is also how the host knows who is there right now."""
+    r = _load(db, recital_id, p)
+    if r.status in OPEN and r.host_id != p.id and _inside(db, r, p):
+        live_counters.seen(r.id, p.id)
+    return _out(db, r, p)
 
 
 @router.put("/{recital_id}/settings", response_model=RecitalOut)
@@ -495,6 +500,7 @@ def leave(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
         raise not_found("recital")
     _free_place(db, r, p.id)
     db.commit()
+    live_counters.gone(r.id, p.id)
     return Response(status_code=204)
 
 
@@ -628,14 +634,14 @@ def playback(recital_id: uuid.UUID, request: Request, data: PlaybackIn | None = 
     if r.provider == PROVIDER and r.broadcast == RecitalBroadcast.PHONE:
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
-        url = live_stream().whep_url(r.provider_ref, int(exp.timestamp()))
+        url = live_stream().whep_url(r.provider_ref, int(exp.timestamp()), viewer_tag(r.id, p.id))
         return PlaybackOut(token=token, expires_at=exp, master_url=url, webrtc_url=url,
                            renditions=[RenditionOut(name="webrtc", kind="webrtc", kbps=0, url=url)], simulated=False)
     if r.provider == PROVIDER:
         if get_settings().streaming_simulated:
             raise DomainError(503, "stream_unavailable", "The live provider is switched off")
         try:
-            url = live_stream().signed_manifest(r.provider_ref, int(exp.timestamp()))
+            url = live_stream().signed_manifest(r.provider_ref, int(exp.timestamp()), viewer_tag(r.id, p.id))
         except StreamError:
             raise DomainError(503, "stream_unavailable", "The live provider is unavailable") from None
         return PlaybackOut(token=token, expires_at=exp, master_url=url,
@@ -676,12 +682,13 @@ def light(recital_id: uuid.UUID, data: LightIn | None = None, p: Principal = Dep
 GUEST_LINK_S = 6 * 3600
 
 
-def _guest_whep(r: Recital | None, x: SpeakRequest) -> str | None:
+def _guest_whep(r: Recital | None, x: SpeakRequest, me: uuid.UUID | None) -> str | None:
     """Where to watch and hear a guest on stage: for people inside a recital on air only."""
     if r is None or x.status != SpeakStatus.ON_STAGE or not x.media_ref or r.status != RecitalStatus.LIVE \
             or r.provider != PROVIDER or get_settings().streaming_simulated:
         return None
-    return live_stream().whep_url(x.media_ref, int(utcnow().timestamp()) + GUEST_LINK_S)
+    return live_stream().whep_url(x.media_ref, int(utcnow().timestamp()) + GUEST_LINK_S,
+                                  viewer_tag(r.id, me) if me else "")
 
 
 def _speakers_out(db: Session, rows: list[SpeakRequest], watch: Recital | None = None,
@@ -693,7 +700,7 @@ def _speakers_out(db: Session, rows: list[SpeakRequest], watch: Recital | None =
     return [SpeakerOut(id=x.id, user_id=x.user_id, display_name=profs[x.user_id].display_name if x.user_id in profs
                        else "", region=profs[x.user_id].region if x.user_id in profs else "", note=x.note,
                        for_minor=x.for_minor, camera_allowed=not x.for_minor, status=x.status, muted=x.muted,
-                       created_at=x.created_at, surprise_from=x.surprise_from, whep_url=_guest_whep(watch, x),
+                       created_at=x.created_at, surprise_from=x.surprise_from, whep_url=_guest_whep(watch, x, me),
                        is_me=me is not None and x.user_id == me)
             for x in rows]
 
@@ -830,7 +837,7 @@ def decide_speaker(recital_id: uuid.UUID, request_id: uuid.UUID, data: SpeakActi
     db.commit()
     if data.action == "remove":
         disconnect(PROVIDER, req.media_ref)  # off the stage: their phone is cut off
-    return _speakers_out(db, [req], r)[0]
+    return _speakers_out(db, [req], r, p.id)[0]
 
 
 @router.post("/{recital_id}/speakers/invite", response_model=SpeakerOut, status_code=201)
@@ -932,19 +939,22 @@ def audience(recital_id: uuid.UUID, p: Principal = Depends(current_principal), d
     profs = {pr.user_id: pr for pr in db.scalars(select(ConnectProfile).where(
         ConnectProfile.user_id.in_({s.user_id for s in seats}))).all()} if seats else {}
     mods = set(db.scalars(select(RecitalModerator.user_id).where(RecitalModerator.recital_id == r.id)).all())
+    now = live_counters.here(r.id) if r.status in OPEN else set()
     return [AudienceMemberOut(user_id=s.user_id, display_name=profs[s.user_id].display_name if s.user_id in profs
                               else "", region=profs[s.user_id].region if s.user_id in profs else "", seat=s.state,
-                              is_moderator=s.user_id in mods, joined_at=s.joined_at) for s in seats]
+                              is_moderator=s.user_id in mods, joined_at=s.joined_at, online=s.user_id in now) for s in seats]
 
 
 @router.post("/{recital_id}/bans", response_model=BanOut, status_code=201)
 def ban(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Depends(current_principal),
         db: Session = Depends(get_db)):
-    """Block someone from this recital: they lose their place (it goes to the next in line)."""
+    """Take someone out of this recital: they lose their place (it goes to the next in line), stop
+    seeing and hearing it at once, leave the stage, and cannot come back unless they are let in again."""
     r = _mod(db, recital_id, p)
     if data.user_id in (r.host_id, p.id):
         raise conflict("cannot_ban", "The host cannot be blocked from their own recital")
-    if (_is_mod(db, r, data.user_id) or r.cohost_id == data.user_id) and r.host_id != p.id:
+    if (_is_mod(db, r, data.user_id) or r.cohost_id == data.user_id) and r.host_id != p.id \
+            and not _platform_mod(p):
         raise forbidden("Only the host blocks a moderator or the co-host")
     if r.cohost_id == data.user_id:
         r.cohost_id, r.cohost_accepted = None, False
@@ -952,9 +962,16 @@ def ban(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Depends(curre
         db.add(RecitalBan(recital_id=r.id, user_id=data.user_id, banned_by=p.id, reason=data.reason.strip()))
     db.execute(delete(RecitalModerator).where(RecitalModerator.recital_id == r.id,
                                               RecitalModerator.user_id == data.user_id))
+    stage = list(db.scalars(select(SpeakRequest.media_ref).where(
+        SpeakRequest.recital_id == r.id, SpeakRequest.user_id == data.user_id,
+        SpeakRequest.status == SpeakStatus.ON_STAGE, SpeakRequest.media_ref.is_not(None))).all())
     _free_place(db, r, data.user_id)
     audit(db, p.id, "recital.banned", "recital", r.id, user_id=data.user_id)
     db.commit()
+    live_counters.gone(r.id, data.user_id)
+    cut_viewer(r.provider, r.id, data.user_id)
+    for ref in stage:
+        disconnect(r.provider, ref)
     ban_row = db.get(RecitalBan, (r.id, data.user_id))
     return BanOut(user_id=data.user_id, display_name=_names(db, {data.user_id}).get(data.user_id, ""),
                   reason=ban_row.reason, created_at=ban_row.created_at)
@@ -978,6 +995,7 @@ def unban(recital_id: uuid.UUID, user_id: uuid.UUID, p: Principal = Depends(curr
     db.execute(delete(RecitalBan).where(RecitalBan.recital_id == r.id, RecitalBan.user_id == user_id))
     audit(db, p.id, "recital.unbanned", "recital", r.id, user_id=user_id)
     db.commit()
+    live_counters.uncut(viewer_tag(r.id, user_id))
     return Response(status_code=204)
 
 
