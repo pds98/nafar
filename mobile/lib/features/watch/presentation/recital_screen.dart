@@ -13,6 +13,7 @@ import '../../../core/theme/tokens.dart';
 import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../../notifications/presentation/remind_button.dart';
+import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
 import 'live_chat.dart';
@@ -35,8 +36,23 @@ class RecitalScreen extends ConsumerStatefulWidget {
 class _RecitalScreenState extends ConsumerState<RecitalScreen> {
   final _chat = TextEditingController();
 
+  late final StateController<String?> _open = ref.read(recitalOpenProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _open.state = widget.recitalId;
+    });
+  }
+
   @override
   void dispose() {
+    final open = _open;
+    final id = widget.recitalId;
+    Future<void>.microtask(() {
+      if (open.mounted && open.state == id) open.state = null;
+    });
     _chat.dispose();
     super.dispose();
   }
@@ -47,8 +63,6 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     final s = ref.watch(recitalControllerProvider(widget.recitalId));
     final ctrl = ref.read(recitalControllerProvider(widget.recitalId).notifier);
     final r = s.recital;
-    ref.listen<RecitalViewState>(
-        recitalControllerProvider(widget.recitalId), (_, next) => syncOnAir(ref, widget.recitalId, next));
     return Scaffold(
       backgroundColor: NafarColors.stage,
       appBar: AppBar(
@@ -343,12 +357,12 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         FilledButton(
             key: const Key('recital-accept-invite'),
             style: _gold,
-            onPressed: ctrl.acceptInvitation,
+            onPressed: () => _acceptStage(ctrl),
             child: Text(l10n.recitalAcceptInvite)),
         OutlinedButton(
             key: const Key('recital-accept-child'),
             style: outline,
-            onPressed: () => ctrl.acceptInvitation(forMinor: true),
+            onPressed: () => _acceptStage(ctrl, forMinor: true),
             child: Text(l10n.stageInviteChild)),
         TextButton(
             key: const Key('recital-decline-invite'),
@@ -356,6 +370,17 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
             child: Text(l10n.cohostDecline, style: const TextStyle(color: NafarColors.onStageMuted))),
       ],
     );
+  }
+
+  /// On stage: straight to the live, where the button to turn on the camera and microphone is.
+  Future<void> _acceptStage(RecitalController ctrl, {bool forMinor = false}) async {
+    resumePageAudio();
+    await ctrl.acceptInvitation(forMinor: forMinor);
+    if (!mounted) return;
+    final r = ref.read(recitalControllerProvider(widget.recitalId)).recital;
+    if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.onStage) {
+      await LiveStageScreen.open(context, widget.recitalId);
+    }
   }
 
   Future<void> _ask(BuildContext context, RecitalController ctrl) async {

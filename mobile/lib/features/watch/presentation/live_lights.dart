@@ -3,11 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/tokens.dart';
 
 /// NAFAR's answer to the hearts of TikTok or Twitch: each tap on the Light button sends small
-/// lights that rise and twinkle over the picture, for everyone in the live. Silent, never
-/// counted on screen. During a recitation they only glow softly in place (no movement).
+/// lights that rise and twinkle over the picture, for everyone in the live. Silent; the total is
+/// in [LightCount]. During a recitation they only glow softly in place (no movement).
 class LiveLights extends StatefulWidget {
   const LiveLights({super.key, this.calm = false});
 
@@ -164,3 +165,53 @@ class _LightsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_LightsPainter old) => true;
 }
+
+/// How many lights this live has received, like the hearts and their number on TikTok. The total
+/// only: never who sent them, never a ranking. It swells a little when it grows, except during a
+/// recitation, when nothing moves.
+class LightCount extends StatelessWidget {
+  const LightCount(this.count, {super.key = const Key('live-light-count'), this.calm = false});
+
+  final int count;
+  final bool calm;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = calm || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+    final l10n = context.l10n;
+    Widget icon(double scale) =>
+        Transform.scale(scale: scale, child: const Icon(Icons.auto_awesome, size: 18, color: NafarBrand.gold));
+    return Semantics(
+      label: '$count ${l10n.liveLightsReceived}',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: const Color(0x66081A24), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          if (still)
+            icon(1)
+          else
+            TweenAnimationBuilder<double>(
+              key: ValueKey<int>(count),
+              tween: Tween<double>(begin: count == 0 ? 1 : 1.35, end: 1),
+              duration: const Duration(milliseconds: 260),
+              builder: (_, scale, __) => icon(scale),
+            ),
+          const SizedBox(width: 6),
+          Text(compactCount(count),
+              style: const TextStyle(
+                  color: NafarBrand.ivory,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()])),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 950, 1.2 k, 3.4 M.
+String compactCount(int n) => n >= 1000000
+    ? '${(n / 1000000).toStringAsFixed(1)} M'
+    : n >= 1000
+        ? '${(n / 1000).toStringAsFixed(1)} k'
+        : '$n';

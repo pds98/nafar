@@ -10,6 +10,7 @@ import 'package:nafar/core/models/watch.dart';
 import 'package:nafar/features/academy/data/academy_repository.dart';
 import 'package:nafar/features/live/data/live_player.dart';
 import 'package:nafar/features/talents/data/tus_uploader.dart';
+import 'package:nafar/features/watch/application/on_air.dart';
 import 'package:nafar/features/watch/application/watch_controllers.dart';
 import 'package:nafar/features/watch/data/watch_repository.dart';
 import 'package:nafar/features/watch/data/webrtc_live.dart';
@@ -298,6 +299,19 @@ class FakePublisher implements WhipPublisher {
   Future<void> setMicMuted(bool muted) async => calls.add('mute:$muted');
   @override
   Future<void> stop() async => calls.add('stop');
+}
+
+/// A sender whose network can be cut, and that fails [failures] times before coming back.
+class CutPublisher extends FakePublisher {
+  final cuts = StreamController<Object>.broadcast(sync: true);
+  int failures = 0;
+  @override
+  Stream<Object> get errors => cuts.stream;
+  @override
+  Future<void> publish(String? whipUrl) async {
+    await super.publish(whipUrl);
+    if (calls.where((c) => c.startsWith('publish')).length > 1 && failures-- > 0) throw StateError('no network');
+  }
 }
 
 class FakeViewer implements WhepViewer {
@@ -850,6 +864,109 @@ void main() {
     await tester.enterText(find.byKey(const Key('live-chat-field')), 'Salam');
     await tester.tap(find.byKey(const Key('live-chat-send')));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the host still sees and hears a guest from the control room, away from the live', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final guest = FakeViewer();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    final nav = GlobalKey<NavigatorState>();
+    tester.view.physicalSize = const Size(900, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: <Override>[
+        secureStoreProvider.overrideWithValue(InMemorySecureStore()),
+        ...testOverrides(repo),
+        whipPublisherProvider.overrideWithValue(FakePublisher()),
+        guestViewerProvider.overrideWith((ref, id) => guest),
+      ],
+      child: MaterialApp(
+        navigatorKey: nav,
+        builder: (context, child) => OnAirLayer(navigatorKey: nav, child: child!),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('fr'),
+        home: const _Leaving(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('régie'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-close')));
+    await tester.pumpAndSettle();
+    expect(guest.calls, isEmpty);
+    // The guest comes on stage while the host is in the control room.
+    repo.speakersValue = <Speaker>[
+      Speaker.fromJson(const <String, dynamic>{
+        'id': 'sp2',
+        'user_id': 'u2',
+        'display_name': 'Ami Démo',
+        'camera_allowed': true,
+        'status': 'on_stage',
+        'whep_url': 'https://example.test/guest2/whep',
+      }),
+    ];
+    await tester.pump(RecitalController.pollEvery);
+    await tester.pumpAndSettle();
+    expect(guest.calls.first, 'play:https://example.test/guest2/whep');
+    expect(find.byKey(const Key('live-sound-sp2')), findsOneWidget);
+    expect(find.byKey(const Key('regie-tile-sp2')), findsOneWidget);
+    // Leaving the control room too: still heard, by the same player.
+    nav.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-sound-sp2')), findsOneWidget);
+    expect(guest.calls, isNot(contains('stop')));
+  });
+
+  testWidgets('live: the counter shows the lights received and mine at once', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false, extra: const <String, dynamic>{'sparkles': 41});
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whepViewerProvider.overrideWithValue(FakeViewer())]);
+    final count = find.byKey(const Key('live-light-count'));
+    expect(find.descendant(of: count, matching: find.text('41')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-light')));
+    await tester.pump();
+    expect(find.descendant(of: count, matching: find.text('42')), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
+  testWidgets('live: invited on stage while watching, the answer is over the picture', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(simulated: false, extra: const <String, dynamic>{'my_speak_status': 'invited'});
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whepViewerProvider.overrideWithValue(FakeViewer())]);
+    await tester.tap(find.byKey(const Key('live-stage-accept')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('accept:false'));
+  });
+
+  testWidgets('a network cut: the same camera is sent again; a stop ends the retries', (tester) async {
+    final pub = CutPublisher()..failures = 1;
+    final air = OnAirController(pub);
+    addTearDown(air.dispose);
+    await air.start('rc1', camera: true, address: () async => 'https://example.test/whip');
+    pub.cuts.add(StateError('cut'));
+    expect(air.state.reconnecting, isTrue);
+    expect(air.state.sending, isTrue);
+    await tester.pump(const Duration(seconds: 1)); // fails once
+    await tester.pump(const Duration(seconds: 2)); // back
+    expect(air.state.reconnecting, isFalse);
+    expect(pub.calls, <String>['open:true', for (var i = 0; i < 3; i++) 'publish:https://example.test/whip']);
+    pub.cuts.add(StateError('cut'));
+    await air.stop();
+    await tester.pump(const Duration(seconds: 5));
+    expect(air.state.sending, isFalse);
+    expect(pub.calls.last, 'stop');
   });
 
   testWidgets('an ended recital links to its published replay; replays are marked in the feed', (tester) async {

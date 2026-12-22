@@ -2010,6 +2010,8 @@
   "liveKeepGoing": "Continuer",
   "liveEndedForAll": "Le live est terminé. Merci !",
   "liveHostTag": "Hôte",
+  "liveReconnecting": "Réseau coupé : on vous remet en direct…",
+  "liveLightsReceived": "lumières",
   "liveSendLight": "Envoyer des lumières",
   "liveLightsHint": "Touchez autant que vous voulez : vos lumières scintillent sur l'écran de tout le monde.",
   "liveJoinAsk": "Demander à rejoindre",

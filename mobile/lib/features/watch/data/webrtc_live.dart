@@ -48,7 +48,9 @@ abstract class WhipPublisher {
   /// Opens the microphone, and the camera unless [camera] is false (sound only).
   Future<void> open({required bool camera});
 
-  /// Starts sending to [whipUrl]. Null: simulation (the preview only, nobody receives it).
+  /// Starts sending to [whipUrl], and completes once the server really receives it. Called again
+  /// after a network cut, it sends the same camera anew. Null: simulation (the preview only,
+  /// nobody receives it).
   Future<void> publish(String? whipUrl);
   Future<void> setMicMuted(bool muted);
   Future<void> stop();
@@ -92,10 +94,17 @@ class WebrtcWhipPublisher implements WhipPublisher {
     final local = _local;
     if (local == null) throw StateError('open() first');
     if (whipUrl == null) return; // simulation: preview only
+    await _hangUp();
     final pc = await createPeerConnection(_ice);
     _pc = pc;
+    final connected = Completer<void>();
     pc.onConnectionState = (s) {
-      if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) _errors.add(StateError('connection failed'));
+      if (_pc != pc) return;
+      if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected && !connected.isCompleted) {
+        connected.complete();
+      } else if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed && connected.isCompleted) {
+        _errors.add(StateError('connection failed'));
+      }
     };
     for (final t in local.getTracks()) {
       await pc.addTransceiver(
@@ -111,7 +120,11 @@ class WebrtcWhipPublisher implements WhipPublisher {
     final out = await exchangeSdp(_http, Uri.parse(whipUrl), sdp);
     _resource = out.resource;
     await pc.setRemoteDescription(RTCSessionDescription(out.answer, 'answer'));
+    // Without this, a phone whose network blocks the live looks on air while nobody receives it.
+    await connected.future.timeout(connectWithin, onTimeout: () => throw StateError('no route to the live server'));
   }
+
+  static const connectWithin = Duration(seconds: 15);
 
   @override
   Future<void> setMicMuted(bool muted) async {
@@ -128,15 +141,21 @@ class WebrtcWhipPublisher implements WhipPublisher {
     _local = null;
   }
 
-  @override
-  Future<void> stop() async {
+  /// Ends the connection; the camera and microphone stay open.
+  Future<void> _hangUp() async {
     final res = _resource;
     _resource = null;
     if (res != null) {
       unawaited(_http.deleteUri<void>(res).then((_) {}, onError: (Object _) {}));
     }
-    await _pc?.close();
+    final pc = _pc;
     _pc = null;
+    await pc?.close();
+  }
+
+  @override
+  Future<void> stop() async {
+    await _hangUp();
     await _closeLocal();
   }
 }

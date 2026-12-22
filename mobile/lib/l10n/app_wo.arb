@@ -1072,6 +1072,8 @@
   "liveKeepGoing": "Wéyal",
   "liveEndedForAll": "Live bi jeex na. Jërëjëf!",
   "liveHostTag": "Boroom",
+  "liveReconnecting": "Réseau bi dagg na: ñu ngi lay delloo ci live bi…",
+  "liveLightsReceived": "leer",
   "liveSendLight": "Yónnee ay leer",
   "liveLightsHint": "Bësal ni nga bëgge: say leer dinañu melax ci écran ñépp.",
   "liveJoinAsk": "Laaj bokk",

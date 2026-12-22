@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
@@ -240,11 +241,15 @@ class RecitalViewState {
     this.starting = false,
     this.webrtc = false,
     this.highlights = const <Highlight>[],
+    this.lightCount,
     this.error,
   });
 
   /// Strong moments marked live (staff only).
   final List<Highlight> highlights;
+
+  /// Lights received in this live (every tap counts), mine included as soon as I tap.
+  final int? lightCount;
 
   /// Playing the host's phone stream with WebRTC (picture and sound), not the HLS sound.
   final bool webrtc;
@@ -265,11 +270,13 @@ class RecitalViewState {
     bool? starting,
     bool? webrtc,
     List<Highlight>? highlights,
+    int? lightCount,
     Object? error,
     bool clearError = false,
   }) =>
       RecitalViewState(
         highlights: highlights ?? this.highlights,
+        lightCount: lightCount ?? this.lightCount,
         webrtc: webrtc ?? this.webrtc,
         recital: recital ?? this.recital,
         speakers: speakers ?? this.speakers,
@@ -324,7 +331,7 @@ class RecitalController extends StateNotifier<RecitalViewState> {
     _busy = true;
     try {
       final r = await _repo.recital(_id);
-      _patch((s) => s.copyWith(recital: r));
+      _patch((s) => s.copyWith(recital: r, lightCount: _count(r.sparkles)));
       if (r.inside) {
         final results = await Future.wait<Object>(<Future<Object>>[
           _repo.speakers(_id),
@@ -408,7 +415,13 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// A guest on stage: where to send my camera and microphone.
   Future<GuestIngest> guestIngest() => _repo.guestIngest(_id);
 
+  /// The total to show: never lower than what is on screen (an answer can arrive late), with my
+  /// taps the server has not counted yet.
+  int? _count(int? total) =>
+      total == null ? null : math.max(total + _pendingTaps + _sentTaps, state.lightCount ?? 0);
+
   int _pendingTaps = 0;
+  int _sentTaps = 0; // sent, not yet confirmed
   int _myTaps = 0;
   Timer? _tapFlush;
 
@@ -419,23 +432,30 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// A tap on the Light button: lights my Light once and adds lights that twinkle for everyone.
   /// Taps are gathered and sent together about once a second.
   void light() {
+    if (_pendingTaps >= maxTapsPerBatch) return; // more in one second is not a finger
     _pendingTaps++;
     _myTaps++;
+    _patch((s) => s.copyWith(lightCount: (s.lightCount ?? 0) + 1));
     _tapFlush ??= Timer(lightBatch, () => unawaited(_flushTaps()));
   }
 
+  static const maxTapsPerBatch = 50;
   static const lightBatch = Duration(milliseconds: 900);
 
   Future<void> _flushTaps() async {
     _tapFlush = null;
-    final n = _pendingTaps.clamp(0, 50);
-    _pendingTaps = 0;
+    final n = _pendingTaps;
     if (n == 0) return;
+    _pendingTaps = 0;
+    _sentTaps += n;
     final wasLit = state.recital?.litByMe ?? false;
     try {
-      await _repo.light(_id, taps: n);
+      final total = await _repo.light(_id, taps: n);
+      _sentTaps -= n;
+      _patch((s) => s.copyWith(lightCount: _count(total)));
     } on Object catch (e) {
-      _patch((s) => s.copyWith(error: e));
+      _sentTaps -= n;
+      _patch((s) => s.copyWith(error: e, lightCount: math.max(0, (s.lightCount ?? 0) - n))); // not counted
       return;
     }
     if (!wasLit) await refresh();
