@@ -4,13 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 
+class AssistantSource {
+  const AssistantSource({required this.title, required this.url});
+
+  final String title;
+  final String url;
+}
+
 class AssistantAnswer {
-  const AssistantAnswer({required this.answer, required this.open});
+  const AssistantAnswer({required this.answer, required this.open, this.sources = const <AssistantSource>[]});
 
   final String answer;
 
   /// App places to suggest (see [learnKeywords] and the server's list).
   final List<String> open;
+
+  /// Web pages the answer was written from (shown as links).
+  final List<AssistantSource> sources;
 }
 
 class AssistantRepository {
@@ -29,13 +39,22 @@ class AssistantRepository {
         'question': question,
         'lang': lang,
         'context': <String>[for (final c in context.take(6)) c.length > 900 ? c.substring(0, 900) : c],
-      });
+      },
+          // The server reads web pages and runs a small model: give it time.
+          options: Options(receiveTimeout: const Duration(seconds: 100)));
       final data = res.data;
       if (data is! Map) throw const ApiException(message: 'bad_response');
       final open = data['open'];
+      final sources = data['sources'];
       return AssistantAnswer(
         answer: (data['answer'] as String?) ?? '',
         open: open is List ? open.whereType<String>().toList() : const <String>[],
+        sources: <AssistantSource>[
+          if (sources is List)
+            for (final s in sources)
+              if (s is Map && s['url'] is String && (s['url'] as String).startsWith('http'))
+                AssistantSource(title: (s['title'] as String?) ?? (s['url'] as String), url: s['url'] as String),
+        ],
       );
     } on DioException catch (e) {
       throw ApiException.from(e);

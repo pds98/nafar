@@ -923,6 +923,8 @@
   "learnAssistantDisclaimer": "إجابات قصيرة للتوجيه وليست فتوى. وللحالات الخاصة اسأل إمامًا أو أستاذًا.",
   "learnAssistantMicDenied": "الميكروفون غير متاح: اكتب سؤالك.",
   "learnAssistantSeeAlso": "في التطبيق",
+  "learnAssistantSearching": "أبحث في الأدلة وعلى الإنترنت…",
+  "learnAssistantSources": "صفحات قُرئت على الإنترنت",
   "learnAssistantFromGuide": "من دليل التطبيق «{guide}»",
   "learnMenuGuides": "الأدلة",
   "learnMenuMore": "استمع واسأل",

@@ -1651,6 +1651,8 @@
   "learnAssistantDisclaimer": "Réponses courtes pour s'orienter, pas une fatwa. Pour un cas personnel, demandez à un imam ou à un oustaz.",
   "learnAssistantMicDenied": "Micro indisponible : écrivez votre question.",
   "learnAssistantSeeAlso": "À voir dans l'appli",
+  "learnAssistantSearching": "Je cherche dans les guides et sur le net…",
+  "learnAssistantSources": "Pages lues sur le net",
   "learnAssistantFromGuide": "D'après le guide « {guide} » de l'appli",
   "@learnAssistantFromGuide": {"placeholders": {"guide": {"type": "String"}}},
   "learnMenuGuides": "Les guides",

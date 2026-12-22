@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     assistant_ollama_url: str = ""  # e.g. http://ollama:11434 (compose profile "ai")
     # Qwen3 4B Instruct (Apache-2.0), 4-bit, about 2.5 GB, pulled by Ollama straight from Hugging Face.
     assistant_ollama_model: str = "huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
+    # Free web search for the local assistant: SearXNG (compose profile "ai"), e.g. http://searxng:8080.
+    assistant_search_url: str = ""
     assistant_ollama_timeout: int = 120  # seconds: usually 3 to 15 s on 2 CPU cores
     assistant_per_hour: int = 30  # questions per member per hour
 
