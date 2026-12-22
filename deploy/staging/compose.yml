@@ -86,6 +86,18 @@ services:
       OLLAMA_KEEP_ALIVE: 30m
     volumes: [ollama:/root/.ollama]
 
+  # Free web search for the same assistant (SearXNG, open source metasearch). Internal only.
+  searxng:
+    image: searxng/searxng:2026.12.20-a2522c85b
+    profiles: ["ai"]
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 512m
+    environment:
+      SEARXNG_SECRET: ${NAFAR_SEARXNG_SECRET:-}  # set it in .env: openssl rand -hex 32
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+
   admin:
     build:
       context: ../../admin

@@ -910,6 +910,8 @@
   "learnAssistantDisclaimer": "Tontu yu gàtt ngir gindi la, du fatwa. Su dee sa mbir bopp, laajal ab imaam walla ab oustaz.",
   "learnAssistantMicDenied": "Mikro bi jàppul : bindal sa laaj.",
   "learnAssistantSeeAlso": "Xool ci appli bi",
+  "learnAssistantSearching": "Maa ngi seet ci téere yi ak ci internet…",
+  "learnAssistantSources": "Xët yi ma jàng ci internet",
   "learnAssistantFromGuide": "Li ci téere « {guide} » bu appli bi",
   "learnMenuGuides": "Gindikaay yi",
   "learnMenuMore": "Déglu te laaj",

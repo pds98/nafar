@@ -8,11 +8,15 @@ import '../data/assistant_repository.dart';
 import '../data/learn_content.dart';
 import '../data/voice.dart';
 import 'learn_widgets.dart';
+import 'waxtaan_screen.dart' show openExternal;
 
 /// Ask by voice or in writing. The server's assistant answers when it has one; otherwise (or
 /// offline) the app points to its own guides. The answer can be read aloud by the phone.
 class AssistantScreen extends ConsumerStatefulWidget {
-  const AssistantScreen({super.key});
+  const AssistantScreen({super.key, this.open = openExternal});
+
+  /// Opens a source page in the browser (replaced in tests).
+  final Future<bool> Function(Uri url) open;
 
   @override
   ConsumerState<AssistantScreen> createState() => _AssistantScreenState();
@@ -32,6 +36,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   List<String>? _places;
   List<GuidePassage> _passages = const <GuidePassage>[];
   bool _fromGuides = false;
+  List<AssistantSource> _sources = const <AssistantSource>[];
 
   @override
   void initState() {
@@ -82,15 +87,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       _answer = null;
       _places = null;
       _passages = const <GuidePassage>[];
+      _sources = const <AssistantSource>[];
     });
     final passages = searchGuides(lang, q);
     String? answer;
     List<String> places;
+    var sources = const <AssistantSource>[];
     var fromGuides = false;
     try {
       final a = await ref.read(assistantRepositoryProvider)
           .ask(q, lang, context: <String>[for (final p in passages) p.forModel]);
       answer = a.answer;
+      sources = a.sources;
       places = <String>[...a.open];
       for (final id in placesFor(lang, q, passages)) {
         if (places.length < 3 && !places.contains(id)) places.add(id);
@@ -106,6 +114,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
       _answer = answer;
       _places = places;
       _fromGuides = fromGuides;
+      _sources = sources;
       _passages = fromGuides ? passages.take(2).toList() : const <GuidePassage>[];
     });
   }
@@ -186,7 +195,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
             ),
           ),
           const SizedBox(height: NafarSpacing.lg),
-          if (_asking) const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+          if (_asking)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(children: <Widget>[
+                const CircularProgressIndicator(),
+                const SizedBox(height: NafarSpacing.sm),
+                Text(l10n.learnAssistantSearching,
+                    key: const Key('assistant-searching'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: NafarColors.textMuted)),
+              ]),
+            ),
           if (answer != null && answer.isNotEmpty)
             Container(
               key: const Key('assistant-answer'),
@@ -206,6 +226,32 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                   label: Text(_speaking ? l10n.learnAssistantStop : l10n.learnAssistantSpeak),
                   onPressed: () => _toggleSpeak(answer),
                 ),
+                if (_sources.isNotEmpty) ...<Widget>[
+                  const Divider(height: NafarSpacing.lg),
+                  Text(l10n.learnAssistantSources,
+                      style: const TextStyle(color: NafarColors.textMuted, fontSize: 13, fontWeight: FontWeight.w600)),
+                  for (final (i, src) in _sources.indexed)
+                    InkWell(
+                      key: Key('assistant-source-$i'),
+                      onTap: () => widget.open(Uri.parse(src.url)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(children: <Widget>[
+                          const Icon(Icons.public, size: 18, color: NafarBrand.emerald),
+                          const SizedBox(width: NafarSpacing.sm),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                              Text(src.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(Uri.parse(src.url).host.replaceFirst('www.', ''),
+                                  style: const TextStyle(color: NafarColors.textMuted, fontSize: 12)),
+                            ]),
+                          ),
+                          const Icon(Icons.open_in_new, size: 16, color: NafarColors.textMuted),
+                        ]),
+                      ),
+                    ),
+                ],
               ]),
             ),
           if (_fromGuides && _passages.isNotEmpty)

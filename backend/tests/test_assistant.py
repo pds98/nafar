@@ -43,7 +43,7 @@ def test_answer_and_sections(client, monkeypatch):
     u = make_user()
     r = client.post("/assistant/ask", headers=u.h, json={"question": "Comment faire les ablutions ?", "lang": "wo"})
     assert r.status_code == 200, r.text
-    assert r.json() == {"answer": "Lavez les mains trois fois, puis...", "open": ["wudu", "farata"]}
+    assert r.json() == {"answer": "Lavez les mains trois fois, puis...", "open": ["wudu", "farata"], "sources": []}
     call = fake.calls[0]
     assert call["model"] == "claude-opus-5-5"
     assert "Wolof" in call["messages"][0]["content"]
@@ -99,7 +99,7 @@ def test_local_model_answers_from_the_guides(client, monkeypatch):
     r = client.post("/assistant/ask", headers=u.h,
                     json={"question": "Combien de fois on lave les pieds ?", "context": [PIEDS]})
     assert r.status_code == 200, r.text
-    assert r.json() == {"answer": "On lave chaque pied 3 fois, le droit puis le gauche.", "open": []}
+    assert r.json() == {"answer": "On lave chaque pied 3 fois, le droit puis le gauche.", "open": [], "sources": []}
     url, body = fake.calls[0]
     assert url == "http://ollama:11434/api/chat"
     assert body["model"] == get_settings().assistant_ollama_model

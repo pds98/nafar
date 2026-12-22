@@ -16119,6 +16119,14 @@
       },
       "type": "array",
       "title": "Open"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/SourceOut"
+      },
+      "type": "array",
+      "title": "Sources",
+      "default": []
      }
     },
     "type": "object",
@@ -24098,6 +24106,24 @@
      "count"
     ],
     "title": "SignupPoint"
+   },
+   "SourceOut": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "url": {
+      "type": "string",
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "title",
+     "url"
+    ],
+    "title": "SourceOut"
    },
    "SpeakActionIn": {
     "properties": {

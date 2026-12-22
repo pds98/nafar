@@ -923,6 +923,8 @@
   "learnAssistantDisclaimer": "Short answers to guide you, not a fatwa. For a personal case, ask an imam or a teacher.",
   "learnAssistantMicDenied": "Microphone unavailable: type your question.",
   "learnAssistantSeeAlso": "See in the app",
+  "learnAssistantSearching": "Searching the guides and the web…",
+  "learnAssistantSources": "Pages read on the web",
   "learnAssistantFromGuide": "From the app's guide \"{guide}\"",
   "learnMenuGuides": "Guides",
   "learnMenuMore": "Listen and ask",

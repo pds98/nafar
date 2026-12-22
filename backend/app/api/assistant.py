@@ -25,6 +25,8 @@ from app import ratelimit
 from app.api.deps import Principal, current_principal
 from app.config import get_settings
 from app.errors import DomainError
+from app.services import web_search
+from app.services.web_search import WebSource
 
 log = logging.getLogger("nafar.assistant")
 
@@ -80,17 +82,23 @@ UNAVAILABLE = {
 }
 
 
-LOCAL_SYSTEM = """You answer questions inside NAFAR, an app to learn Islam (Maliki school, Senegal), using ONLY \
-the passages from the app's guides given with the question.
-- Reply in one to three complete spoken sentences that restate the subject of the question (never just a \
-number or a word). No lists, no markdown, no quotation marks, never the word "passage".
-- Say only what the passages say. Copy every number exactly as written in the passages (times, percentages).
-- Add nothing that is not in the passages: no hadith, no names, no dates, no advice of your own.
-- If the passages do not answer the question, reply exactly: NO_ANSWER
-- Never write verses of the Quran."""
+LOCAL_SYSTEM = """You answer questions inside NAFAR, an app to learn Islam (Maliki school, Senegal). You are \
+given passages from the app's own guides and, when found, extracts of web pages found for the question.
+- Answer the question itself, clearly and usefully, in two to five spoken sentences (at most 120 words). No \
+lists, no markdown, no quotation marks. Never mention "passages", "extracts" or "sources" in the answer.
+- Use only what the guides and the web extracts say. The app's guides come first: if a web page disagrees \
+with them, follow the guides. Copy every number exactly as written.
+- When schools of law differ, say so briefly and give the Maliki view when the texts give it.
+- Add nothing of your own: no hadith, names, dates or rulings that are not in the texts given. Never say \
+yes or no (allowed, forbidden, valid) unless the texts say it; then say what they do say.
+- If nothing given answers the question, reply exactly: NO_ANSWER
+- Never write verses of the Quran, in Arabic or translated. You may name a surah and its number.
+- For a personal case (divorce, inheritance, illness, a doubt about one's own prayer), end by advising to ask \
+an imam or an oustaz."""
 
-# The local model answers only from the passages; without passages it is not asked (a small model
-# invents too easily on religious matters). This word is its way to say the passages don't answer.
+# The local model answers only from the texts given (guides + web pages read for the question); with
+# none it is not asked (a small model invents too easily on religious matters). NO_ANSWER is its way to
+# say the texts don't answer.
 NO_ANSWER = "NO_ANSWER"
 
 # Quoted verses: ornate brackets, or "Allah says" followed by a quotation.
@@ -105,9 +113,16 @@ class AskIn(BaseModel):
     context: list[Annotated[str, Field(max_length=900)]] = Field(default_factory=list, max_length=6)
 
 
+class SourceOut(BaseModel):
+    title: str
+    url: str
+
+
 class AskOut(BaseModel):
     answer: str
     open: list[Section]
+    # Web pages the answer was written from (local assistant with web search), to open in the browser.
+    sources: list[SourceOut] = []
 
 
 @lru_cache
@@ -148,18 +163,26 @@ def ask_claude(question: str, lang: str, context: list[str] | None = None) -> As
     return AskOut(answer=data["answer"].strip(), open=[o for o in data.get("open", []) if o in SECTIONS][:3])
 
 
-def _local_prompt(question: str, answer_lang: str, context: list[str]) -> str:
-    notes = "\n".join(f"{i}. {c.strip().replace(' > ', ', ')}" for i, c in enumerate(context, 1))
-    return f"App guides:\n{notes}\n\nQuestion: {question}\n\nAnswer in {answer_lang}, in full sentences."
+def _local_prompt(question: str, answer_lang: str, context: list[str], web: list[WebSource]) -> str:
+    parts = []
+    if context:
+        notes = "\n".join(f"{i}. {c.strip().replace(' > ', ', ')}" for i, c in enumerate(context, 1))
+        parts.append(f"App guides:\n{notes}")
+    if web:
+        pages = "\n".join(f"[{w.domain}] {w.title}: {w.text}" for w in web)
+        parts.append(f"Web pages found for the question:\n{pages}")
+    body = "\n\n".join(parts)
+    return f"{body}\n\nQuestion: {question}\n\nAnswer in {answer_lang}, in full sentences."
 
 
 def ask_local(question: str, lang: str, context: list[str]) -> AskOut:
-    """A small open model on the server (Ollama, free), which rephrases the app's own guides into an
-    answer to the question. Small models write poor Wolof: a question in Wolof gets its answer in French.
-    The app picks the guides to open (open is empty here). Raises NoLocalAnswer when the passages don't
-    answer."""
+    """A small open model on the server (Ollama, free) answers from the app's own guides and, when web
+    search is on, from the pages it finds for the question (SearXNG, free). Small models write poor
+    Wolof: a question in Wolof gets its answer in French. The app picks the guides to open (open is
+    empty here). Raises NoLocalAnswer when nothing given answers."""
     context = [c for c in context if c.strip()]
-    if not context:
+    web = web_search.search(question, lang)
+    if not context and not web:
         raise NoLocalAnswer
     s = get_settings()
     answer_lang = "French" if lang == "wo" else LANGS[lang]
@@ -169,25 +192,25 @@ def ask_local(question: str, lang: str, context: list[str]) -> AskOut:
             "model": s.assistant_ollama_model,
             "stream": False,
             "keep_alive": "30m",
-            "options": {"temperature": 0, "num_predict": 250, "num_ctx": 4096},
+            "options": {"temperature": 0, "num_predict": 320, "num_ctx": 6144},
             "messages": [
                 {"role": "system", "content": LOCAL_SYSTEM},
-                {"role": "user", "content": _local_prompt(question, answer_lang, context)},
+                {"role": "user", "content": _local_prompt(question, answer_lang, context, web)},
             ],
         },
         timeout=s.assistant_ollama_timeout,
     )
     r.raise_for_status()
     answer = str(r.json()["message"]["content"]).strip().strip('"«» ')
-    if not answer or NO_ANSWER in answer or not grounded(answer, context):
+    if not answer or NO_ANSWER in answer or not grounded(answer, context + [w.text for w in web]):
         raise NoLocalAnswer
-    return AskOut(answer=answer, open=[])
+    return AskOut(answer=answer, open=[], sources=[SourceOut(title=w.title or w.domain, url=w.url) for w in web])
 
 
 def grounded(answer: str, context: list[str]) -> bool:
     """A cheap check that a local answer stays with the guides: every number it gives is in the
     passages, and it does not talk about "passages" (a sign it is commenting instead of answering)."""
-    if re.search(r"\bpassages?\b|\bextraits?\b", answer, re.IGNORECASE):
+    if re.search(r"\bpassages?\b|\bextraits?\b|\bextracts?\b", answer, re.IGNORECASE):
         return False
     source = " ".join(context).replace(",", ".")
     return all(n.replace(",", ".") in source for n in re.findall(r"\d+(?:[.,]\d+)?", answer))

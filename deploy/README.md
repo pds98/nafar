@@ -118,21 +118,23 @@ Rien n'est modifié chez l'autre projet : un fichier de site en plus (le retirer
 arrière). L'API doit déjà être sur `web-proxy` sous le nom `nafar-api` (c'est le cas sur ce VPS).
 Ports à ouvrir s'il y a un pare-feu : 1935/tcp (OBS), 8890/udp (SRT), 8189/udp et 8189/tcp (téléphones ; le TCP sert de secours quand le réseau bloque l'UDP).
 
-## 3 quater. Assistant gratuit (petite IA sur le serveur)
+## 3 quater. Assistant gratuit (petite IA + recherche sur le net, sur le serveur)
 
-L'assistant de « Apprendre l'islam » peut répondre avec une petite IA libre qui tourne sur le serveur
-(Ollama + Qwen3 4B, licence Apache-2.0), sans clé ni paiement. Elle ne fait que reformuler les guides de
-l'appli : si les guides ne couvrent pas la question, l'appli le dit et conseille un imam ou un oustaz.
+L'assistant de « Apprendre l'islam » répond avec une petite IA libre qui tourne sur le serveur (Ollama +
+Qwen3 4B, licence Apache-2.0) et un moteur de recherche libre (SearXNG), sans clé ni paiement. Pour chaque
+question, il lit les guides de l'appli et quelques pages trouvées sur le net, répond, et l'appli montre
+les pages lues (sources). Les guides passent avant le net ; sans texte qui réponde, l'appli le dit et
+conseille un imam ou un oustaz.
 
 ```
 cd /opt/nafar/deploy/staging
-printf '\nCOMPOSE_PROFILES=ai\nNAFAR_ASSISTANT_OLLAMA_URL=http://ollama:11434\n' >> .env
+printf '\nCOMPOSE_PROFILES=ai\nNAFAR_ASSISTANT_OLLAMA_URL=http://ollama:11434\nNAFAR_ASSISTANT_SEARCH_URL=http://searxng:8080\nNAFAR_SEARXNG_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
 docker compose up -d
 docker compose logs -f worker | grep -i assistant   # « local assistant model ready » après quelques minutes
 ```
 
-Limites : 2 cœurs et 4 Go de mémoire au plus pendant une réponse (quelques secondes). Si `COMPOSE_PROFILES`
-existe déjà dans `.env`, ajoutez `ai` à sa liste au lieu d'une nouvelle ligne.
+Limites : 2 cœurs et 4 Go de mémoire au plus pour l'IA (10 à 40 s par réponse avec la recherche),
+0,5 cœur pour la recherche. Si `COMPOSE_PROFILES` existe déjà dans `.env`, ajoutez `ai` à sa liste.
 
 ## 4. Exploitation
 

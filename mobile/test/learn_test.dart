@@ -36,6 +36,7 @@ class _FakeAssistant extends AssistantRepository {
   Future<AssistantAnswer> ask(String question, String lang, {List<String> context = const <String>[]}) async {
     questions.add('$lang:$question');
     contexts.add(context);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     if (error != null) throw error!;
     return answer!;
   }
@@ -226,6 +227,31 @@ void main() {
       await tester.tap(find.byKey(const Key('assistant-speak')));
       await tester.pumpAndSettle();
       expect(voice.spoken.single, 'fr:On commence par l’intention.');
+    });
+
+    testWidgets('assistant: answer from the web, with its sources to open', (tester) async {
+      final opened = <Uri>[];
+      final repo = _FakeAssistant(
+          answer: const AssistantAnswer(
+              answer: 'La Kaaba a été construite par Abraham et son fils Ismaël.',
+              open: <String>[],
+              sources: <AssistantSource>[AssistantSource(title: 'Kaaba — Wikipédia', url: 'https://fr.wikipedia.org/wiki/Kaaba')]));
+      await tester.pumpWidget(testApp(AssistantScreen(open: (u) async {
+        opened.add(u);
+        return true;
+      }), overrides: [
+        assistantRepositoryProvider.overrideWithValue(repo),
+        voiceProvider.overrideWithValue(_FakeVoice()),
+      ]));
+      await tester.enterText(find.byKey(const Key('assistant-question')), 'Qui a construit la Kaaba ?');
+      await tester.tap(find.byKey(const Key('assistant-ask')));
+      await tester.pump();
+      expect(find.byKey(const Key('assistant-searching')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Pages lues sur le net'), findsOneWidget);
+      expect(find.text('fr.wikipedia.org'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('assistant-source-0')));
+      expect(opened.single.toString(), 'https://fr.wikipedia.org/wiki/Kaaba');
     });
 
     testWidgets('assistant offline: answers from the guides', (tester) async {
