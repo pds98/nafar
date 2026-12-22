@@ -357,3 +357,62 @@ def test_meanings_read_by_a_human_voice(client):
     assert voices and all(v["url"].startswith("https://") and "{aaa}" in v["url"] for v in voices)
     en = next(v for v in voices if v["lang"] == "en")
     assert en["name"] == "Ibrahim Walk" and en["translation"] == "Saheeh International"
+
+
+def test_author_adds_a_video_to_talents(client):
+    """A filmed video goes to the Talents page AND the home feed, only once a person has reviewed it."""
+    demba = member(client, "Demba fictif", region="Dakar")
+    other = member(client, "Autre talent fictif")
+    viewer = member(client, "Spectatrice fictive")
+    reviewer = make_user(Role.COMMITTEE)
+    data = video_file()
+    cid = post_clip(client, demba, data, in_talents=True)
+    plain = post_clip(client, demba, data)
+    process()
+
+    def talents(**params):
+        r = client.get("/watch/talents", headers=viewer.h, params=params)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert talents() == []  # not reviewed yet
+    publish(client, reviewer, plain)
+    assert talents() == []  # published, but its author did not choose Talents
+    publish(client, reviewer, cid)
+    page = talents()
+    assert [t["creator"]["display_name"] for t in page] == ["Demba fictif"]
+    assert [c["id"] for c in page[0]["clips"]] == [cid]
+    assert {c["id"] for c in client.get("/watch/feed", headers=viewer.h).json()} == {cid, plain}
+
+    # the latest video first, whatever its likes; `before` pages backwards
+    second = post_clip(client, other, data, in_talents=True)
+    process()
+    publish(client, reviewer, second)
+    client.post(f"/watch/clips/{cid}/like", headers=viewer.h)
+    page = talents()
+    assert [t["creator"]["user_id"] for t in page] == [str(other.id), str(demba.id)]
+    assert [t["creator"]["user_id"] for t in talents(before=page[0]["latest_at"])] == [str(demba.id)]
+
+    # only the author decides, and can change their mind; the video stays in the feed
+    url = f"/watch/clips/{cid}/talents"
+    assert client.put(url, headers=viewer.h, json={"in_talents": False}).status_code == 404
+    assert client.put(url, headers=demba.h, json={"in_talents": False}).json()["in_talents"] is False
+    assert [t["creator"]["user_id"] for t in talents()] == [str(other.id)]
+    assert cid in {c["id"] for c in client.get("/watch/feed", headers=viewer.h).json()}
+    # a private video never shows, even when marked for Talents
+    client.put(url, headers=demba.h, json={"in_talents": True})
+    client.put(f"/watch/clips/{cid}/visibility", headers=demba.h, json={"private": True})
+    assert [t["creator"]["user_id"] for t in talents()] == [str(other.id)]
+
+
+def test_web_app_can_follow_an_upload(client):
+    """A browser hides tus headers from the web app unless the server exposes them."""
+    from app.config import get_settings
+
+    author = member(client, "Talent du web")
+    r = client.post("/watch/clips", headers=author.h, json={
+        "title": "Depuis le web", "riwaya": "hafs", "upload_length": 1000})
+    r = client.head(r.json()["upload_url"], headers={**author.h, **TUS, "Origin": get_settings().cors_origins[0]})
+    assert r.status_code == 200 and r.headers["Upload-Offset"] == "0"
+    exposed = {h.strip().lower() for h in r.headers["access-control-expose-headers"].split(",")}
+    assert {"upload-offset", "upload-length", "location"} <= exposed

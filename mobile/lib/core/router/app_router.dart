@@ -42,7 +42,9 @@ import '../../features/tours/presentation/tours_screen.dart';
 import '../../features/tickets/presentation/ticket_detail_screen.dart';
 import '../../features/tickets/presentation/tickets_screen.dart';
 import '../../features/talents/presentation/apply_talent_screen.dart';
+import '../../features/talents/data/tus_uploader.dart' show UploadSource;
 import '../../features/talents/presentation/talents_screen.dart';
+import '../../features/watch/presentation/talent_stage_screen.dart';
 import '../../features/watch/presentation/create_recital_screen.dart';
 import '../../features/watch/presentation/creator_screen.dart';
 import '../../features/watch/application/watch_controllers.dart';
@@ -153,12 +155,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'post',
                     parentNavigatorKey: rootKey,
-                    builder: (_, __) => const PostClipScreen(),
+                    builder: (_, state) => PostClipScreen(
+                        initial: state.extra is UploadSource ? state.extra! as UploadSource : null),
                   ),
                   GoRoute(
                     path: 'explore',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const ExploreScreen(),
+                  ),
+                  GoRoute(
+                    path: 'talents',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const TalentStageScreen(),
                   ),
                   GoRoute(
                     path: 'search',

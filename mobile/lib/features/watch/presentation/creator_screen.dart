@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
+import '../../home/presentation/home_shell.dart' show filmThenPost;
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
 import 'explore_screen.dart';
@@ -117,14 +118,21 @@ class CreatorScreen extends ConsumerWidget {
                   Text(c.bio),
                 ],
                 const SizedBox(height: NafarSpacing.md),
-                if (c.isMe)
+                if (c.isMe) ...<Widget>[
+                  FilledButton.icon(
+                    key: const Key('creator-film'),
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: Text(l10n.filmTitle),
+                    onPressed: () => filmThenPost(context),
+                  ),
+                  const SizedBox(height: NafarSpacing.sm),
                   OutlinedButton.icon(
                     key: const Key('creator-edit'),
                     icon: const Icon(Icons.edit_outlined),
                     label: Text(l10n.creatorEditBio),
                     onPressed: () => _editBio(context, ref, c),
-                  )
-                else
+                  ),
+                ] else
                   SizedBox(
                     width: double.infinity,
                     child: c.following

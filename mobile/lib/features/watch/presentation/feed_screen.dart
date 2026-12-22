@@ -131,6 +131,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 ),
               ]),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xs, NafarSpacing.gutter, 0),
+              child: _TalentsPill(
+                key: const Key('feed-talents'),
+                onTap: () => context.push(Routes.watchTalents),
+              ),
+            ),
             if (live > 0)
               Padding(
                 padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.sm, NafarSpacing.gutter, 0),
@@ -167,6 +174,32 @@ class _TopIcon extends StatelessWidget {
           backgroundColor: NafarBrand.gold,
           smallSize: 8,
           child: Icon(icon, color: NafarBrand.ivory, shadows: const <Shadow>[Shadow(blurRadius: 8)]),
+        ),
+      );
+}
+
+/// The way to the Talents page: people and the videos they filmed.
+class _TalentsPill extends StatelessWidget {
+  const _TalentsPill({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xB3081A24),
+        shape: const StadiumBorder(side: BorderSide(color: Color(0x80C9A45C))),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+              const Icon(Icons.star, color: NafarBrand.gold, size: 16),
+              const SizedBox(width: 6),
+              Text(context.l10n.talentStageTitle,
+                  style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w700, fontSize: 13)),
+            ]),
+          ),
         ),
       );
 }

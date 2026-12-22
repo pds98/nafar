@@ -65,7 +65,8 @@ class DioTusTransport implements TusTransport {
         sendTimeout: const Duration(seconds: 60),
       ),
     );
-    return int.parse(res.headers.value('upload-offset') ?? '$offset');
+    // No header (hidden by a browser or a proxy): the piece was accepted, so it is all there.
+    return int.parse(res.headers.value('upload-offset') ?? '${offset + bytes.length}');
   }
 }
 

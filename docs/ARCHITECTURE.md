@@ -473,9 +473,13 @@ chacun peut lancer. API : `app/api/watch.py` (préfixe `/watch`) et `app/api/rec
   Événements · Moi (Communauté et Coran s'ouvrent depuis Moi) ; fr/en/ar/wo. Console admin, page
   « Vidéos (vérification) ».
 - **Démo** : `python -m tools.seed_watch_demo` ajoute quatre talents fictifs (personne ne peut se
-  connecter avec), huit vidéos de couleurs avec un léger bruit de fond (aucune voix, aucun texte
-  coranique), dont une « enfant » en son seul, et trois récitals (un en direct simulé, un demain, un sur
-  code `DEMO2027`).
+  connecter avec) et trois vidéos d'exemple : un lent mouvement dans une illustration (`tools/demo/`), sans
+  son, sans visage. Le fil étant par date, elles restent après les vraies vidéos. Une ancienne démo est
+  remplacée. Aucun récital : Live ne montre que ceux des vraies personnes.
+- **Filmer et Talents** : « Filmer une vidéo » ouvre la caméra (`image_picker` ; sur le web, l'appareil photo
+  du téléphone), puis l'auteur choisit « Ajouter dans Talents » (`clips.in_talents`, migration `0024`,
+  `PUT /watch/clips/{id}/talents`). `GET /watch/talents` liste les personnes avec leurs vidéos Talents, la
+  plus récente d'abord. Ces vidéos passent aussi dans le fil, après la même vérification humaine.
 - **Texte du Coran sous les vidéos** (`app/api/quran.py`, `GET /quran/verses`) : texte arabe uthmani
   (lecture Hafs) et traductions publiées (français : Hamidullah ; anglais : Saheeh International), tirés du
   paquet npm `quran-json` 3.1.2 (CC BY-SA 4.0, sources quranenc.com et tanzil.net) par

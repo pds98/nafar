@@ -60,11 +60,14 @@ Les autres rôles (comité, équipe média d'un événement, gérant de lieu…)
 la console admin. Ne pas lancer `seed.py` sur le serveur du pilote : il sert aux démonstrations.
 
 Sur un serveur **de test** seulement, pour que l'accueil vidéo et le Live ne soient pas vides
-(talents et vidéos fictifs, sans voix) :
+(trois exemples fictifs, sans voix, qui restent dans l'accueil et dans Talents) :
 
 ```sh
 docker compose exec api python -m tools.seed_watch_demo
 ```
+
+Sur un serveur qui a l'ancienne démo (huit vidéos de couleurs), la même commande les remplace par les trois
+exemples. Les vidéos des vraies personnes ne sont jamais touchées.
 
 Une démo ajoutée avant décembre 2026 avait un léger bruit de fond ; pour le remplacer par du silence :
 `docker compose exec api python -m tools.seed_watch_demo --silence`.

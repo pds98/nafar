@@ -62,6 +62,7 @@ from app.schemas import (
     ClipOut,
     ClipReportIn,
     ClipReviewIn,
+    ClipTalentsIn,
     ClipVisibilityIn,
     CollectionIn,
     CollectionOut,
@@ -72,6 +73,7 @@ from app.schemas import (
     CreatorUpdateIn,
     CreatorVerifyIn,
     QuotaOut,
+    TalentOut,
 )
 from app.security import parse_playback_token, playback_token
 from app.services import clips as clip_media
@@ -151,7 +153,7 @@ def _clips_out(db: Session, clips: list[Clip], p: Principal, request: Request) -
             views=views.get(c.id, 0), likes=likes.get(c.id, 0), comments=comments.get(c.id, 0),
             liked_by_me=c.id in liked, saved_by_me=c.id in saved, following_author=c.author_id in following,
             can_manage=manage, published_at=c.published_at, created_at=c.created_at, recital_id=c.recital_id,
-            kind=c.kind, private=c.private))
+            kind=c.kind, private=c.private, in_talents=c.in_talents))
     return out
 
 
@@ -226,6 +228,20 @@ def set_visibility(clip_id: uuid.UUID, data: ClipVisibilityIn, request: Request,
     return _clip_out(db, clip, p, request)
 
 
+@router.put("/clips/{clip_id}/talents", response_model=ClipOut)
+def set_in_talents(clip_id: uuid.UUID, data: ClipTalentsIn, request: Request,
+                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """The author adds their video to the Talents page, or takes it off (it stays in the feed)."""
+    clip = _my_upload(db, clip_id, p, lock=True)
+    if clip.status in (ClipStatus.REMOVED, ClipStatus.REJECTED):
+        raise conflict("bad_status", f"Cannot change a {clip.status.value} video")
+    if clip.in_talents != data.in_talents:
+        clip.in_talents = data.in_talents
+        audit(db, p.id, "clip.talents", "clip", clip.id, in_talents=data.in_talents)
+        db.commit()
+    return _clip_out(db, clip, p, request)
+
+
 @router.post("/clips", response_model=ClipCreatedOut, status_code=201)
 def create_clip(data: ClipIn, request: Request, p: Principal = Depends(current_principal),
                 db: Session = Depends(get_db)):
@@ -253,7 +269,7 @@ def create_clip(data: ClipIn, request: Request, p: Principal = Depends(current_p
                 surah=data.surah, ayah_from=data.ayah_from,
                 ayah_to=data.ayah_to or data.ayah_from, region=(data.region or prof.region).strip(),
                 features_minor=data.features_minor, consent_text_version=consent, upload_length=data.upload_length,
-                private=data.private)
+                private=data.private, in_talents=data.in_talents)
     db.add(clip)
     db.flush()
     clip.raw_path = clip_media.raw_relpath(clip.id)
@@ -741,6 +757,36 @@ def delete_collection(collection_id: uuid.UUID, p: Principal = Depends(current_p
     audit(db, p.id, "collection.deleted", "clip_collection", collection_id)
     db.commit()
     return Response(status_code=204)
+
+
+TALENTS_PAGE = 30
+TALENT_CLIPS = 6  # videos shown per person on the Talents page; the rest is on their own page
+
+
+@router.get("/talents", response_model=list[TalentOut])
+def talents_page(request: Request, before: datetime | None = None, p: Principal = Depends(current_principal),
+                 db: Session = Depends(get_db)):
+    """People who put videos in Talents, the latest video first (never by popularity).
+    `before` pages backwards."""
+    in_page = (Clip.status == ClipStatus.PUBLISHED, Clip.in_talents.is_(True))
+    latest = func.max(Clip.published_at)
+    q = (select(Clip.author_id, latest).join(ConnectProfile, ConnectProfile.user_id == Clip.author_id)
+         .where(*in_page).group_by(Clip.author_id))
+    if before:
+        q = q.having(latest < before)
+    people = db.execute(q.order_by(latest.desc(), Clip.author_id).limit(TALENTS_PAGE)).all()
+    if not people:
+        return []
+    rank = func.row_number().over(partition_by=Clip.author_id, order_by=(Clip.published_at.desc(), Clip.id))
+    ranked = select(Clip.id, rank.label("n")).where(
+        *in_page, Clip.author_id.in_([uid for uid, _ in people])).subquery()
+    clips = db.scalars(select(Clip).join(ranked, ranked.c.id == Clip.id).where(ranked.c.n <= TALENT_CLIPS)
+                       .order_by(Clip.published_at.desc(), Clip.id)).all()
+    by_author: dict[uuid.UUID, list[ClipOut]] = {}
+    for c in _clips_out(db, list(clips), p, request):
+        by_author.setdefault(c.author_id, []).append(c)
+    return [TalentOut(creator=_creator_out(db, uid, p), clips=by_author.get(uid, []), latest_at=at)
+            for uid, at in people]
 
 
 @router.get("/creators", response_model=list[CreatorOut])

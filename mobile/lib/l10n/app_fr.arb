@@ -1911,7 +1911,7 @@
   "mySpaceSectionTakePart": "Participer",
   "mySpaceSectionAccount": "Mon compte",
   "mySpacePageHint": "Ce que les autres voient : ma présentation et mes vidéos",
-  "mySpaceTalentsHint": "Auditions et candidatures",
+  "mySpaceTalentsHint": "Les voix à découvrir, et les concours",
   "mySpaceEvents": "Événements en salle",
   "mySpaceEventsHint": "Grand Théâtre, Arena… : réserver une place, mes demandes et mes billets",
   "eventsIntro": "Les grandes soirées en salle. Les places sont gratuites : vous faites une demande, un tirage au sort équitable attribue les places, puis votre billet arrive ici (icône en haut).",
@@ -2027,5 +2027,19 @@
         "type": "int"
       }
     }
-  }
+  },
+  "filmTitle": "Filmer une vidéo",
+  "filmHint": "La caméra s'ouvre, puis vous l'ajoutez dans Talents.",
+  "filmAgain": "Refilmer",
+  "filmUnavailable": "La caméra n'a pas pu s'ouvrir. Autorisez-la, ou choisissez une vidéo.",
+  "postInTalents": "Ajouter dans Talents",
+  "postInTalentsHint": "Visible sur votre page et dans Talents, en plus de l'accueil.",
+  "clipAddTalents": "Ajouter dans Talents",
+  "clipLeaveTalents": "Retirer de Talents",
+  "talentStageTitle": "Talents",
+  "talentStageIntro": "Des voix à découvrir. La vidéo la plus récente d'abord, sans classement.",
+  "talentStageFilm": "Filmer mon talent",
+  "talentStageEmpty": "Aucune vidéo pour l'instant. Soyez la première voix.",
+  "talentStageMore": "Voir plus",
+  "talentStageAuditions": "Concours"
 }

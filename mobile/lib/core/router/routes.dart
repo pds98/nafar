@@ -23,6 +23,9 @@ abstract final class Routes {
   static const watchPost = '/feed/post';
   static const watchExplore = '/feed/explore';
 
+  /// Talents, open to everyone: people and the videos they filmed.
+  static const watchTalents = '/feed/talents';
+
   /// Search talents, videos and recitals ("comment prier", "Al Badri").
   static const watchSearch = '/feed/search';
   static String watchSearchFor(String q) => '$watchSearch?q=${Uri.encodeQueryComponent(q)}';

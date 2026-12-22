@@ -49,6 +49,7 @@ class WatchClip {
     this.recitalId,
     this.kind = 'upload',
     this.isPrivate = false,
+    this.inTalents = false,
   });
 
   factory WatchClip.fromJson(Json j) => WatchClip(
@@ -82,6 +83,7 @@ class WatchClip {
         recitalId: jStringOrNull(j, 'recital_id'),
         kind: jString(j, 'kind', j['recital_id'] != null ? 'replay' : 'upload'),
         isPrivate: j['private'] == true,
+        inTalents: j['in_talents'] == true,
       );
 
   final String id;
@@ -120,6 +122,9 @@ class WatchClip {
 
   /// Kept for its author only (no review); can be offered to everyone later.
   final bool isPrivate;
+
+  /// Its author also shows it on the Talents page (once published).
+  final bool inTalents;
   bool get isReplay => kind == 'replay';
   bool get isHighlight => kind == 'highlight';
 
@@ -170,6 +175,8 @@ class WatchClip {
         publishedAt: publishedAt,
         recitalId: recitalId,
         kind: kind,
+        isPrivate: isPrivate,
+        inTalents: inTalents,
       );
 }
 
@@ -198,6 +205,21 @@ class ClipComment {
   final String body;
   final DateTime createdAt;
   final bool canDelete;
+}
+
+/// A person on the Talents page with their latest talent videos.
+class TalentEntry {
+  const TalentEntry({required this.creator, required this.clips, required this.latestAt});
+
+  factory TalentEntry.fromJson(Json j) => TalentEntry(
+        creator: Creator.fromJson(jMap(j, 'creator')),
+        clips: jList(j, 'clips').map(WatchClip.fromJson).toList(),
+        latestAt: jDate(j, 'latest_at'),
+      );
+
+  final Creator creator;
+  final List<WatchClip> clips;
+  final DateTime? latestAt;
 }
 
 class Creator {

@@ -42,6 +42,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # A browser hides these from the web app unless they are listed: without them an upload
+    # (tus) cannot tell how far it went, and ends in an error.
+    expose_headers=["Location", "Tus-Resumable", "Upload-Length", "Upload-Offset"],
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
           connect, impact, watch, recitals, quran, night, notifications, tours, media_gate,

@@ -14,7 +14,10 @@ import 'watch_widgets.dart';
 /// resumable pieces. A reviewer checks it before it appears in the feed.
 /// When a child recites, the video becomes sound only (no face shown).
 class PostClipScreen extends ConsumerStatefulWidget {
-  const PostClipScreen({super.key});
+  const PostClipScreen({super.key, this.initial});
+
+  /// The video just filmed, when the camera was opened before this page.
+  final UploadSource? initial;
 
   @override
   ConsumerState<PostClipScreen> createState() => _PostClipScreenState();
@@ -30,7 +33,8 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
   bool _child = false;
   bool _private = false;
   bool _consent = false;
-  UploadSource? _source;
+  bool _talents = true;
+  late UploadSource? _source = widget.initial;
   TusUploader? _uploader;
   double? _progress;
   Object? _error;
@@ -51,9 +55,15 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
   bool get _ready =>
       _source != null && _title.text.trim().length >= 3 && (!_child || _consent) && !_busy;
 
-  Future<void> _pick() async {
-    final src = await ref.read(videoPickerProvider)();
-    if (src != null && mounted) setState(() => _source = src);
+  Future<void> _pick(Provider<VideoPicker> from) async {
+    try {
+      final src = await ref.read(from)();
+      if (src != null && mounted) setState(() => _source = src);
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.filmUnavailable)));
+      }
+    }
   }
 
   Future<void> _send() async {
@@ -77,6 +87,7 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
         ayahTo: _surah == null ? null : (to ?? from),
         featuresMinor: _child,
         private: _private,
+        inTalents: _talents && !_private,
       );
       final up = _uploader = repo.uploader(url);
       await up.upload(clip.id, src, onProgress: (sent, total) {
@@ -103,6 +114,7 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
         _surah = null;
         _child = false;
         _consent = false;
+        _talents = true;
         _source = null;
         _progress = null;
         _done = false;
@@ -135,9 +147,9 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
             )
           else ...<Widget>[
             InkWell(
-              key: const Key('post-pick'),
+              key: const Key('post-film'),
               borderRadius: BorderRadius.circular(NafarRadius.card),
-              onTap: _busy ? null : _pick,
+              onTap: _busy ? null : () => _pick(videoCameraProvider),
               child: Container(
                 height: 150,
                 decoration: BoxDecoration(
@@ -146,12 +158,12 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
                 ),
                 child: Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                    Icon(_source == null ? Icons.video_call_outlined : Icons.check_circle,
+                    Icon(_source == null ? Icons.videocam_outlined : Icons.check_circle,
                         color: NafarBrand.gold, size: 40),
                     const SizedBox(height: NafarSpacing.sm),
                     Text(
                       _source == null
-                          ? l10n.postPick
+                          ? l10n.filmTitle
                           : l10n.postPicked((_source!.length / (1024 * 1024)).toStringAsFixed(1)),
                       style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w700),
                     ),
@@ -159,6 +171,28 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: NafarSpacing.sm),
+            Row(children: <Widget>[
+              if (_source != null) ...<Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('post-refilm'),
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: FittedBox(fit: BoxFit.scaleDown, child: Text(l10n.filmAgain)),
+                    onPressed: _busy ? null : () => _pick(videoCameraProvider),
+                  ),
+                ),
+                const SizedBox(width: NafarSpacing.sm),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('post-pick'),
+                  icon: const Icon(Icons.video_library_outlined),
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text(l10n.postPick)),
+                  onPressed: _busy ? null : () => _pick(videoPickerProvider),
+                ),
+              ),
+            ]),
             const SizedBox(height: NafarSpacing.sm),
             Text(l10n.postLimits, style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: NafarSpacing.lg),
@@ -253,6 +287,16 @@ class _PostClipScreenState extends ConsumerState<PostClipScreen> {
               subtitle: Text(_private ? l10n.postPrivateHint : l10n.postPublicHint),
               onChanged: (v) => setState(() => _private = v),
             ),
+            if (!_private)
+              SwitchListTile(
+                key: const Key('post-talents'),
+                contentPadding: EdgeInsets.zero,
+                value: _talents,
+                secondary: const Icon(Icons.star_outline),
+                title: Text(l10n.postInTalents),
+                subtitle: Text(l10n.postInTalentsHint),
+                onChanged: (v) => setState(() => _talents = v),
+              ),
             if (_error != null) WatchErrorText(_error!),
             if (_busy) ...<Widget>[
               LinearProgressIndicator(key: const Key('post-progress'), value: _progress),
@@ -312,6 +356,7 @@ class _MyClipTile extends ConsumerWidget {
       title: Text(clip.title),
       subtitle: Text(<String>[
         label,
+        if (clip.inTalents && !clip.isPrivate) l10n.talentStageTitle,
         if (clip.reference != null) clip.reference!,
         if (clip.statusReason.isNotEmpty) clip.statusReason,
       ].join(' · '), style: TextStyle(color: color)),
@@ -325,6 +370,20 @@ class _MyClipTile extends ConsumerWidget {
             onPressed: () async {
               await ref.read(watchRepositoryProvider).setVisibility(clip.id, private: !clip.isPrivate);
               ref.invalidate(myClipsProvider);
+            },
+          ),
+        if (!clip.isPrivate &&
+            const <ClipStatus>[ClipStatus.processing, ClipStatus.published, ClipStatus.pendingReview]
+                .contains(clip.status))
+          IconButton(
+            key: Key('my-clip-talents-${clip.id}'),
+            tooltip: clip.inTalents ? l10n.clipLeaveTalents : l10n.clipAddTalents,
+            icon: Icon(clip.inTalents ? Icons.star : Icons.star_outline,
+                color: clip.inTalents ? NafarBrand.gold : null),
+            onPressed: () async {
+              await ref.read(watchRepositoryProvider).setInTalents(clip.id, on: !clip.inTalents);
+              ref.invalidate(myClipsProvider);
+              ref.invalidate(talentsPageProvider);
             },
           ),
         IconButton(

@@ -25,6 +25,8 @@ import 'package:nafar/features/watch/presentation/live_stage_screen.dart';
 import 'package:nafar/features/watch/presentation/post_clip_screen.dart';
 import 'package:nafar/features/watch/presentation/recital_screen.dart';
 import 'package:nafar/features/watch/presentation/regie_screen.dart';
+import 'package:nafar/features/watch/presentation/talent_stage_screen.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import 'package:nafar/core/auth/token_storage.dart';
 import 'package:nafar/core/l10n/l10n.dart';
@@ -110,6 +112,32 @@ class FakeWatchRepository extends WatchRepository {
   ChatPage chatValue = const ChatPage(paused: false, slowModeS: 0, messages: <ChatMessage>[]);
 
   FeedFilter? lastFilter;
+
+  @override
+  Future<List<TalentEntry>> talents({DateTime? before}) async => <TalentEntry>[
+        TalentEntry.fromJson(<String, dynamic>{
+          'creator': <String, dynamic>{'user_id': 'u-a', 'display_name': 'Demba Démo', 'region': 'Dakar'},
+          'clips': <dynamic>[_clipJson('a')],
+          'latest_at': '2026-12-22T08:00:00Z',
+        }),
+      ];
+
+  @override
+  Future<(WatchClip, String)> createClip({
+    required String title,
+    required String riwaya,
+    required int length,
+    String description = '',
+    int? surah,
+    int? ayahFrom,
+    int? ayahTo,
+    bool featuresMinor = false,
+    bool private = false,
+    bool inTalents = false,
+  }) async {
+    calls.add('post:$title:talents=$inTalents');
+    throw StateError('no server in tests');
+  }
 
   @override
   Future<List<WatchClip>> feed(
@@ -455,6 +483,66 @@ void main() {
     await tester.tap(find.byKey(const Key('post-consent')));
     await tester.pumpAndSettle();
     expect(tester.widget<ButtonStyleButton>(send).onPressed, isNotNull);
+  });
+
+  testWidgets('a video filmed in the app is added to Talents, unless private', (tester) async {
+    final repo = FakeWatchRepository();
+    var filmed = 0;
+    await _pump(tester, const PostClipScreen(), repo, extra: <Override>[
+      videoCameraProvider.overrideWithValue(() async {
+        filmed++;
+        return _Bytes();
+      }),
+    ]);
+    await tester.tap(find.byKey(const Key('post-film')));
+    await tester.pumpAndSettle();
+    expect(filmed, 1);
+    expect(find.byKey(const Key('post-refilm')), findsOneWidget);
+    final talents = find.byKey(const Key('post-talents'));
+    expect(tester.widget<SwitchListTile>(talents).value, isTrue);
+    await tester.enterText(find.byKey(const Key('post-title')), 'Mon talent');
+    await tester.ensureVisible(find.byKey(const Key('post-private')));
+    await tester.tap(find.byKey(const Key('post-private')));
+    await tester.pumpAndSettle();
+    expect(talents, findsNothing);
+    await tester.tap(find.byKey(const Key('post-private')));
+    await tester.pumpAndSettle();
+    final send = find.byKey(const Key('post-send'));
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(repo.calls, contains('post:Mon talent:talents=true'));
+  });
+
+  testWidgets('a camera that cannot open says so', (tester) async {
+    await _pump(tester, const PostClipScreen(), FakeWatchRepository(), extra: <Override>[
+      videoCameraProvider.overrideWithValue(() async => throw Exception('denied')),
+    ]);
+    await tester.tap(find.byKey(const Key('post-film')));
+    await tester.pump();
+    expect(find.textContaining('La caméra n\'a pas pu'), findsOneWidget);
+  });
+
+  testWidgets('Talents page: people with their videos, in every language', (tester) async {
+    for (final locale in const <Locale>[Locale('fr'), Locale('en'), Locale('wo'), Locale('ar')]) {
+      final repo = FakeWatchRepository();
+      await _pump(tester, const TalentStageScreen(), repo, locale: locale);
+      expect(find.byKey(const Key('talent-u-a')), findsOneWidget);
+      expect(find.text('Demba Démo'), findsOneWidget);
+      expect(find.byKey(const Key('thumb-a')), findsOneWidget);
+      expect(find.byKey(const Key('talent-film')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a filmed video is read piece by piece', (tester) async {
+    await tester.runAsync(() async {
+      final bytes = Uint8List.fromList(List<int>.generate(1000, (i) => i % 251));
+      final src = XFileUploadSource(XFile.fromData(bytes), bytes.length);
+      expect(await src.read(0, 400), bytes.sublist(0, 400));
+      expect(await src.read(800, 400), bytes.sublist(800)); // the last piece is shorter
+    });
   });
 
   testWidgets('feed renders in Wolof and Arabic', (tester) async {
