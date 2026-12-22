@@ -356,6 +356,8 @@ class Recital {
     required this.mySpeakStatus,
     required this.canHost,
     required this.canModerate,
+    bool? canEnd,
+    this.endedByTeam = false,
     required this.simulated,
     this.broadcast = 'phone',
     this.keepReplay = false,
@@ -368,7 +370,7 @@ class Recital {
     this.cohostInvitedMe = false,
     this.myInviteNote = '',
     this.mySurpriseFrom = '',
-  });
+  }) : canEnd = canEnd ?? canHost;
 
   factory Recital.fromJson(Json j) {
     final seat = jStringOrNull(j, 'my_seat');
@@ -401,6 +403,8 @@ class Recital {
       mySpeakStatus: _speakStatus(jStringOrNull(j, 'my_speak_status')),
       canHost: j['can_host'] == true,
       canModerate: j['can_moderate'] == true,
+      canEnd: j['can_end'] is bool ? j['can_end'] as bool : null,
+      endedByTeam: j['ended_by_moderator'] == true,
       simulated: j['simulated'] != false,
       broadcast: jString(j, 'broadcast', 'phone'),
       keepReplay: j['keep_replay'] == true,
@@ -415,6 +419,10 @@ class Recital {
       mySurpriseFrom: jString(j, 'my_surprise_from'),
     );
   }
+
+  /// The host, or the platform's team, who can stop any live.
+  final bool canEnd;
+  final bool endedByTeam;
 
   /// Co-host: runs the régie with the host (shown to everyone once they accept).
   final String? cohostId;
@@ -586,6 +594,8 @@ class AudienceMember {
     required this.region,
     required this.seated,
     required this.isModerator,
+    required this.joinedAt,
+    this.online = false,
   });
 
   factory AudienceMember.fromJson(Json j) => AudienceMember(
@@ -594,6 +604,8 @@ class AudienceMember {
         region: jString(j, 'region'),
         seated: jString(j, 'seat') == 'seated',
         isModerator: j['is_moderator'] == true,
+        joinedAt: jDate(j, 'joined_at') ?? DateTime.fromMillisecondsSinceEpoch(0),
+        online: j['online'] == true,
       );
 
   final String userId;
@@ -601,6 +613,21 @@ class AudienceMember {
   final String region;
   final bool seated;
   final bool isModerator;
+  final DateTime joinedAt;
+
+  /// Has the live open right now.
+  final bool online;
+}
+
+/// Someone the host took out of the live: they cannot come back unless let in again.
+class TakenOut {
+  const TakenOut({required this.userId, required this.displayName});
+
+  factory TakenOut.fromJson(Json j) =>
+      TakenOut(userId: jString(j, 'user_id'), displayName: jString(j, 'display_name'));
+
+  final String userId;
+  final String displayName;
 }
 
 /// Feed filters chosen by the person (all optional).

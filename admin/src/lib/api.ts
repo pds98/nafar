@@ -92,6 +92,56 @@ export interface OverviewOut {
   activity: { id: number; at: string; action: string; actor: string; entity_type: string; entity_id: string }[];
 }
 
+export type LiveState = "on_air" | "upcoming" | "past";
+
+/** AdminLiveOut — one live, whatever its kind (`GET /admin/lives`). */
+export interface AdminLiveOut {
+  kind: "recital" | "room" | "event";
+  id: string;
+  title: string;
+  host_name: string;
+  place: string;
+  event_id: string | null;
+  private: boolean;
+  state: LiveState;
+  cancelled: boolean;
+  late: boolean;
+  ended_by_moderator: boolean;
+  scheduled_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+  seats_taken: number | null;
+  capacity: number | null;
+  here: number | null;
+  can_end: boolean;
+  simulated: boolean;
+}
+
+export interface AdminLivesOut {
+  counts: Record<LiveState, number>;
+  items: AdminLiveOut[];
+}
+
+/** AudienceMemberOut — someone who joined a recital. */
+export interface AudienceMemberOut {
+  user_id: string;
+  display_name: string;
+  region: string;
+  seat: "seated" | "waiting";
+  is_moderator: boolean;
+  joined_at: string;
+  online: boolean;
+}
+
+/** BanOut — someone taken out of a recital. */
+export interface BanOut {
+  user_id: string;
+  display_name: string;
+  reason: string;
+  created_at: string;
+}
+
 /** UserOut */
 export interface UserOut {
   id: string;
@@ -1348,6 +1398,21 @@ export const api = {
 
   /** `GET /admin/overview` — the whole platform at a glance (platform admin; audited). */
   overview: () => request<OverviewOut>("/admin/overview"),
+  /** Every live ever created, by state (platform moderators; audited). */
+  adminLives: (state: LiveState, offset = 0, limit = 50) =>
+    request<AdminLivesOut>(`/admin/lives?state=${state}&offset=${offset}&limit=${limit}`),
+  /** Ends a live on air, or cancels one that has not started. The reason goes to the audit log. */
+  endAnyLive: (l: AdminLiveOut, reason: string) =>
+    request<unknown>(
+      `${l.kind === "recital" ? "/recitals" : l.kind === "room" ? "/connect/lives" : "/live-sessions"}/${enc(l.id)}/end`,
+      { method: "POST", body: l.kind === "event" ? undefined : { reason } },
+    ),
+  recitalAudience: (id: string) => request<AudienceMemberOut[]>(`/recitals/${enc(id)}/audience`),
+  recitalBans: (id: string) => request<BanOut[]>(`/recitals/${enc(id)}/bans`),
+  takeOut: (id: string, userId: string) =>
+    request<BanOut>(`/recitals/${enc(id)}/bans`, { method: "POST", body: { user_id: userId, reason: "" } }),
+  letBack: (id: string, userId: string) =>
+    request<void>(`/recitals/${enc(id)}/bans/${enc(userId)}`, { method: "DELETE" }),
   /** Blocks sign-in and ends every open session of that person. */
   suspendUser: (id: string, reason = "") =>
     request<{ id: string; is_active: boolean }>(`/admin/users/${enc(id)}/suspend`, { method: "POST", body: { reason } }),

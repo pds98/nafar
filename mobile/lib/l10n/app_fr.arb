@@ -1055,7 +1055,6 @@
   "regieAudienceEmpty": "Personne n'est encore entré.",
   "regieInvite": "Inviter à parler",
   "regieMakeModerator": "Nommer modérateur",
-  "regieBlock": "Bloquer",
   "regieModerator": "modérateur",
   "regieSettings": "Réglages",
   "regieCloseEntries": "Fermer les entrées",
@@ -2045,5 +2044,49 @@
   "talentStageFilm": "Filmer mon talent",
   "talentStageEmpty": "Aucune vidéo pour l'instant. Soyez la première voix.",
   "talentStageMore": "Voir plus",
-  "talentStageAuditions": "Concours"
+  "talentStageAuditions": "Concours",
+  "livePeopleTitle": "Personnes dans le live",
+  "livePeopleOnline": "{count, plural, =0{Personne en ligne pour l'instant} =1{1 personne en ligne} other{{count} personnes en ligne}}",
+  "@livePeopleOnline": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "liveOnline": "En ligne",
+  "liveAway": "Pas en ligne",
+  "liveArrived": "{name} a rejoint le live",
+  "@liveArrived": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "liveArrivedMany": "{count, plural, =1{{name} et 1 autre personne ont rejoint} other{{name} et {count} autres ont rejoint}}",
+  "@liveArrivedMany": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "takeOut": "Faire sortir",
+  "takeOutTitle": "Faire sortir {name} ?",
+  "@takeOutTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "takeOutBody": "Cette personne quitte le live tout de suite et ne peut plus y revenir, sauf si vous la laissez revenir.",
+  "takenOutTitle": "Sortis du live",
+  "letBack": "Laisser revenir",
+  "takenOutYou": "L'hôte vous a fait sortir de ce live.",
+  "liveEndedByTeam": "L'équipe NAFAR a terminé ce live."
 }

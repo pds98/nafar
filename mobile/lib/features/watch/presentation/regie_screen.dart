@@ -8,6 +8,7 @@ import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import 'broadcast_panel.dart';
 import 'guest_tile.dart';
+import 'live_people.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
 
@@ -186,12 +187,12 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                           ListTile(
                             key: Key('regie-member-${m.userId}'),
                             contentPadding: EdgeInsets.zero,
-                            leading: InitialsAvatar(m.displayName, size: 36),
+                            leading: PersonAvatar(name: m.displayName, online: m.online),
                             title: Text(m.displayName),
                             subtitle: Text(<String>[
                               if (m.region.isNotEmpty) m.region,
                               if (m.isModerator) l10n.regieModerator,
-                              if (!m.seated) l10n.recitalWaiting,
+                              if (!m.seated) l10n.recitalWaiting else if (m.online) l10n.liveOnline,
                             ].join(' · ')),
                             trailing: m.userId == r.hostId
                                 ? null
@@ -201,7 +202,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                                       'invite' => ctrl.invite(m.userId),
                                       'mod' => ctrl.makeModerator(m.userId),
                                       'cohost' => ctrl.inviteCohost(m.userId),
-                                      _ => ctrl.ban(m.userId),
+                                      _ => confirmTakeOut(context, ctrl, m.userId, m.displayName),
                                     },
                                     itemBuilder: (_) => <PopupMenuEntry<String>>[
                                       if (m.seated && r.speakPolicy != SpeakPolicy.none)
@@ -213,9 +214,10 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                                             key: Key('regie-make-cohost-${m.userId}'),
                                             value: 'cohost',
                                             child: Text(l10n.regieMakeCohost)),
-                                      PopupMenuItem<String>(
+                                      if (canTakeOut(r, m))
+                                        PopupMenuItem<String>(
                                           value: 'ban',
-                                          child: Text(l10n.regieBlock,
+                                          child: Text(l10n.takeOut,
                                               style: const TextStyle(color: NafarColors.danger))),
                                     ],
                                   ),
@@ -378,7 +380,7 @@ class _Controls extends StatelessWidget {
         _ => null,
       };
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-        Text(l10n.recitalEnded, style: Theme.of(context).textTheme.titleMedium),
+        Text(r.endedByTeam ? l10n.liveEndedByTeam : l10n.recitalEnded, style: Theme.of(context).textTheme.titleMedium),
         if (r.keepReplay && r.replayClipId != null)
           Text(l10n.replayPublished, key: const Key('regie-replay'))
         else if (r.keepReplay && replay != null)
@@ -397,15 +399,16 @@ class _Controls extends StatelessWidget {
             ),
           ),
         if (r.status == RecitalStatus.scheduled && r.canHost) const SizedBox(width: NafarSpacing.sm),
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const Key('regie-end'),
-            style: OutlinedButton.styleFrom(foregroundColor: NafarColors.danger),
-            icon: const Icon(Icons.stop_circle_outlined),
-            label: Text(l10n.regieEnd),
-            onPressed: onEnd,
+        if (r.canEnd)
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('regie-end'),
+              style: OutlinedButton.styleFrom(foregroundColor: NafarColors.danger),
+              icon: const Icon(Icons.stop_circle_outlined),
+              label: Text(l10n.regieEnd),
+              onPressed: onEnd,
+            ),
           ),
-        ),
       ]),
       if (r.onAir)
         SwitchListTile(

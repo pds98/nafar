@@ -3255,6 +3255,7 @@
      "live"
     ],
     "summary": "End",
+    "description": "Ends the live, or cancels one that has not started (it then never starts).",
     "operationId": "end_live_sessions__session_id__end_post",
     "security": [
      {
@@ -11624,6 +11625,7 @@
      "recitals"
     ],
     "summary": "Get Recital",
+    "description": "The app asks every few seconds: that is also how the host knows who is there right now.",
     "operationId": "get_recital_recitals__recital_id__get",
     "security": [
      {
@@ -13061,7 +13063,7 @@
      "recitals"
     ],
     "summary": "Ban",
-    "description": "Block someone from this recital: they lose their place (it goes to the next in line).",
+    "description": "Take someone out of this recital: they lose their place (it goes to the next in line), stop\nseeing and hearing it at once, leave the stage, and cannot come back unless they are let in again.",
     "operationId": "ban_recitals__recital_id__bans_post",
     "security": [
      {
@@ -15531,6 +15533,84 @@
     ]
    }
   },
+  "/admin/lives": {
+   "get": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "List Lives",
+    "description": "Every live ever created: on air now, coming up, or over (ended or cancelled).",
+    "operationId": "list_lives_admin_lives_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "state",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "on_air",
+        "upcoming",
+        "past"
+       ],
+       "type": "string",
+       "default": "on_air",
+       "title": "State"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000,
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdminLivesOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/health": {
    "get": {
     "summary": "Health",
@@ -15606,6 +15686,199 @@
      "entity_id"
     ],
     "title": "ActivityItem"
+   },
+   "AdminLiveOut": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "recital",
+       "room",
+       "event"
+      ],
+      "title": "Kind"
+     },
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "host_name": {
+      "type": "string",
+      "title": "Host Name"
+     },
+     "place": {
+      "type": "string",
+      "title": "Place"
+     },
+     "event_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Id"
+     },
+     "private": {
+      "type": "boolean",
+      "title": "Private",
+      "default": false
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "on_air",
+       "upcoming",
+       "past"
+      ],
+      "title": "State"
+     },
+     "cancelled": {
+      "type": "boolean",
+      "title": "Cancelled",
+      "default": false
+     },
+     "late": {
+      "type": "boolean",
+      "title": "Late",
+      "default": false
+     },
+     "ended_by_moderator": {
+      "type": "boolean",
+      "title": "Ended By Moderator",
+      "default": false
+     },
+     "scheduled_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Scheduled At"
+     },
+     "started_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "seats_taken": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seats Taken"
+     },
+     "capacity": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Capacity"
+     },
+     "here": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Here"
+     },
+     "can_end": {
+      "type": "boolean",
+      "title": "Can End"
+     },
+     "simulated": {
+      "type": "boolean",
+      "title": "Simulated"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "id",
+     "title",
+     "host_name",
+     "place",
+     "state",
+     "scheduled_at",
+     "started_at",
+     "ended_at",
+     "created_at",
+     "can_end",
+     "simulated"
+    ],
+    "title": "AdminLiveOut"
+   },
+   "AdminLivesOut": {
+    "properties": {
+     "counts": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "enum": [
+        "on_air",
+        "upcoming",
+        "past"
+       ]
+      },
+      "type": "object",
+      "title": "Counts"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/AdminLiveOut"
+      },
+      "type": "array",
+      "title": "Items"
+     }
+    },
+    "type": "object",
+    "required": [
+     "counts",
+     "items"
+    ],
+    "title": "AdminLivesOut"
    },
    "AdminUserOut": {
     "properties": {
@@ -16419,6 +16692,11 @@
       "type": "string",
       "format": "date-time",
       "title": "Joined At"
+     },
+     "online": {
+      "type": "boolean",
+      "title": "Online",
+      "default": false
      }
     },
     "type": "object",
@@ -22293,6 +22571,16 @@
      "can_moderate": {
       "type": "boolean",
       "title": "Can Moderate"
+     },
+     "can_end": {
+      "type": "boolean",
+      "title": "Can End",
+      "default": false
+     },
+     "ended_by_moderator": {
+      "type": "boolean",
+      "title": "Ended By Moderator",
+      "default": false
      },
      "started_at": {
       "anyOf": [

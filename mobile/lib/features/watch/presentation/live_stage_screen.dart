@@ -16,6 +16,7 @@ import 'live_chat.dart';
 import 'live_join.dart';
 import 'live_keeper.dart';
 import 'live_lights.dart';
+import 'live_people.dart';
 import 'rtc_view.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
@@ -103,6 +104,18 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
     if (fromOthers > 0) _lights.currentState?.burst(fromOthers);
   }
 
+  /// The host took me out: say so, and close the live.
+  void _removed() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(SnackBar(content: Text(context.l10n.takenOutYou)));
+    final route = ModalRoute.of(context);
+    if (route == null || route.isFirst) return;
+    // Any sheet or dialog above the live closes with it.
+    Navigator.of(context)
+      ..popUntil((x) => x == route)
+      ..pop();
+  }
+
   /// The host ends the live for everyone (after a yes), then leaves the screen.
   Future<void> _end() async {
     final l10n = context.l10n;
@@ -123,7 +136,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    await ref.read(onAirProvider.notifier).stop();
+    // The platform's team may end someone else's live: what this phone sends elsewhere goes on.
+    if (ref.read(onAirProvider).sendingTo(widget.recitalId)) await ref.read(onAirProvider.notifier).stop();
     await _ctrl.end();
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -188,6 +202,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
       syncOnAir(ref, id, next);
       // First load only: after a failure the timer tries again, never in a tight loop.
       if (prev?.recital == null && next.recital != null) _watch();
+      if (next.removed && !(prev?.removed ?? false)) _removed();
       if (prev?.recital?.sparkles != next.recital?.sparkles) _othersLights(next.recital);
     });
     final r = s.recital;
@@ -226,7 +241,12 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                           if (hostHere)
                             const Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)
                           else
-                            Text(s.starting ? l10n.liveConnecting : l10n.liveWaitingHost,
+                            Text(
+                                s.removed
+                                    ? l10n.takenOutYou
+                                    : r != null && !r.open
+                                        ? (r.endedByTeam ? l10n.liveEndedByTeam : l10n.recitalEnded)
+                                        : (s.starting ? l10n.liveConnecting : l10n.liveWaitingHost),
                                 key: const Key('live-waiting'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: NafarColors.onStageMuted)),
@@ -273,8 +293,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
                   ),
-                  if (r != null && !(r.canHost && r.onAir)) GlassChip(riwayaLabel(r.riwaya)),
-                  if (r != null && r.canHost && r.onAir) ...<Widget>[
+                  if (r != null && !(r.canEnd && r.onAir)) GlassChip(riwayaLabel(r.riwaya)),
+                  if (r != null && r.canEnd && r.onAir) ...<Widget>[
                     const SizedBox(width: NafarSpacing.sm),
                     FilledButton.icon(
                       key: const Key('live-end'),
@@ -300,6 +320,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                   child: Row(children: <Widget>[
                     LightCount(s.lightCount ?? 0, calm: r.recitationActive),
                     const Spacer(),
+                    if (r.canModerate) LivePeopleChip(recitalId: id),
+                    if (r.canHost || r.isCohost) const SizedBox(width: NafarSpacing.sm),
                     if (r.canHost || r.isCohost)
                       TextButton.icon(
                         key: const Key('live-invite'),
@@ -366,6 +388,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                   ),
                 ),
               ),
+              // Who just came in (the host and moderators).
+              if (r != null && r.canModerate && r.onAir) LiveArrivals(recitalId: id),
               // Chat over the picture.
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.md),

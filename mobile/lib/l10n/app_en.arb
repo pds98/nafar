@@ -618,7 +618,6 @@
   "regieAudienceEmpty": "Nobody has come in yet.",
   "regieInvite": "Invite to speak",
   "regieMakeModerator": "Make moderator",
-  "regieBlock": "Block",
   "regieModerator": "moderator",
   "regieSettings": "Settings",
   "regieCloseEntries": "Close entries",
@@ -1113,5 +1112,18 @@
   "talentStageFilm": "Film my talent",
   "talentStageEmpty": "No videos yet. Be the first voice.",
   "talentStageMore": "See more",
-  "talentStageAuditions": "Competitions"
+  "talentStageAuditions": "Competitions",
+  "livePeopleTitle": "People in the live",
+  "livePeopleOnline": "{count, plural, =0{Nobody online right now} =1{1 person online} other{{count} people online}}",
+  "liveOnline": "Online",
+  "liveAway": "Not online",
+  "liveArrived": "{name} joined the live",
+  "liveArrivedMany": "{count, plural, =1{{name} and 1 other joined} other{{name} and {count} others joined}}",
+  "takeOut": "Remove",
+  "takeOutTitle": "Remove {name}?",
+  "takeOutBody": "This person leaves the live at once and cannot come back unless you let them in again.",
+  "takenOutTitle": "Removed from the live",
+  "letBack": "Let back in",
+  "takenOutYou": "The host removed you from this live.",
+  "liveEndedByTeam": "The NAFAR team ended this live."
 }

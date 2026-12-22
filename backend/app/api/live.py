@@ -294,8 +294,9 @@ def start(session_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
 
 @router.post("/live-sessions/{session_id}/end", response_model=LiveSessionOut)
 def end(session_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Ends the live, or cancels one that has not started (it then never starts)."""
     s = _manage(db, session_id, p)
-    if s.status != LiveStatus.LIVE:
+    if s.status not in (LiveStatus.SCHEDULED, LiveStatus.LIVE):
         raise conflict("bad_status", f"Cannot end a {s.status.value} session")
     now = utcnow()
     s.status, s.ended_at, s.recitation_active = LiveStatus.ENDED, now, False

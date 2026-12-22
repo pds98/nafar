@@ -21,6 +21,12 @@ const ACTIONS: Record<string, string> = {
   "user.registered": "s'est inscrit",
   "users.listed": "a consulté les inscrits",
   "user.suspended": "a suspendu un compte",
+  "recital.ended": "a terminé un live",
+  "recital.banned": "a fait sortir quelqu'un d'un live",
+  "recital.unbanned": "a laissé revenir quelqu'un dans un live",
+  "room_live.ended": "a terminé un live de salon",
+  "live.ended": "a terminé la scène d'un événement",
+  "admin.lives_viewed": "a consulté les lives",
   "user.reactivated": "a réactivé un compte",
   "role.assigned": "a donné un rôle",
   "role.revoked": "a retiré un rôle",
@@ -113,9 +119,9 @@ export default function Cockpit() {
             </Kpi>
             <Kpi label="Dernières 24 h" value={o?.users_24h} href="/users" />
             <Kpi label="7 derniers jours" value={o?.users_7d} href="/users" />
-            <Kpi label="En direct" value={o?.live_now} href="/events" live={!!o?.live_now} />
+            <Kpi label="En direct" value={o?.live_now} href="/lives" live={!!o?.live_now} />
             <Kpi label="Vidéos publiées" value={o?.clips_published} href="/videos" />
-            <Kpi label="Récitals à venir" value={o?.recitals_upcoming} href="/events" />
+            <Kpi label="Récitals à venir" value={o?.recitals_upcoming} href="/lives?etat=upcoming" />
           </section>
 
           <div className="cockpit-grid">

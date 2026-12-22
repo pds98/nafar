@@ -19,7 +19,7 @@ from app.models import (
     RoomLiveStatus,
     utcnow,
 )
-from app.providers.stream import PROVIDER, StreamError
+from app.providers.stream import PROVIDER, StreamError, viewer_tag
 from app.providers.stream import stream as live_stream
 
 log = logging.getLogger("nafar.live")
@@ -51,6 +51,19 @@ def disconnect(provider: str, ref: str | None) -> None:
         live_stream().stop(ref)
     except StreamError as e:
         log.warning("could not disconnect the sender of %s (%s)", ref, e)
+
+
+def cut_viewer(provider: str, live_id, user_id) -> None:
+    """Someone taken out of a live stops seeing and hearing it at once, whatever their app does:
+    their links are refused and their WebRTC sessions closed (best effort, after the commit)."""
+    tag = viewer_tag(live_id, user_id)
+    live_counters.cut(tag)
+    if provider != PROVIDER or get_settings().streaming_simulated:
+        return
+    try:
+        live_stream().cut_viewer(tag)
+    except StreamError as e:
+        log.warning("could not close the sessions of a viewer of %s (%s)", live_id, e)
 
 
 def purge_live_inputs(db: Session, limit: int = 20) -> int:

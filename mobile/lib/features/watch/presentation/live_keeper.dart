@@ -14,8 +14,13 @@ import 'rtc_view.dart';
 void syncOnAir(WidgetRef ref, String recitalId, RecitalViewState s) {
   final air = ref.read(onAirProvider);
   final r = s.recital;
-  if (!air.sendingTo(recitalId) || r == null) return;
+  if (!air.sendingTo(recitalId)) return;
   final ctrl = ref.read(onAirProvider.notifier);
+  if (s.removed) {
+    unawaited(ctrl.stop()); // taken out of the live while on stage
+    return;
+  }
+  if (r == null) return;
   if (!r.onAir) {
     unawaited(ctrl.stop());
     return;

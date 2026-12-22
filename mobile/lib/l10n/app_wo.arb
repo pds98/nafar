@@ -605,7 +605,6 @@
   "regieAudienceEmpty": "Kenn duggagul.",
   "regieInvite": "Woo ko mu wax",
   "regieMakeModerator": "Def ko modérateur",
-  "regieBlock": "Tere",
   "regieModerator": "modérateur",
   "regieSettings": "Réglage yi",
   "regieCloseEntries": "Tëj bunt bi",
@@ -1100,5 +1099,18 @@
   "talentStageFilm": "Filme sama talent",
   "talentStageEmpty": "Amagul widewo. Nekkal baat bu njëkk bi.",
   "talentStageMore": "Gis yeneen",
-  "talentStageAuditions": "Joŋante"
+  "talentStageAuditions": "Joŋante",
+  "livePeopleTitle": "Ñi nekk ci live bi",
+  "livePeopleOnline": "{count, plural, =0{Kenn nekkul ci live bi leegi} other{{count} nit ñu ngi ci live bi}}",
+  "liveOnline": "Mu ngi fi",
+  "liveAway": "Nekku fi leegi",
+  "liveArrived": "{name} dugg na ci live bi",
+  "liveArrivedMany": "{count, plural, other{{name} ak yeneen {count} dugg nañu}}",
+  "takeOut": "Génne ko",
+  "takeOutTitle": "Génne {name}?",
+  "takeOutBody": "Kooku dina génn live bi léegi te du mëna dellusi, fileek mayoo ko mu dellusi.",
+  "takenOutTitle": "Ñi génn ci live bi",
+  "letBack": "May ko mu dellusi",
+  "takenOutYou": "Boroom live bi génne na la.",
+  "liveEndedByTeam": "Ekipu NAFAR jeexal na live bi."
 }

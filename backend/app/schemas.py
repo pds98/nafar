@@ -1614,6 +1614,8 @@ class RecitalOut(BaseModel):
     my_speak_status: SpeakStatus | None
     can_host: bool
     can_moderate: bool
+    can_end: bool = False  # the host, or the platform's moderators
+    ended_by_moderator: bool = False
     started_at: datetime | None
     ended_at: datetime | None
     simulated: bool
@@ -1729,6 +1731,7 @@ class AudienceMemberOut(BaseModel):
     seat: SeatState
     is_moderator: bool
     joined_at: datetime
+    online: bool = False  # has the live open right now
 
 
 class RecitalUserIn(BaseModel):
