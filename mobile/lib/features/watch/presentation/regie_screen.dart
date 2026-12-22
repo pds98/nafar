@@ -7,6 +7,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import 'broadcast_panel.dart';
+import 'guest_tile.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
 
@@ -77,7 +78,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         if (r.status == RecitalStatus.live) const LiveBadge(),
                       ]),
                       const SizedBox(height: NafarSpacing.md),
-                      _Stats(recital: r),
+                      _Stats(recital: r, lights: r.onAir ? s.lightCount : null),
                       if (r.open) ...<Widget>[
                         const SizedBox(height: NafarSpacing.md),
                         Row(children: <Widget>[
@@ -110,6 +111,22 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         onEnd: () => _confirmEnd(ctrl),
                         onRecitation: ctrl.setRecitation,
                       ),
+                      // The host sees the guests here too (their sound goes on everywhere).
+                      if (r.onAir && s.onStage.any((x) => !x.isMe)) ...<Widget>[
+                        const SizedBox(height: NafarSpacing.md),
+                        SizedBox(
+                          key: const Key('regie-guests'),
+                          height: 144,
+                          child: ListView(scrollDirection: Axis.horizontal, children: <Widget>[
+                            for (final sp in s.onStage)
+                              if (!sp.isMe)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(end: NafarSpacing.sm),
+                                  child: GuestTile(sp, recitalId: r.id, key: Key('regie-tile-${sp.id}')),
+                                ),
+                          ]),
+                        ),
+                      ],
                       if (r.onAir && r.canHost) BroadcastPanel(key: ValueKey<String>('bp-${r.id}'), recital: r),
                       if (r.open) _MainStage(state: s, ctrl: ctrl),
                       _Section(title: l10n.regieRequests, count: s.requests.length),
@@ -302,9 +319,12 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
 }
 
 class _Stats extends StatelessWidget {
-  const _Stats({required this.recital});
+  const _Stats({required this.recital, this.lights});
 
   final Recital recital;
+
+  /// Lights received while on air.
+  final int? lights;
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +353,7 @@ class _Stats extends StatelessWidget {
       const SizedBox(width: NafarSpacing.sm),
       cell('${r.waiting ?? 0}', l10n.regieWaitingLabel),
       const SizedBox(width: NafarSpacing.sm),
-      cell('${r.lights ?? 0}', l10n.recitalLight),
+      cell('${lights ?? r.lights ?? 0}', l10n.liveLightsReceived, key: const Key('regie-lights')),
     ]);
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/on_air.dart';
+import 'live_keeper.dart';
 import 'live_stage_screen.dart';
 import 'rtc_view.dart';
 
@@ -144,16 +145,21 @@ const recitalGradientBubble = LinearGradient(
   colors: <Color>[NafarBrand.emerald, NafarBrand.navy],
 );
 
-/// Puts [OnAirBubble] over every screen of the app.
-class OnAirLayer extends StatelessWidget {
+/// Puts [OnAirBubble] over every screen of the app, and keeps the live heard on all of them.
+class OnAirLayer extends ConsumerWidget {
   const OnAirLayer({super.key, required this.navigatorKey, required this.child});
 
   final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Stack(children: <Widget>[
-        Positioned.fill(child: child),
-        OnAirBubble(navigatorKey: navigatorKey),
-      ]);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final air = ref.watch(onAirProvider);
+    final live = air.sending ? air.recitalId : ref.watch(stageOpenProvider) ?? ref.watch(recitalOpenProvider);
+    return Stack(children: <Widget>[
+      Positioned.fill(child: child),
+      if (live != null) LiveKeeper(key: ValueKey<String>('live-keeper-$live'), recitalId: live),
+      OnAirBubble(navigatorKey: navigatorKey),
+    ]);
+  }
 }

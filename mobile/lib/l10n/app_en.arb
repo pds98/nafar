@@ -1083,6 +1083,8 @@
   "liveKeepGoing": "Keep going",
   "liveEndedForAll": "The live has ended. Thank you!",
   "liveHostTag": "Host",
+  "liveReconnecting": "Connection lost: putting you back on air…",
+  "liveLightsReceived": "lights",
   "liveSendLight": "Send lights",
   "liveLightsHint": "Tap as much as you like: your lights twinkle on everyone's screen.",
   "liveJoinAsk": "Ask to join",

@@ -11,33 +11,14 @@ import '../../../core/theme/tokens.dart';
 import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
-import '../data/webrtc_live.dart';
+import 'guest_tile.dart';
 import 'live_chat.dart';
 import 'live_join.dart';
+import 'live_keeper.dart';
 import 'live_lights.dart';
 import 'rtc_view.dart';
+import 'share_invite.dart';
 import 'watch_widgets.dart';
-
-/// Keeps what this phone sends in step with the recital: the end of the live, leaving the stage,
-/// or a microphone the host turned off stops or mutes the sender.
-void syncOnAir(WidgetRef ref, String recitalId, RecitalViewState s) {
-  final air = ref.read(onAirProvider);
-  final r = s.recital;
-  if (!air.sendingTo(recitalId) || r == null) return;
-  final ctrl = ref.read(onAirProvider.notifier);
-  if (!r.onAir) {
-    unawaited(ctrl.stop());
-    return;
-  }
-  if (air.asGuest) {
-    final me = s.onStage.where((x) => x.isMe).firstOrNull;
-    if (r.mySpeakStatus != SpeakStatus.onStage) {
-      unawaited(ctrl.stop());
-    } else if (me != null && me.muted && !air.muted) {
-      unawaited(ctrl.setMuted(true));
-    }
-  }
-}
 
 /// The live in full screen, like TikTok or Twitch: the host's picture fills the phone, guests
 /// on stage in tiles, the chat over the picture. For the host (their own camera), a guest
@@ -311,6 +292,29 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                   ],
                 ]),
               ),
+              // The lights received so far (like the hearts of TikTok), and the host's Invite button,
+              // so that nobody has to leave the picture to bring a guest in.
+              if (r != null && r.onAir)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(NafarSpacing.md, NafarSpacing.xs, NafarSpacing.sm, 0),
+                  child: Row(children: <Widget>[
+                    LightCount(s.lightCount ?? 0, calm: r.recitationActive),
+                    const Spacer(),
+                    if (r.canHost || r.isCohost)
+                      TextButton.icon(
+                        key: const Key('live-invite'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: NafarBrand.ivory,
+                          backgroundColor: const Color(0x66081A24),
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                        label: Text(l10n.inviteAction),
+                        onPressed: () => inviteToRecital(context, ref, r),
+                      ),
+                  ]),
+                ),
               if (r != null && r.canModerate && r.onAir && s.requests.any((x) => x.status == SpeakStatus.pending))
                 Padding(
                   padding: const EdgeInsets.only(top: NafarSpacing.sm),
@@ -330,7 +334,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               if (hostHere || guestHere)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.md, vertical: NafarSpacing.xs),
-                  child: Text(l10n.liveStillOnAir,
+                  child: Text(air.reconnecting ? l10n.liveReconnecting : l10n.liveStillOnAir,
+                      key: Key(air.reconnecting ? 'live-reconnecting' : 'live-still-on-air'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12)),
                 ),
@@ -346,7 +351,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: NafarSpacing.sm),
                             child: sp.isMe
-                                ? _Tile(
+                                ? StageTile(
                                     key: Key('live-tile-${sp.id}'),
                                     name: l10n.liveYou,
                                     stream: guestHere && air.camera ? pub.preview : null,
@@ -354,7 +359,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                                     muted: air.muted || sp.muted,
                                     soundOnly: !sp.showsCamera,
                                   )
-                                : _GuestTile(sp, key: Key('live-tile-${sp.id}')),
+                                : GuestTile(sp, recitalId: id, key: Key('live-tile-${sp.id}')),
                           ),
                       ]),
                     ),
@@ -439,6 +444,14 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                     LightButton(onTap: _sendLight, lit: r.litByMe),
                 ]),
               ),
+              // The host invites me on stage while I am watching: answer here, over the picture.
+              if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.invited)
+                _StageInvite(
+                  host: r.hostName,
+                  onAccept: _ctrl.acceptInvitation,
+                  onAcceptChild: () => _ctrl.acceptInvitation(forMinor: true),
+                  onDecline: _ctrl.stopSpeaking,
+                ),
               if (iAmOnStage && r != null && r.onAir)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(NafarSpacing.md, 0, NafarSpacing.md, NafarSpacing.sm),
@@ -472,139 +485,58 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   }
 }
 
-/// A small picture of someone on stage. A child, or someone sound only: their name, never a picture.
-class _Tile extends StatelessWidget {
-  const _Tile({
-    super.key,
-    required this.name,
-    required this.stream,
-    required this.muted,
-    required this.soundOnly,
-    this.mirror = false,
+/// The host's invitation to come on stage, over the live.
+class _StageInvite extends StatelessWidget {
+  const _StageInvite({
+    required this.host,
+    required this.onAccept,
+    required this.onAcceptChild,
+    required this.onDecline,
   });
 
-  final String name;
-  final MediaStream? stream;
-  final bool muted;
-  final bool soundOnly;
-  final bool mirror;
+  final String host;
+  final VoidCallback onAccept;
+  final VoidCallback onAcceptChild;
+  final VoidCallback onDecline;
 
   @override
   Widget build(BuildContext context) {
-    final stream = this.stream;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        width: 104,
-        height: 144,
-        child: Stack(children: <Widget>[
-          Positioned.fill(
-            child: stream != null && !soundOnly
-                ? RtcStreamView(stream, mirror: mirror)
-                : ColoredBox(
-                    color: NafarColors.stageSurface,
-                    child: Center(child: InitialsAvatar(name, size: 52)),
-                  ),
+    final l10n = context.l10n;
+    return Container(
+      key: const Key('live-stage-invite'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(NafarSpacing.md, 0, NafarSpacing.md, NafarSpacing.sm),
+      padding: const EdgeInsets.all(NafarSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xCC081A24),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: NafarBrand.gold),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: <Widget>[
+        Text(l10n.stageInviteTitle(host),
+            style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
+        const SizedBox(height: NafarSpacing.sm),
+        Wrap(spacing: NafarSpacing.sm, children: <Widget>[
+          FilledButton(
+            key: const Key('live-stage-accept'),
+            style: FilledButton.styleFrom(backgroundColor: NafarBrand.gold, foregroundColor: NafarColors.stage),
+            onPressed: onAccept,
+            child: Text(l10n.recitalAcceptInvite),
           ),
-          Positioned(
-            left: 6,
-            right: 6,
-            bottom: 6,
-            child: Row(children: <Widget>[
-              if (muted) const Icon(Icons.mic_off, size: 14, color: NafarBrand.goldLight),
-              if (soundOnly) const Icon(Icons.videocam_off, size: 14, color: NafarBrand.goldLight),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: NafarBrand.ivory,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        shadows: <Shadow>[Shadow(blurRadius: 4)])),
-              ),
-            ]),
+          TextButton(
+            key: const Key('live-stage-accept-child'),
+            style: TextButton.styleFrom(foregroundColor: NafarBrand.ivory),
+            onPressed: onAcceptChild,
+            child: Text(l10n.stageInviteChild),
+          ),
+          TextButton(
+            key: const Key('live-stage-decline'),
+            style: TextButton.styleFrom(foregroundColor: NafarColors.onStageMuted),
+            onPressed: onDecline,
+            child: Text(l10n.cohostDecline),
           ),
         ]),
-      ),
-    );
-  }
-}
-
-/// A guest on stage, seen and heard by everyone inside: plays their own WebRTC stream, and tries
-/// again while they are not sending yet.
-class _GuestTile extends ConsumerStatefulWidget {
-  const _GuestTile(this.speaker, {super.key});
-  final Speaker speaker;
-
-  @override
-  ConsumerState<_GuestTile> createState() => _GuestTileState();
-}
-
-class _GuestTileState extends ConsumerState<_GuestTile> {
-  late final WhepViewer _viewer = ref.read(guestViewerProvider(widget.speaker.id));
-  StreamSubscription<Object>? _errors;
-  Timer? _retry;
-  String? _playing;
-
-  @override
-  void initState() {
-    super.initState();
-    _errors = _viewer.errors.listen((_) => _later());
-    unawaited(_connect());
-  }
-
-  @override
-  void didUpdateWidget(_GuestTile old) {
-    super.didUpdateWidget(old);
-    if (widget.speaker.whepUrl != null && _playing == null) unawaited(_connect());
-  }
-
-  void _later() {
-    _playing = null;
-    _retry?.cancel();
-    _retry = Timer(const Duration(seconds: 3), () => unawaited(_connect()));
-  }
-
-  Future<void> _connect() async {
-    final url = widget.speaker.whepUrl;
-    if (url == null || !mounted || _playing != null) return;
-    _playing = url;
-    try {
-      await _viewer.play(url);
-      if (!mounted) return;
-      if (_viewer.remote == null) {
-        _later(); // not sending yet
-      } else {
-        setState(() {});
-      }
-    } on Object {
-      if (mounted) _later();
-    }
-  }
-
-  @override
-  void dispose() {
-    _retry?.cancel();
-    unawaited(_errors?.cancel());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.watch(guestViewerProvider(widget.speaker.id)); // keeps the player while shown
-    final sp = widget.speaker;
-    final remote = _viewer.remote;
-    // The host turned the guest's microphone off: nobody hears them.
-    for (final t in remote?.getAudioTracks() ?? const []) {
-      t.enabled = !sp.muted;
-    }
-    return _Tile(
-      name: sp.displayName,
-      stream: remote,
-      muted: sp.muted,
-      soundOnly: !sp.showsCamera,
+      ]),
     );
   }
 }

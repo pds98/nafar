@@ -1083,6 +1083,8 @@
   "liveKeepGoing": "متابعة",
   "liveEndedForAll": "انتهى البث. شكرًا!",
   "liveHostTag": "المضيف",
+  "liveReconnecting": "انقطع الاتصال: نعيدك إلى البث…",
+  "liveLightsReceived": "أنوار",
   "liveSendLight": "أرسل أنوارًا",
   "liveLightsHint": "المس كما تشاء: أنوارك تتلألأ على شاشة الجميع.",
   "liveJoinAsk": "طلب الانضمام",
