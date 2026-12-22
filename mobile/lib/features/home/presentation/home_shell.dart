@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../watch/data/watch_repository.dart' show videoCameraProvider;
 
 /// Bottom-navigation shell: Accueil (videos, search, +) · Live · Coran · Communauté · Moi.
 ///
@@ -80,6 +82,20 @@ class HomeShell extends StatelessWidget {
   }
 }
 
+/// Opens the camera at once (a browser only allows it straight from the tap), then the page to
+/// describe the video and add it to Talents. Nothing happens when the person cancels. If the camera
+/// cannot open, the page still does: a video can be chosen there.
+Future<void> filmThenPost(BuildContext context) async {
+  final film = ProviderScope.containerOf(context, listen: false).read(videoCameraProvider);
+  try {
+    final video = await film();
+    if (video == null || !context.mounted) return;
+    await context.push(Routes.watchPost, extra: video);
+  } on Exception {
+    if (context.mounted) await context.push(Routes.watchPost);
+  }
+}
+
 /// The "+" button: post a recitation video or start a recital.
 Future<void> showCreateSheet(BuildContext context) => showModalBottomSheet<void>(
       context: context,
@@ -97,8 +113,19 @@ Future<void> showCreateSheet(BuildContext context) => showModalBottomSheet<void>
                 NafarSpacing.gutter, 0, NafarSpacing.gutter, NafarSpacing.lg),
             child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
               _CreateChoice(
+                key: const Key('create-film'),
+                icon: Icons.videocam_outlined,
+                title: l10n.filmTitle,
+                subtitle: l10n.filmHint,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  filmThenPost(context);
+                },
+              ),
+              const SizedBox(height: NafarSpacing.sm),
+              _CreateChoice(
                 key: const Key('create-video'),
-                icon: Icons.video_call_outlined,
+                icon: Icons.video_library_outlined,
                 title: l10n.createVideo,
                 subtitle: l10n.createVideoHint,
                 onTap: () => open(Routes.watchPost),

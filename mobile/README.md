@@ -50,6 +50,8 @@ flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=ht
 ```
 
 Notes plateforme :
+- Filmer une vidéo : ajouter `NSCameraUsageDescription` + `NSMicrophoneUsageDescription` (iOS, Info.plist) ;
+  rien à ajouter sur Android.
 - Assistant vocal (« Apprendre l'islam ») : après `flutter create`, ajouter `RECORD_AUDIO` (Android) et
   `NSMicrophoneUsageDescription` + `NSSpeechRecognitionUsageDescription` (iOS, Info.plist).
 - Android en HTTP clair (dev) : ajouter `android:usesCleartextTraffic="true"`

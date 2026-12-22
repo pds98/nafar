@@ -1435,6 +1435,7 @@ class ClipIn(BaseModel):
     features_minor: bool = False
     consent: ConsentIn | None = None  # required when a child appears: parent, guardian or teacher
     private: bool = False  # kept for the author only (no review); can be made public later
+    in_talents: bool = False  # also shown on the Talents page once published
 
     @model_validator(mode="after")
     def _ayahs(self):
@@ -1447,6 +1448,10 @@ class ClipIn(BaseModel):
 
 class ClipVisibilityIn(BaseModel):
     private: bool
+
+
+class ClipTalentsIn(BaseModel):
+    in_talents: bool
 
 
 class QuotaOut(BaseModel):
@@ -1490,6 +1495,7 @@ class ClipOut(BaseModel):
     recital_id: uuid.UUID | None = None  # the replay (or a highlight) of this recital
     kind: Literal["upload", "replay", "highlight"] = "upload"
     private: bool = False
+    in_talents: bool = False
 
 
 class ClipCreatedOut(BaseModel):
@@ -1536,6 +1542,14 @@ class CreatorOut(BaseModel):
     clips: int
     following: bool
     is_me: bool
+
+
+class TalentOut(BaseModel):
+    """A person on the Talents page, with their latest talent videos."""
+
+    creator: CreatorOut
+    clips: list[ClipOut]
+    latest_at: datetime  # pass the last one as `before` for the next page
 
 
 class CreatorUpdateIn(BaseModel):

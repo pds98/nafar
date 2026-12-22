@@ -9860,6 +9860,65 @@
     }
    }
   },
+  "/watch/clips/{clip_id}/talents": {
+   "put": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Set In Talents",
+    "description": "The author adds their video to the Talents page, or takes it off (it stays in the feed).",
+    "operationId": "set_in_talents_watch_clips__clip_id__talents_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClipTalentsIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ClipOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/watch/clips": {
    "post": {
     "tags": [
@@ -11303,6 +11362,66 @@
     "responses": {
      "204": {
       "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/watch/talents": {
+   "get": {
+    "tags": [
+     "watch"
+    ],
+    "summary": "Talents Page",
+    "description": "People who put videos in Talents, the latest video first (never by popularity).\n`before` pages backwards.",
+    "operationId": "talents_page_watch_talents_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "format": "date-time"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TalentOut"
+         },
+         "title": "Response Talents Page Watch Talents Get"
+        }
+       }
+      }
      },
      "422": {
       "description": "Validation Error",
@@ -16814,6 +16933,11 @@
       "type": "boolean",
       "title": "Private",
       "default": false
+     },
+     "in_talents": {
+      "type": "boolean",
+      "title": "In Talents",
+      "default": false
      }
     },
     "type": "object",
@@ -17022,6 +17146,11 @@
       "type": "boolean",
       "title": "Private",
       "default": false
+     },
+     "in_talents": {
+      "type": "boolean",
+      "title": "In Talents",
+      "default": false
      }
     },
     "type": "object",
@@ -17112,6 +17241,19 @@
      "removed"
     ],
     "title": "ClipStatus"
+   },
+   "ClipTalentsIn": {
+    "properties": {
+     "in_talents": {
+      "type": "boolean",
+      "title": "In Talents"
+     }
+    },
+    "type": "object",
+    "required": [
+     "in_talents"
+    ],
+    "title": "ClipTalentsIn"
    },
    "ClipVisibilityIn": {
     "properties": {
@@ -24475,6 +24617,33 @@
      "user_id"
     ],
     "title": "SurpriseIn"
+   },
+   "TalentOut": {
+    "properties": {
+     "creator": {
+      "$ref": "#/components/schemas/CreatorOut"
+     },
+     "clips": {
+      "items": {
+       "$ref": "#/components/schemas/ClipOut"
+      },
+      "type": "array",
+      "title": "Clips"
+     },
+     "latest_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Latest At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "creator",
+     "clips",
+     "latest_at"
+    ],
+    "title": "TalentOut",
+    "description": "A person on the Talents page, with their latest talent videos."
    },
    "TeacherProfileIn": {
     "properties": {

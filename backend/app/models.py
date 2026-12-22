@@ -1492,6 +1492,8 @@ class Clip(Base):
     consent_text_version: Mapped[str | None] = mapped_column(String(20))
     # The author's choice: private videos are kept for themselves; public ones are reviewed, then published.
     private: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # The author's choice: also shown on the Talents page (once published), under their name.
+    in_talents: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Set for the replay of a recital (imported by the worker, reviewed like any video).
     recital_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recitals.id", ondelete="SET NULL"), index=True)
     kind: Mapped[str] = mapped_column(String(12), default="upload")  # upload | replay | highlight

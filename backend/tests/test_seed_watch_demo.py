@@ -28,9 +28,9 @@ def test_seed_fills_feed_and_live(client, monkeypatch):
     feed = client.get("/watch/feed", headers=viewer.h).json()
     assert len(feed) == len(seed_watch_demo.CLIPS)
     assert all(c["title"].endswith("(démo)") for c in feed)
-    child = next(c for c in feed if c["features_minor"])
-    assert child["audio_only"] and child["poster_url"] is None
-    assert all(c["poster_url"] for c in feed if not c["features_minor"])
+    assert all(c["poster_url"] and c["in_talents"] and not c["features_minor"] for c in feed)
+    talents = client.get("/watch/talents", headers=viewer.h).json()
+    assert sum(len(t["clips"]) for t in talents) == len(seed_watch_demo.CLIPS)
 
     assert client.get("/recitals", headers=viewer.h).json() == []  # Live: only recitals real people create
 
@@ -38,6 +38,28 @@ def test_seed_fills_feed_and_live(client, monkeypatch):
     assert len(tours) == 1 and len(tours[0]["stops"]) == len(seed_watch_demo.TOUR_STOPS)
     named = [t["display_name"] for s in tours[0]["stops"] for t in s["talents"]]
     assert named == ["Aïssatou Ba (démo)", "Moussa Diop (démo)"]  # verified talents only
+
+
+def test_older_demo_is_replaced_by_the_examples(client, monkeypatch):
+    from app.models import ClipStatus, Riwaya, User, utcnow
+
+    monkeypatch.setattr(seed_watch_demo, "SECONDS", 4)
+    assert seed_watch_demo.main() == 0
+    real = member(client, "Vraie personne")
+    examples = {c[0] for c in seed_watch_demo.CLIPS}
+    with SessionLocal() as db:  # what an older demo left: other titles, by the demo accounts
+        for c in db.scalars(select(Clip)).all():
+            c.title = f"Couleurs {c.surah} (démo)"
+        demo = db.scalars(select(User).where(User.email == "talent1@demo.nafar.test")).one()
+        assert demo.id != real.id
+        db.add(Clip(author_id=real.id, title="Ma vidéo (démo)", riwaya=Riwaya.HAFS, upload_length=1,
+                    status=ClipStatus.PUBLISHED, published_at=utcnow()))
+        db.commit()
+    assert seed_watch_demo.main() == 0
+    feed = client.get("/watch/feed", headers=real.h).json()
+    assert {c["title"] for c in feed} == examples | {"Ma vidéo (démo)"}  # a real person's video is kept
+    cols = client.get("/watch/collections", headers=real.h).json()
+    assert len(cols) == 1 and cols[0]["clips"] >= len(examples)
 
 
 def test_demo_videos_are_silent(client, monkeypatch):

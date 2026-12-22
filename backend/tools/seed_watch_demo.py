@@ -6,9 +6,10 @@
 
 What it adds, once (it does nothing if the demo is already there):
   - four FICTIONAL talents, marked "(démo)". Nobody can sign in with these accounts;
-  - eight short videos: soft moving colours and silence. No face, no voice,
-    no Quranic text: a real recitation only ever comes from a real person;
-  - one of them is marked "a child recites", so it is sound only, as the rules require;
+  - three example videos: a slow move into an illustration, and silence. No face, no voice, no
+    Quranic text in the picture: a real recitation only ever comes from a real person. They stay in
+    the feed and on the Talents page, after the videos real people post;
+  - an older demo (eight videos of moving colours) is replaced by these three;
   - no recital: Live only shows the recitals real people create.
 The videos go through the same processing as real uploads (ffmpeg, then storage).
 """
@@ -22,7 +23,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from app.api.connect import CONSENT_TEXT_VERSION, RULES_VERSION
+from app.api.connect import RULES_VERSION
 from app.db import SessionLocal
 from app.models import (
     Clip,
@@ -46,7 +47,7 @@ from app.models import (
 )
 from app.providers.storage import storage
 from app.security import hash_password
-from app.services.clips import process_pending_clips, raw_relpath
+from app.services.clips import delete_clip_files, process_pending_clips, raw_relpath
 from app.services.media import abs_path
 
 MARK = "(démo)"
@@ -64,32 +65,50 @@ TALENTS = [
     ("talent4@demo.nafar.test", "Mariama Ndiaye (démo)", "Montréal", "CA", False, "", "Diaspora, compte fictif."),
 ]
 
-# title, talent index, riwaya, surah, ayah from, ayah to, a child recites, colours
+PICTURES = Path(__file__).parent / "demo"  # illustrations made for NAFAR: nobody recognisable, no child
+
+# title, talent index, riwaya, surah, ayah from, ayah to, picture, description
 CLIPS = [
-    ("Al-Mulk, début (démo)", 0, Riwaya.HAFS, 67, 1, 5, False, ("073B32", "C9A45C")),
-    ("Ya-Sin, premiers versets (démo)", 1, Riwaya.HAFS, 36, 1, 12, False, ("081A24", "0A4A3F")),
-    ("Ar-Rahman (démo)", 2, Riwaya.WARSH, 55, 1, 13, False, ("0A4A3F", "E2C68B")),
-    ("Al-Fatiha, enfant de daara (démo)", 0, Riwaya.HAFS, 1, 1, 7, True, ("073B32", "081A24")),
-    ("Al-Kahf, soirée (démo)", 3, Riwaya.HAFS, 18, 1, 10, False, ("081A24", "C9A45C")),
-    ("Al-Ikhlas (démo)", 1, Riwaya.HAFS, 112, 1, 4, False, ("C9A45C", "073B32")),
-    ("Al-Waqi'a (démo)", 2, Riwaya.WARSH, 56, 1, 16, False, ("0A4A3F", "081A24")),
-    ("Ad-Duha (démo)", 3, Riwaya.HAFS, 93, 1, 11, False, ("073B32", "DCE9E1")),
+    ("Al-Fatiha, récitation du soir (démo)", 0, Riwaya.HAFS, 1, 1, 7, "reciter.jpg",
+     "Exemple : un récitant seul face au micro, filmé de dos."),
+    ("Al-Ikhlas, un matin à la daara (démo)", 1, Riwaya.HAFS, 112, 1, 4, "daara.jpg",
+     "Exemple : les tablettes de la daara, avant la leçon."),
+    ("Ad-Duha, veillée sous le grand arbre (démo)", 3, Riwaya.HAFS, 93, 1, 11, "gathering.jpg",
+     "Exemple : une veillée de récitation, tout le quartier réuni."),
 ]
 
 
-def _make_video(path, colours: tuple[str, str]) -> int:
-    """Moving colours + silence (no voice, no noise). Returns the file size."""
+def _make_video(path, picture: Path) -> int:
+    """A slow move into a picture + silence (no voice, no noise). Returns the file size."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    c0, c1 = colours
-    seconds = SECONDS
+    seconds, fps = SECONDS, 24
+    zoom = (f"scale=1440:2560,zoompan=z='1+0.12*on/{seconds * fps}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2'"
+            f":d={seconds * fps}:s=720x1280:fps={fps}")
     subprocess.run([
-        "ffmpeg", "-nostdin", "-v", "error", "-y",
-        "-f", "lavfi", "-i", f"gradients=s=720x1280:c0=0x{c0}:c1=0x{c1}:speed=0.015:d={seconds}:r=24",
-        "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={seconds}",
+        "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(picture),
+        "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={seconds}", "-vf", zoom,
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-c:a", "aac", "-shortest",
         "-f", "mp4", str(path),
     ], check=True, timeout=300)
     return path.stat().st_size
+
+
+def _demo_clips(db) -> list[Clip]:
+    """The demo videos still there. Only the demo accounts' own: never a real person's video."""
+    authors = select(User.id).where(User.email.like("%@demo.nafar.test"))
+    return list(db.scalars(select(Clip).where(Clip.author_id.in_(authors), Clip.title.like(f"%{MARK}"),
+                                              Clip.status != ClipStatus.REMOVED)).all())
+
+
+def _remove_older_clips(db) -> int:
+    """Older demos had eight videos of moving colours: the three examples replace them."""
+    titles = {c[0] for c in CLIPS}
+    old = [c for c in _demo_clips(db) if c.title not in titles]
+    for clip in old:
+        clip.status, clip.status_reason = ClipStatus.REMOVED, "older_demo"
+        delete_clip_files(db, clip)
+    db.commit()
+    return len(old)
 
 
 def _silence(db) -> int:
@@ -160,15 +179,19 @@ SELECTION_TITLE = f"Coups de cœur de l'équipe {MARK}"
 
 def _selection(db) -> None:
     """One team selection with the published demo videos (added once, also on an older demo)."""
-    if db.scalars(select(ClipCollection).where(ClipCollection.title == SELECTION_TITLE)).first():
+    col = db.scalars(select(ClipCollection).where(ClipCollection.title == SELECTION_TITLE)).first()
+    if col is not None and db.scalars(select(ClipCollectionItem.clip_id).join(
+            Clip, Clip.id == ClipCollectionItem.clip_id).where(
+            ClipCollectionItem.collection_id == col.id, Clip.status == ClipStatus.PUBLISHED)).first():
         return
     clips = db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"), Clip.status == ClipStatus.PUBLISHED)
                        .order_by(Clip.published_at.desc())).all()
     if not clips:
         return
-    col = ClipCollection(title=SELECTION_TITLE, description="Sélection de démonstration (vidéos fictives).")
-    db.add(col)
-    db.flush()
+    if col is None:
+        col = ClipCollection(title=SELECTION_TITLE, description="Sélection de démonstration (vidéos fictives).")
+        db.add(col)
+        db.flush()
     db.add_all(ClipCollectionItem(collection_id=col.id, clip_id=c.id, position=i) for i, c in enumerate(clips[:6]))
     db.commit()
     print("Demo team selection added.")
@@ -220,7 +243,9 @@ def main() -> int:
         if "--silence" in sys.argv[1:]:
             print(f"Demo videos now silent: {_silence(db)}.")
             return 0
-        if db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"))).first():
+        if n := _remove_older_clips(db):
+            print(f"Older demo videos removed: {n}.")
+        if _demo_clips(db):
             print("Nafar Watch demo already present.")
             _selection(db)
             _tour(db)
@@ -238,24 +263,24 @@ def main() -> int:
             people.append((u, region))
         db.flush()
         for a, b in ((2, 0), (3, 0), (3, 1), (0, 1)):  # a few follows between demo talents
-            db.add(Follow(follower_id=people[a][0].id, creator_id=people[b][0].id))
+            if db.get(Follow, (people[a][0].id, people[b][0].id)) is None:
+                db.add(Follow(follower_id=people[a][0].id, creator_id=people[b][0].id))
 
-        for title, who, riwaya, surah, a_from, a_to, minor, colours in CLIPS:
+        for title, who, riwaya, surah, a_from, a_to, picture, description in CLIPS:
             author, region = people[who]
-            clip = Clip(author_id=author.id, title=title, description="Vidéo de démonstration : aucune voix, aucun son.",
+            clip = Clip(author_id=author.id, title=title, description=f"{description} Vidéo de démonstration, sans son.",
                         riwaya=riwaya, surah=surah, ayah_from=a_from, ayah_to=a_to, region=region,
-                        features_minor=minor, consent_text_version=CONSENT_TEXT_VERSION if minor else None,
-                        status=ClipStatus.PROCESSING, upload_length=1, completed_at=now)
+                        in_talents=True, status=ClipStatus.PROCESSING, upload_length=1, completed_at=now)
             db.add(clip)
             db.flush()
-            size = _make_video(abs_path(raw_relpath(clip.id)), colours)
+            size = _make_video(abs_path(raw_relpath(clip.id)), PICTURES / picture)
             clip.upload_length = clip.upload_offset = size
             clip.raw_path = raw_relpath(clip.id)
         db.commit()
 
         while process_pending_clips(db):  # same processing as a real upload
             pass
-        clips = db.scalars(select(Clip).where(Clip.title.like(f"%{MARK}"))).all()
+        clips = _demo_clips(db)
         for i, clip in enumerate(sorted(clips, key=lambda c: c.title)):
             if clip.status == ClipStatus.PENDING_REVIEW:
                 clip.status, clip.reviewed_at = ClipStatus.PUBLISHED, now

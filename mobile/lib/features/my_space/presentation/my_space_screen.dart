@@ -93,7 +93,7 @@ class MySpaceScreen extends ConsumerWidget {
             title: Text(l10n.talentsTitle),
             subtitle: Text(l10n.mySpaceTalentsHint),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => context.push(Routes.talents),
+            onTap: () => context.push(Routes.watchTalents),
           ),
           ListTile(
             key: const Key('my-space-impact'),

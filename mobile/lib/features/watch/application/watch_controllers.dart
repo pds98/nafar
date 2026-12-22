@@ -162,6 +162,10 @@ final collectionsProvider =
 final verifiedCreatorsProvider =
     FutureProvider.autoDispose<List<Creator>>((ref) => ref.watch(watchRepositoryProvider).verifiedCreators());
 
+/// The Talents page: people and the videos they put there.
+final talentsPageProvider =
+    FutureProvider.autoDispose<List<TalentEntry>>((ref) => ref.watch(watchRepositoryProvider).talents());
+
 typedef VerseKey = ({int surah, int first, int last, String riwaya, String lang});
 
 /// The verses a clip recites, as a cache key. Null when the clip names no surah.

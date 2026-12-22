@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
@@ -76,6 +79,20 @@ class WatchRepository {
         return asJsonList(res.data).map(Creator.fromJson).toList();
       });
 
+  /// People who put videos in Talents, latest video first. [before]: older page.
+  Future<List<TalentEntry>> talents({DateTime? before}) => _call(() async {
+        final res = await _dio.get<Object?>('/watch/talents', queryParameters: <String, dynamic>{
+          if (before != null) 'before': before.toUtc().toIso8601String(),
+        });
+        return asJsonList(res.data).map(TalentEntry.fromJson).toList();
+      });
+
+  /// Shows my video on the Talents page, or takes it off (it stays in the feed).
+  Future<WatchClip> setInTalents(String id, {required bool on}) => _call(() async {
+        final res = await _dio.put<Object?>('${_clip(id)}/talents', data: <String, dynamic>{'in_talents': on});
+        return WatchClip.fromJson(asJson(res.data));
+      });
+
   Future<List<WatchClip>> myClips() => _call(() async {
         final res = await _dio.get<Object?>('/watch/clips/mine');
         return asJsonList(res.data).map(WatchClip.fromJson).toList();
@@ -97,10 +114,12 @@ class WatchRepository {
     int? ayahTo,
     bool featuresMinor = false,
     bool private = false,
+    bool inTalents = false,
   }) =>
       _call(() async {
         final res = await _dio.post<Object?>('/watch/clips', data: <String, dynamic>{
           'private': private,
+          'in_talents': inTalents,
           'title': title,
           'description': description,
           'riwaya': riwaya,
@@ -395,4 +414,35 @@ final videoPickerProvider = Provider<VideoPicker>((ref) => () async {
       }
       final path = result?.files.single.path;
       return path == null ? null : FileUploadSource(path);
+    });
+
+/// A video just filmed. Read piece by piece: on the web the browser keeps the file, so a long
+/// video never fills the phone's memory.
+class XFileUploadSource implements UploadSource {
+  XFileUploadSource(this.file, this.length);
+
+  final XFile file;
+
+  @override
+  final int length;
+
+  @override
+  Future<Uint8List> read(int offset, int length) async {
+    final end = (offset + length).clamp(0, this.length);
+    final out = BytesBuilder(copy: false);
+    await for (final part in file.openRead(offset, end)) {
+      out.add(part);
+    }
+    return out.takeBytes();
+  }
+}
+
+/// Opens the phone's camera and returns the video filmed. Null if cancelled.
+final videoCameraProvider = Provider<VideoPicker>((ref) => () async {
+      final file = await ImagePicker().pickVideo(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxDuration: const Duration(minutes: 10),
+      );
+      return file == null ? null : XFileUploadSource(file, await file.length());
     });
