@@ -69,13 +69,13 @@ def _contest(db, rid, p, lock=False):
     return r, db.scalar(select(Gathering).where(Gathering.recital == rid))
 
 
-def _accepted(db, rid, body):
+def _accepted(db, r, body):
     # A specific invitation must have been accepted by an adult, not a prior appearance.
     requests = [uuid.UUID(x) for x in body["requests"]]
     return {str(uid) for uid in db.scalars(select(SpeakRequest.user_id).where(
-        SpeakRequest.id.in_(requests), SpeakRequest.recital_id == rid, SpeakRequest.for_minor.is_(False),
+        SpeakRequest.id.in_(requests), SpeakRequest.recital_id == r.id, SpeakRequest.for_minor.is_(False),
         SpeakRequest.status.in_([SpeakStatus.ON_STAGE, SpeakStatus.DONE])))
-        if not live._banned(db, rid, uid)}
+        if not live._banned(db, r, uid)}
 
 
 @router.get("/recitals/{rid}/contest")
@@ -88,7 +88,7 @@ def contest(rid: uuid.UUID, p: Principal = Depends(current_principal), db: Sessi
     b = g.body
     members = b["members"]
     if b["phase"] == "inviting":
-        result["accepted"] = sorted(_accepted(db, rid, b))
+        result["accepted"] = sorted(_accepted(db, r, b))
     result.update(phase=b["phase"], members=members, winner=b.get("winner"),
                   voted=db.get(Ballot, (g.id, p.id)) is not None,
                   eligible=not staff and str(p.id) not in members)
@@ -119,7 +119,7 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
             seat = live._seat(db, r, uid)
             profile = db.get(ConnectProfile, uid)
             require(seat and seat.state == SeatState.SEATED and uid != r.host_id and profile
-                    and profile.status != ConnectStatus.BANNED and not live._banned(db, rid, uid)
+                    and profile.status != ConnectStatus.BANNED and not live._banned(db, r, uid)
                     and not live._is_mod(db, r, uid) and not live._is_cohost(r, uid),
                     "Choisissez des membres adultes du public présents dans le direct.")
             req = db.scalar(select(SpeakRequest).where(SpeakRequest.recital_id == rid,
@@ -157,12 +157,12 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
             b["phase"] = "cancelled"
         elif a == "start":
             require(phase == "inviting", "Les invitations sont fermées.")
-            accepted = _accepted(db, rid, b)
+            accepted = _accepted(db, r, b)
             require(len(accepted) >= 2, "Attendez deux acceptations au minimum.")
             b["members"] = {k: v for k, v in b["members"].items() if k in accepted}
             b["phase"] = "performing"
         elif a == "winner":
-            require(phase == "closed" and target in b["members"] and not live._banned(db, rid, data.candidate),
+            require(phase == "closed" and target in b["members"] and not live._banned(db, r, data.candidate),
                     "Fermez le vote et choisissez un participant.")
             b.update(phase="winner", winner=target)
         else:
