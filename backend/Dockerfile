@@ -11,7 +11,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY pyproject.toml ./
 COPY . .
 RUN pip install --no-cache-dir .
+RUN chmod 755 /opt/nafar-models && chmod 644 /opt/nafar-models/tajweed-v2.onnx
 RUN useradd -m -u 1000 nafar && mkdir -p /media /recordings && chown -R nafar /app /media /recordings
 USER nafar
+# Smoke test with the runtime user's permissions before replacing a working image.
+RUN python -c "from app.services.recite import ear; ear._load('/opt/nafar-models/tajweed-v2.onnx')"
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
