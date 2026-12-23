@@ -20,12 +20,14 @@ from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
     ConnectProfile,
     ConnectStatus,
+    NotificationKind,
     RecitalStatus,
     SeatState,
     SpeakRequest,
     SpeakStatus,
     utcnow,
 )
+from app.services.notify import notify
 
 router = APIRouter(tags=["gatherings"])
 
@@ -284,7 +286,14 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
         mine = [t for t in b["tasks"] if me in t["shares"]]
         require(b["phase"] == "active" and mine and all(t["counts"].get(me) == t["shares"][me] for t in mine),
                 "Terminez toutes vos parts.")
-        b["done"] = sorted(set(b["done"]) | {me})
+        if me not in b["done"]:
+            b["done"] = sorted(set(b["done"]) | {me})
+            # Group events follow the organizer's reminder preferences.
+            if not owner:
+                complete = all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"])
+                notify(db, g.owner, NotificationKind.REMINDER_EVENT, f"dhikr:{cid.hex}:{p.id.hex}", {
+                    "dhikr_id": str(cid), "title": b["name"], "member": b["members"][me], "complete": complete,
+                })
     elif a == "close":
         require(b["phase"] == "active" and all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"]),
                 "Des confirmations manquent.")
