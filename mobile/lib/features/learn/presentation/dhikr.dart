@@ -39,6 +39,10 @@ Future<String?> _prompt(BuildContext context, String label, {int limit = 90, Str
   ));
 }
 
+Future<void> openDhikrCircle(BuildContext context, String id) async {
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Circle(id)));
+}
+
 class DhikrScreen extends ConsumerStatefulWidget {
   const DhikrScreen({super.key});
   @override
@@ -67,7 +71,7 @@ class _DhikrScreenState extends ConsumerState<DhikrScreen> {
   }
 
   Future<void> _open(String id) async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Circle(id)));
+    await openDhikrCircle(context, id);
     if (mounted) await _list();
   }
 
