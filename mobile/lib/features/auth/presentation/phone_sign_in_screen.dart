@@ -12,6 +12,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../../core/widgets/simulated_badge.dart';
+import '../../mushaf/presentation/quran_book_screen.dart';
 import '../application/auth_controller.dart';
 import '../data/auth_repository.dart';
 import '../domain/countries.dart';
@@ -254,7 +255,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
                 padding: const EdgeInsets.all(NafarSpacing.md),
                 child: Text(
                   l10n.otherCountryCodeHint,
-                  style: const TextStyle(color: NafarColors.textMuted),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -313,7 +314,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
             l10n.appTitle,
             textAlign: TextAlign.center,
             style: theme.textTheme.displaySmall?.copyWith(
-              color: NafarColors.primaryStrong,
+              color: theme.colorScheme.primary,
               fontWeight: FontWeight.w700,
               letterSpacing: 4,
             ),
@@ -322,14 +323,23 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
           Text(
             l10n.freeNoAds,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: NafarColors.textMuted),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: NafarSpacing.xl),
+          OutlinedButton.icon(
+            key: const Key('guest-reader'),
+            icon: const Icon(Icons.menu_book_outlined),
+            label: Text(l10n.mushafOpen),
+            onPressed: _busy ? null : () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const QuranBookScreen()),
+            ),
           ),
           const SizedBox(height: NafarSpacing.xl),
           Text(l10n.phoneSignInTitle, style: theme.textTheme.titleLarge),
           const SizedBox(height: NafarSpacing.sm),
           Text(
             l10n.phoneSignInIntro,
-            style: const TextStyle(color: NafarColors.textMuted),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: NafarSpacing.lg),
           // Phone numbers are always laid out LTR, even in Arabic.
@@ -428,7 +438,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
                 ),
                 child: Text(
                   l10n.otherOptions,
-                  style: const TextStyle(color: NafarColors.textMuted),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
               const Expanded(child: Divider()),
@@ -518,7 +528,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
           const SizedBox(height: NafarSpacing.sm),
           Text(
             l10n.newAccountIntro,
-            style: const TextStyle(color: NafarColors.textMuted),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: NafarSpacing.md),
           TextField(
