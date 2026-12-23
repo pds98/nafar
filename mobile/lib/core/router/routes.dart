@@ -71,6 +71,12 @@ abstract final class Routes {
   /// My reading and memorisation progress (kept on the phone).
   static const quranProgress = '/quran/progress';
 
+  /// "Apprendre une sourate": listen, repeat, then recite ("Tiens-moi ma leçon").
+  static const memorize = '/quran/memorize';
+  static String lesson(int surah, {int? first, int? last}) =>
+      '$memorize/$surah${first == null ? '' : '?first=$first&last=${last ?? first}'}';
+  static String lessonRecite(int surah, int first, int last) => '$memorize/$surah/recite?first=$first&last=$last';
+
   /// Surahs and videos kept on the phone for listening without network.
   static const offline = '/quran/offline';
 

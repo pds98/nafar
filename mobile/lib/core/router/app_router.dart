@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/offline/presentation/downloads_screen.dart';
+import '../../features/memorize/presentation/lesson_screen.dart';
+import '../../features/memorize/presentation/memorize_screen.dart';
+import '../../features/memorize/presentation/recite_screen.dart';
 import '../../features/quran_progress/presentation/progress_screen.dart';
 import '../../features/mushaf/presentation/mushaf_screen.dart';
 import '../../features/mushaf/presentation/quran_book_screen.dart';
@@ -302,7 +305,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: ':surah',
                         builder: (_, state) => SurahScreen(
-                          surah: (int.tryParse(state.pathParameters['surah'] ?? '') ?? 1).clamp(1, 114),
+                          surah: _surahOf(state),
                           riwaya: state.uri.queryParameters['riwaya'] == 'warsh' ? 'warsh' : 'hafs',
                         ),
                       ),
@@ -312,6 +315,31 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'book',
                     builder: (_, state) =>
                         QuranBookScreen(initialPage: int.tryParse(state.uri.queryParameters['page'] ?? '')),
+                  ),
+                  GoRoute(
+                    path: 'memorize',
+                    builder: (_, __) => const MemorizeScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: ':surah',
+                        builder: (_, state) => LessonScreen(
+                          surah: _surahOf(state),
+                          first: int.tryParse(state.uri.queryParameters['first'] ?? ''),
+                          last: int.tryParse(state.uri.queryParameters['last'] ?? ''),
+                        ),
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: 'recite',
+                            parentNavigatorKey: rootKey, // full-screen
+                            builder: (_, state) => ReciteScreen(
+                              surah: _surahOf(state),
+                              first: int.tryParse(state.uri.queryParameters['first'] ?? '') ?? 1,
+                              last: int.tryParse(state.uri.queryParameters['last'] ?? '') ?? 1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                   GoRoute(path: 'progress', builder: (_, __) => const ProgressScreen()),
                   GoRoute(path: 'offline', builder: (_, __) => const DownloadsScreen()),
@@ -438,3 +466,5 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(router.dispose);
   return router;
 });
+
+int _surahOf(GoRouterState state) => (int.tryParse(state.pathParameters['surah'] ?? '') ?? 1).clamp(1, 114);

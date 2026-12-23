@@ -54,6 +54,7 @@ Notes plateforme :
   rien à ajouter sur Android.
 - Assistant vocal (« Apprendre l'islam ») : après `flutter create`, ajouter `RECORD_AUDIO` (Android) et
   `NSMicrophoneUsageDescription` + `NSSpeechRecognitionUsageDescription` (iOS, Info.plist).
+- « Tiens-moi ma leçon » (récitation vérifiée) : le même `RECORD_AUDIO` et `NSMicrophoneUsageDescription`.
 - Android en HTTP clair (dev) : ajouter `android:usesCleartextTraffic="true"`
   dans `android/app/src/debug/AndroidManifest.xml`. En production : HTTPS uniquement.
 - `flutter_secure_storage` requiert `minSdkVersion 18` (Android) et le

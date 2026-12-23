@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     assistant_search_url: str = ""
     assistant_ollama_timeout: int = 120  # seconds: usually 3 to 15 s on 2 CPU cores
     assistant_per_hour: int = 30  # questions per member per hour
+    # "Tiens-moi ma leçon": a 23 MB open model listens to the recitation on this server's CPU (free). The
+    # Docker image carries it; without the file the app says that checking is not available here.
+    recite_model_path: str = "/opt/nafar-models/tajweed-v2.onnx"
+    recite_per_hour: int = 900  # phrases checked per member per hour (about one every 4 s)
 
 
 _DEV_SECRETS = {"dev-only-jwt-secret-change-me-0123456789", "dev-only-ticket-secret-change-me",

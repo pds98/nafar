@@ -70,6 +70,16 @@ class _SurahBody extends ConsumerWidget {
           if (reciter != null) SurahDownloadButton(surah: meta, reciter: reciter),
           if (riwaya == 'hafs')
             IconButton(
+              key: const Key('mushaf-learn-surah'),
+              tooltip: l10n.lessonHomeTitle,
+              icon: const Icon(Icons.mic_none),
+              onPressed: () {
+                ctrl.stop();
+                context.push(Routes.lesson(meta.number));
+              },
+            ),
+          if (riwaya == 'hafs')
+            IconButton(
               key: const Key('mushaf-see-in-book'),
               tooltip: l10n.bookSeeInBook,
               icon: const Icon(Icons.auto_stories_outlined),
