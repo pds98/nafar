@@ -6,7 +6,7 @@ import 'package:flutter/scheduler.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/theme/tokens.dart';
 
-/// NAFAR's answer to the hearts of TikTok or Twitch: each tap on the Light button sends small
+/// NAFAR's answer to the hearts of TikTok or Twitch: each tap on the screen sends small
 /// lights that rise and twinkle over the picture, for everyone in the live. Silent; the total is
 /// in [LightCount]. During a recitation they only glow softly in place (no movement).
 class LiveLights extends StatefulWidget {
@@ -29,8 +29,10 @@ class _Light {
     required this.life,
     required this.mine,
     required this.phase,
+    this.y,
   });
 
+  final double? y; // 0..1 of the height, under the finger; null: from the bottom
   final Duration born;
   final double x; // 0..1 of the width, where it starts
   final double drift; // sideways sway, px
@@ -61,16 +63,19 @@ class LiveLightsState extends State<LiveLights> with SingleTickerProviderStateMi
   /// How many lights are on screen (tests).
   int get showing => _lights.length;
 
-  /// Sends [count] lights: mine rise from the Light button (bottom right), others' from the
-  /// bottom of the screen, spread out.
-  void burst(int count, {bool mine = false}) {
+  /// Sends [count] lights: mine rise from under my finger ([at]), others' from the bottom of the
+  /// screen, spread out.
+  void burst(int count, {bool mine = false, Offset? at}) {
     if (!mounted || count <= 0) return;
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final box = context.size ?? Size.zero;
+    final from = at == null || box.isEmpty ? null : Offset(at.dx / box.width, at.dy / box.height);
     final n = math.min(count, widget.calm ? 3 : 14);
     for (var i = 0; i < n && _lights.length < maxLights; i++) {
       _lights.add(_Light(
         born: _now + Duration(milliseconds: i * (mine ? 60 : 140)),
-        x: mine ? 0.82 + _rand.nextDouble() * 0.12 : 0.1 + _rand.nextDouble() * 0.8,
+        x: from != null ? from.dx + (_rand.nextDouble() - 0.5) * 0.08 : 0.1 + _rand.nextDouble() * 0.8,
+        y: from?.dy,
         drift: (_rand.nextDouble() - 0.5) * 60,
         size: (mine ? 13 : 9) + _rand.nextDouble() * 9,
         color: _colors[_rand.nextInt(_colors.length)],
@@ -128,10 +133,10 @@ class _LightsPainter extends CustomPainter {
       final fade = age < 0.12 ? age / 0.12 : 1 - math.pow((age - 0.12) / 0.88, 2).toDouble();
       final twinkle = still ? 1.0 : 0.75 + 0.25 * math.sin(age * 18 + l.phase);
       final alpha = (fade * twinkle).clamp(0.0, 1.0);
-      final startY = size.height * (l.mine ? 0.86 : 0.92);
+      final startY = size.height * (l.y ?? 0.92);
       final rise = still ? 0.0 : size.height * 0.55 * Curves.easeOut.transform(age);
       final x = size.width * l.x + (still ? 0 : l.drift * math.sin(age * math.pi * 1.6 + l.phase));
-      final y = still ? size.height * (0.35 + 0.4 * ((l.phase / (math.pi * 2)))) : startY - rise;
+      final y = still ? size.height * (l.y ?? 0.35 + 0.4 * (l.phase / (math.pi * 2))) : startY - rise;
       final r = l.size * (still ? 1 : (0.7 + 0.5 * Curves.easeOutBack.transform(math.min(1, age * 3))));
       final c = Offset(x, y);
       // halo

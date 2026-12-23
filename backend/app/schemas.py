@@ -1610,6 +1610,11 @@ class RecitalOut(BaseModel):
     lights: int | None
     lit_by_me: bool
     sparkles: int | None = None
+    # People with the live open right now (the host not counted). Null when not on air, and for the
+    # audience during a recitation (no counter).
+    online: int | None = None
+    host_mic: bool = True  # what the host turned on, when sending from their phone
+    host_camera: bool = True
     my_seat: SeatState | None
     my_speak_status: SpeakStatus | None
     can_host: bool
@@ -1658,6 +1663,15 @@ class SpeakerOut(BaseModel):
     # child's camera: the app shows a child sound only.
     whep_url: str | None = None
     is_me: bool = False  # this row is the caller (their own place on stage)
+    mic_on: bool = True  # what they turned on themselves (`muted`: the host turned it off)
+    camera_on: bool = True
+
+
+class LiveMediaIn(BaseModel):
+    """What I just turned on or off while sending: the others then see my name, not a frozen picture."""
+
+    mic: bool
+    camera: bool
 
 
 class GuestIngestOut(BaseModel):
@@ -1732,6 +1746,7 @@ class AudienceMemberOut(BaseModel):
     is_moderator: bool
     joined_at: datetime
     online: bool = False  # has the live open right now
+    has_profile: bool = True  # accepted the community rules: can be named moderator
 
 
 class RecitalUserIn(BaseModel):

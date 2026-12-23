@@ -342,7 +342,10 @@ class RecitalController extends StateNotifier<RecitalViewState> {
     if (_busy) return;
     _busy = true;
     try {
-      final r = await _repo.recital(_id);
+      var r = await _repo.recital(_id);
+      // Away for a while (phone asleep, no network): my place was given back. I take one again.
+      final had = state.recital?.mySeat == SeatState.seated;
+      if (had && !_left && r.onAir && !r.inside && r.mySeat == null) r = await _repo.join(_id);
       _patch((s) => s.copyWith(recital: r, lightCount: _count(r.sparkles)));
       if (r.inside) {
         final results = await Future.wait<Object>(<Future<Object>>[
@@ -443,6 +446,9 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// Host only: where to send the recital (read when needed, never kept).
   Future<RecitalIngest> ingest() => _repo.ingest(_id);
 
+  /// Tells the others what I turned on while sending.
+  Future<void> setMedia(bool mic, bool camera) => _repo.setMedia(_id, mic: mic, camera: camera);
+
   /// A guest on stage: where to send my camera and microphone.
   Future<GuestIngest> guestIngest() => _repo.guestIngest(_id);
 
@@ -463,6 +469,7 @@ class RecitalController extends StateNotifier<RecitalViewState> {
   /// A tap on the Light button: lights my Light once and adds lights that twinkle for everyone.
   /// Taps are gathered and sent together about once a second.
   void light() {
+    if (!(state.recital?.onAir ?? false)) return;
     if (_pendingTaps >= maxTapsPerBatch) return; // more in one second is not a finger
     _pendingTaps++;
     _myTaps++;

@@ -129,6 +129,11 @@ def _profile(db: Session, p: Principal) -> ConnectProfile:
     return prof
 
 
+def banned_from_community(db: Session, p: Principal) -> bool:
+    prof = db.get(ConnectProfile, p.id)
+    return prof is not None and prof.status == ConnectStatus.BANNED
+
+
 def _target(room: Room) -> Target:
     return Target(region=room.region)
 

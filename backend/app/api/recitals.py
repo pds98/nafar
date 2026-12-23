@@ -1,6 +1,8 @@
 """Nafar Watch: live recitals hosted by the community, like a calm Twitch.
 
 Rules
+- Watching a live and sending lights asks for nothing but an account. Hosting, writing in the chat and
+  coming on stage need the community profile (a name, 18 or older, rules accepted: one tap in the app).
 - Anyone with a community profile (adults only) can host. The host fixes the number of places
   (`capacity`) and who may watch: everyone, their followers, or people with the invite code.
 - Places are never exceeded: `seats_taken` changes only under the recital's row lock and a CHECK
@@ -36,12 +38,14 @@ from sqlalchemy.orm import Session
 from app import live_counters, ratelimit
 from app.api.auth import client_ip
 from app.api.connect import AUDIO_RENDITIONS, CONSENT_TEXT_VERSION, INVITE_ALPHABET, _names, _profile
+from app.api.connect import banned_from_community as _community_banned
 from app.api.deps import Principal, current_principal
 from app.audit import audit
 from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
+    OPEN_SPEAK,
     Clip,
     ClipStatus,
     ConnectProfile,
@@ -68,6 +72,7 @@ from app.models import (
     SpeakPolicy,
     SpeakRequest,
     SpeakStatus,
+    User,
     utcnow,
 )
 from app.providers.stream import PROVIDER, StreamError, viewer_tag
@@ -90,6 +95,7 @@ from app.schemas import (
     InvitePeopleIn,
     InviteSpeakerIn,
     LightIn,
+    LiveMediaIn,
     ModerationNoteIn,
     PersonOut,
     PlaybackIn,
@@ -110,7 +116,7 @@ from app.schemas import (
     SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
-from app.services.live import cut_viewer, disconnect
+from app.services.live import cut_viewer, disconnect, free_place, promote
 from app.services.notify import fanout, notify
 
 router = APIRouter(prefix="/recitals", tags=["recitals"])
@@ -121,7 +127,6 @@ MAX_ON_STAGE = 8
 STALE_AFTER = timedelta(hours=12)  # a scheduled recital never started leaves the listings
 OPEN = (RecitalStatus.SCHEDULED, RecitalStatus.LIVE)
 MAX_GUESTS = 5  # people a host invites by name, per recital
-OPEN_SPEAK = (SpeakStatus.PENDING, SpeakStatus.INVITED, SpeakStatus.ON_STAGE)
 
 
 # ------------------------------------------------------------------ helpers
@@ -209,6 +214,7 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
     waiting = db.scalar(select(func.count()).select_from(RecitalSeat).where(
         RecitalSeat.recital_id == r.id, RecitalSeat.state == SeatState.WAITING)) if staff else None
     on_air = r.status == RecitalStatus.LIVE
+    host_mic, host_camera = live_counters.media(r.id) if on_air else (True, True)
     quiet = r.recitation_active and not staff  # no counter during a recitation
     show_cohost = r.cohost_id is not None and (r.cohost_accepted or r.host_id == p.id or r.cohost_id == p.id)
     return RecitalOut(
@@ -221,7 +227,9 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         invite_code=r.invite_code if staff else None,
         lights=live_counters.lights(r.id) if on_air or r.status == RecitalStatus.ENDED else None,
         lit_by_me=on_air and live_counters.has_lit(r.id, p.id),
-        sparkles=live_counters.sparkles(r.id) if on_air else None, my_seat=seat.state if seat else None,
+        sparkles=live_counters.sparkles(r.id) if on_air else None,
+        online=live_counters.online(r.id) if on_air and not quiet else None,
+        host_mic=host_mic, host_camera=host_camera, my_seat=seat.state if seat else None,
         my_speak_status=speak, can_host=r.host_id == p.id, can_moderate=staff,
         can_end=r.host_id == p.id or _platform_mod(p), ended_by_moderator=r.ended_by_moderator, started_at=r.started_at,
         ended_at=r.ended_at, simulated=r.provider in ("simulated", "pending"),
@@ -237,6 +245,25 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         my_surprise_from=mine.surprise_from if mine else "")
 
 
+def _short_name(full_name: str) -> str:
+    """Someone who only watches has no community name: the first name and an initial are enough."""
+    parts = full_name.split()
+    if not parts or not any(c.isalpha() for c in parts[0]):  # never a phone number
+        return ""
+    return parts[0][:40] + (f" {parts[-1][0].upper()}." if len(parts) > 1 and parts[-1][0].isalpha() else "")
+
+
+def _people(db: Session, ids: set[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str, bool]]:
+    """Name, region, and whether they have a community profile."""
+    if not ids:
+        return {}
+    out = {u: (_short_name(n), "", False)
+           for u, n in db.execute(select(User.id, User.full_name).where(User.id.in_(ids))).all()}
+    for pr in db.scalars(select(ConnectProfile).where(ConnectProfile.user_id.in_(ids))).all():
+        out[pr.user_id] = (pr.display_name, pr.region, True)
+    return out
+
+
 def _invited(db: Session, r: Recital, user_id: uuid.UUID, kind: str, ref: str) -> None:
     notify(db, user_id, NotificationKind.INVITATION, ref, {
         "recital_id": str(r.id), "title": r.title, "host_name": _names(db, {r.host_id}).get(r.host_id, ""),
@@ -249,36 +276,6 @@ def _consent(c: ConsentIn | None) -> str:
     if c.text_version != CONSENT_TEXT_VERSION:
         raise conflict("consent_outdated", f"Please read and accept consent text version {CONSENT_TEXT_VERSION}")
     return c.text_version
-
-
-def _promote(db: Session, r: Recital) -> int:
-    """Give free places to the waiting list, first come first served (recital row locked)."""
-    free = r.capacity - r.seats_taken
-    if free <= 0 or r.status not in OPEN:
-        return 0
-    nxt = db.scalars(select(RecitalSeat).where(RecitalSeat.recital_id == r.id, RecitalSeat.state == SeatState.WAITING)
-                     .order_by(RecitalSeat.joined_at).limit(free).with_for_update()).all()
-    for s in nxt:
-        s.state = SeatState.SEATED
-    r.seats_taken += len(nxt)
-    return len(nxt)
-
-
-def _free_place(db: Session, r: Recital, user_id: uuid.UUID) -> None:
-    """Someone leaves (or is blocked): their place goes to the next in line. Their stage request ends."""
-    seat = _seat(db, r, user_id)
-    if seat is not None:
-        was_seated = seat.state == SeatState.SEATED
-        db.delete(seat)
-        db.flush()
-        if was_seated:
-            r.seats_taken -= 1
-            _promote(db, r)
-    now = utcnow()
-    for req in db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == user_id,
-                                                     SpeakRequest.status.in_(OPEN_SPEAK))).all():
-        req.status = SpeakStatus.DONE if req.status == SpeakStatus.ON_STAGE else SpeakStatus.CANCELLED
-        req.decided_at = now
 
 
 # ------------------------------------------------------------------ create, list, settings
@@ -373,7 +370,7 @@ def update_settings(recital_id: uuid.UUID, data: RecitalSettingsIn, p: Principal
             raise conflict("capacity_below_seated",
                            f"{r.seats_taken} people are already inside: you cannot go below that")
         r.capacity = data.capacity
-        _promote(db, r)
+        promote(db, r)
     if data.audience is not None:
         r.audience = data.audience
         if data.audience == RecitalAudience.INVITE and not r.invite_code:
@@ -453,8 +450,9 @@ def invite_guests(recital_id: uuid.UUID, data: InvitePeopleIn, p: Principal = De
 @router.post("/{recital_id}/join", response_model=RecitalOut)
 def join(recital_id: uuid.UUID, data: RecitalJoinIn | None = None, p: Principal = Depends(current_principal),
          db: Session = Depends(get_db)):
-    """Take a place, or a place in line when it is full."""
-    _profile(db, p)
+    """Take a place, or a place in line when it is full. No community profile needed to watch."""
+    if _community_banned(db, p):
+        raise DomainError(403, "connect_banned", "Your access to the community is suspended")
     q = select(Recital).where(Recital.id == recital_id).with_for_update()
     r = db.scalars(q).first()
     if r is None or _banned(db, r, p.id):
@@ -498,9 +496,11 @@ def leave(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: 
     r = db.scalars(select(Recital).where(Recital.id == recital_id).with_for_update()).first()
     if r is None:
         raise not_found("recital")
-    _free_place(db, r, p.id)
+    stage = free_place(db, r, p.id)
     db.commit()
     live_counters.gone(r.id, p.id)
+    for ref in stage:
+        disconnect(r.provider, ref)
     return Response(status_code=204)
 
 
@@ -697,7 +697,8 @@ def _speakers_out(db: Session, rows: list[SpeakRequest], watch: Recital | None =
     ids = {x.user_id for x in rows}
     profs = {pr.user_id: pr for pr in db.scalars(select(ConnectProfile).where(ConnectProfile.user_id.in_(ids))).all()} \
         if ids else {}
-    return [SpeakerOut(id=x.id, user_id=x.user_id, display_name=profs[x.user_id].display_name if x.user_id in profs
+    on = {x.id: live_counters.media(x.id) for x in rows if x.status == SpeakStatus.ON_STAGE}
+    return [SpeakerOut(mic_on=on.get(x.id, (True, True))[0], camera_on=on.get(x.id, (True, True))[1], id=x.id, user_id=x.user_id, display_name=profs[x.user_id].display_name if x.user_id in profs
                        else "", region=profs[x.user_id].region if x.user_id in profs else "", note=x.note,
                        for_minor=x.for_minor, camera_allowed=not x.for_minor, status=x.status, muted=x.muted,
                        created_at=x.created_at, surprise_from=x.surprise_from, whep_url=_guest_whep(watch, x, me),
@@ -739,6 +740,7 @@ def ask_to_speak(recital_id: uuid.UUID, data: SpeakIn, p: Principal = Depends(cu
 def accept_invitation(recital_id: uuid.UUID, data: SpeakIn | None = None, p: Principal = Depends(current_principal),
                       db: Session = Depends(get_db)):
     """Accept the host's invitation to the stage. For a child: their parent or guardian, with consent."""
+    _profile(db, p)
     r = _load(db, recital_id, p, lock=True)
     req = db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id,
                                                 SpeakRequest.status == SpeakStatus.INVITED).with_for_update()).first()
@@ -801,6 +803,26 @@ def guest_ingest(recital_id: uuid.UUID, response: Response, p: Principal = Depen
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return GuestIngestOut(webrtc_url=live_stream().ingest(req.media_ref).webrtc_url, camera_allowed=not req.for_minor)
+
+
+@router.put("/{recital_id}/media", status_code=204)
+def set_media(recital_id: uuid.UUID, data: LiveMediaIn, p: Principal = Depends(current_principal),
+              db: Session = Depends(get_db)) -> Response:
+    """The host or a guest on stage turned their microphone or camera on or off (told to everyone)."""
+    r = _load(db, recital_id, p)
+    if r.status != RecitalStatus.LIVE:
+        raise conflict("not_live", "This recital is not on air")
+    if r.host_id == p.id:
+        ref, camera = r.id, data.camera
+    else:
+        req = db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == p.id,
+                                                    SpeakRequest.status == SpeakStatus.ON_STAGE)).first()
+        if req is None:
+            raise conflict("not_on_stage", "You are not on stage")
+        ref, camera = req.id, data.camera and not req.for_minor
+    ratelimit.hit("live_media", str(p.id), limit=60, window_s=60)
+    live_counters.set_media(ref, data.mic, camera)
+    return Response(status_code=204)
 
 
 def _stage_room(db: Session, r: Recital) -> None:
@@ -936,13 +958,16 @@ def audience(recital_id: uuid.UUID, p: Principal = Depends(current_principal), d
         raise forbidden("Only the host and the moderators see the audience")
     seats = db.scalars(select(RecitalSeat).where(RecitalSeat.recital_id == r.id)
                        .order_by(RecitalSeat.state, RecitalSeat.joined_at).limit(1000)).all()
-    profs = {pr.user_id: pr for pr in db.scalars(select(ConnectProfile).where(
-        ConnectProfile.user_id.in_({s.user_id for s in seats}))).all()} if seats else {}
+    people = _people(db, {s.user_id for s in seats})
     mods = set(db.scalars(select(RecitalModerator.user_id).where(RecitalModerator.recital_id == r.id)).all())
     now = live_counters.here(r.id) if r.status in OPEN else set()
-    return [AudienceMemberOut(user_id=s.user_id, display_name=profs[s.user_id].display_name if s.user_id in profs
-                              else "", region=profs[s.user_id].region if s.user_id in profs else "", seat=s.state,
-                              is_moderator=s.user_id in mods, joined_at=s.joined_at, online=s.user_id in now) for s in seats]
+    out = []
+    for s in seats:
+        name, region, profile = people.get(s.user_id, ("", "", False))
+        out.append(AudienceMemberOut(user_id=s.user_id, display_name=name, region=region, seat=s.state,
+                                     is_moderator=s.user_id in mods, joined_at=s.joined_at, online=s.user_id in now,
+                                     has_profile=profile))
+    return out
 
 
 @router.post("/{recital_id}/bans", response_model=BanOut, status_code=201)
@@ -962,10 +987,7 @@ def ban(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Depends(curre
         db.add(RecitalBan(recital_id=r.id, user_id=data.user_id, banned_by=p.id, reason=data.reason.strip()))
     db.execute(delete(RecitalModerator).where(RecitalModerator.recital_id == r.id,
                                               RecitalModerator.user_id == data.user_id))
-    stage = list(db.scalars(select(SpeakRequest.media_ref).where(
-        SpeakRequest.recital_id == r.id, SpeakRequest.user_id == data.user_id,
-        SpeakRequest.status == SpeakStatus.ON_STAGE, SpeakRequest.media_ref.is_not(None))).all())
-    _free_place(db, r, data.user_id)
+    stage = free_place(db, r, data.user_id)
     audit(db, p.id, "recital.banned", "recital", r.id, user_id=data.user_id)
     db.commit()
     live_counters.gone(r.id, data.user_id)
@@ -973,7 +995,7 @@ def ban(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Depends(curre
     for ref in stage:
         disconnect(r.provider, ref)
     ban_row = db.get(RecitalBan, (r.id, data.user_id))
-    return BanOut(user_id=data.user_id, display_name=_names(db, {data.user_id}).get(data.user_id, ""),
+    return BanOut(user_id=data.user_id, display_name=_people(db, {data.user_id}).get(data.user_id, ("",))[0],
                   reason=ban_row.reason, created_at=ban_row.created_at)
 
 
@@ -983,8 +1005,8 @@ def bans(recital_id: uuid.UUID, p: Principal = Depends(current_principal), db: S
     if not _staff(db, r, p):
         raise forbidden("Only the host and the moderators see blocks")
     rows = db.scalars(select(RecitalBan).where(RecitalBan.recital_id == r.id).order_by(RecitalBan.created_at)).all()
-    names = _names(db, {b.user_id for b in rows})
-    return [BanOut(user_id=b.user_id, display_name=names.get(b.user_id, ""), reason=b.reason, created_at=b.created_at)
+    people = _people(db, {b.user_id for b in rows})
+    return [BanOut(user_id=b.user_id, display_name=people.get(b.user_id, ("",))[0], reason=b.reason, created_at=b.created_at)
             for b in rows]
 
 
@@ -1010,7 +1032,7 @@ def add_moderator(recital_id: uuid.UUID, data: RecitalUserIn, p: Principal = Dep
     if seat is None:
         raise conflict("no_place", "Name a moderator among the people inside")
     if db.get(ConnectProfile, data.user_id) is None:
-        raise not_found("user")
+        raise conflict("no_profile", "This person has not accepted the community rules yet")
     if db.get(RecitalModerator, (r.id, data.user_id)) is None:
         db.add(RecitalModerator(recital_id=r.id, user_id=data.user_id, added_by=p.id))
         audit(db, p.id, "recital.moderator_added", "recital", r.id, user_id=data.user_id)

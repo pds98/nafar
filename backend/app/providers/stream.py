@@ -139,18 +139,33 @@ class MediaMTXStream:
             except httpx.HTTPError as e:
                 raise StreamError(f"mediamtx kick: {type(e).__name__}") from e
 
+    def _webrtc_sessions(self) -> list[dict]:
+        items, page, pages = [], 0, 1
+        while page < pages:
+            r = self.client.get("/v3/webrtcsessions/list", params={"itemsPerPage": 500, "page": page})
+            r.raise_for_status()
+            body = r.json() or {}
+            items += body.get("items") or []
+            pages, page = int(body.get("pageCount") or 0), page + 1
+        return items
+
+    def connected(self) -> tuple[set[str], set[str]]:
+        """Who is really connected in WebRTC right now: the tags of those watching (`v=<tag>` in
+        their links) and the paths being sent. True even when the app is behind another one."""
+        try:
+            items = self._webrtc_sessions()
+        except (httpx.HTTPError, ValueError) as e:
+            raise StreamError(f"mediamtx sessions: {type(e).__name__}") from e
+        tags = {q[2:] for x in items if x.get("state") == "read"
+                for q in str(x.get("query", "")).split("&") if q.startswith("v=")}
+        return tags, {str(x.get("path", "")) for x in items if x.get("state") == "publish"}
+
     def cut_viewer(self, viewer: str) -> int:
         """Close the WebRTC sessions someone still watches with (their links carry `v=<tag>`). HLS
         needs nothing: each segment goes through the gate, which refuses them."""
         try:
-            ids, page, pages = [], 0, 1
-            while page < pages:
-                r = self.client.get("/v3/webrtcsessions/list", params={"itemsPerPage": 500, "page": page})
-                r.raise_for_status()
-                body = r.json() or {}
-                ids += [x["id"] for x in body.get("items") or []
-                        if x.get("state") == "read" and f"v={viewer}" in str(x.get("query", "")).split("&")]
-                pages, page = int(body.get("pageCount") or 0), page + 1
+            ids = [x["id"] for x in self._webrtc_sessions()
+                   if x.get("state") == "read" and f"v={viewer}" in str(x.get("query", "")).split("&")]
             for sid in ids:
                 self.client.post(f"/v3/webrtcsessions/kick/{sid}")
         except (httpx.HTTPError, ValueError) as e:

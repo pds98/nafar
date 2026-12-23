@@ -18,6 +18,7 @@ import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
 import 'live_chat.dart';
 import 'live_stage_screen.dart';
+import 'quick_profile.dart';
 import 'rtc_view.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
@@ -25,9 +26,12 @@ import 'watch_widgets.dart';
 /// A live recital for the audience, like a calm Twitch: the stage, the silent
 /// Light, asking for the floor, and a chat that waits during the recitation.
 class RecitalScreen extends ConsumerStatefulWidget {
-  const RecitalScreen({super.key, required this.recitalId});
+  const RecitalScreen({super.key, required this.recitalId, this.enter = true});
 
   final String recitalId;
+
+  /// On air: straight into the live (a place is taken on the way), nothing to press.
+  final bool enter;
 
   @override
   ConsumerState<RecitalScreen> createState() => _RecitalScreenState();
@@ -46,6 +50,45 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     });
   }
 
+  bool _asked = false; // a place, once
+  late bool _entered = !widget.enter;
+
+  /// Someone who opens a live on air wants to see it: in at once, and back to the list after.
+  void _enter(RecitalViewState s) {
+    final r = s.recital;
+    if (_entered || r == null || !r.onAir || r.canHost || s.removed) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return; // the control room is open above
+    if (r.cohostInvitedMe || (r.mySpeakStatus == SpeakStatus.invited && !r.inside)) return; // answer first
+    if (!r.inside) {
+      if (r.mySeat == null && !_asked) {
+        _asked = true;
+        unawaited(ref.read(recitalControllerProvider(widget.recitalId).notifier).join());
+      }
+      return; // waiting for a place: in as soon as there is one
+    }
+    _entered = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_openLive()));
+  }
+
+  Future<void> _openLive() async {
+    if (!mounted) return;
+    resumePageAudio();
+    await LiveStageScreen.open(context, widget.recitalId);
+    if (!mounted) return;
+    final s = ref.read(recitalControllerProvider(widget.recitalId));
+    final r = s.recital;
+    // Over, or taken out: this page says so. A moderator finds the control room here.
+    if (r == null || !r.onAir || s.removed || r.canModerate) return;
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+  }
+
+  /// Runs [act]; the first time someone writes or speaks, asks their name on the spot, then goes on.
+  Future<void> _asMember(Future<void> Function() act) async {
+    await act();
+    if (!mounted || !needsProfile(ref.read(recitalControllerProvider(widget.recitalId)).error)) return;
+    if (await showQuickProfile(context) && mounted) await act();
+  }
+
   @override
   void dispose() {
     final open = _open;
@@ -62,6 +105,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     final l10n = context.l10n;
     final s = ref.watch(recitalControllerProvider(widget.recitalId));
     final ctrl = ref.read(recitalControllerProvider(widget.recitalId).notifier);
+    ref.listen<RecitalViewState>(recitalControllerProvider(widget.recitalId), (_, next) => _enter(next));
     final r = s.recital;
     return Scaffold(
       backgroundColor: NafarColors.stage,
@@ -297,7 +341,9 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
   Future<void> _send(RecitalController ctrl) async {
     final body = _chat.text.trim();
     if (body.isEmpty) return;
-    if (await ctrl.sendChat(body)) _chat.clear();
+    await _asMember(() async {
+      if (await ctrl.sendChat(body) && mounted) _chat.clear();
+    });
   }
 
   Widget _speakButton(BuildContext context, RecitalController ctrl, Recital r) {
@@ -342,7 +388,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           FilledButton(
               key: const Key('recital-cohost-accept'),
               style: _gold,
-              onPressed: ctrl.acceptCohost,
+              onPressed: () => _asMember(ctrl.acceptCohost),
               child: Text(l10n.cohostAccept)),
           OutlinedButton(
               key: const Key('recital-cohost-decline'),
@@ -383,7 +429,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
   /// On stage: straight to the live, where the button to turn on the camera and microphone is.
   Future<void> _acceptStage(RecitalController ctrl, {bool forMinor = false}) async {
     resumePageAudio();
-    await ctrl.acceptInvitation(forMinor: forMinor);
+    await _asMember(() => ctrl.acceptInvitation(forMinor: forMinor));
     if (!mounted) return;
     final r = ref.read(recitalControllerProvider(widget.recitalId)).recital;
     if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.onStage) {
@@ -427,7 +473,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         ),
       ),
     );
-    if (go == true) await ctrl.askToSpeak(note: note.text.trim(), forMinor: child);
+    if (go == true) await _asMember(() => ctrl.askToSpeak(note: note.text.trim(), forMinor: child));
     note.dispose();
   }
 }

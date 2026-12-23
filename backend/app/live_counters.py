@@ -7,7 +7,11 @@
   lights at most one light per event, whatever the device. Only per-minute totals reach
   PostgreSQL (light_counts); the set expires a week after the last light.
 - Presence: who is inside a recital right now (the app asks for the recital every few seconds). Shown
-  to the host and moderators only, forgotten within a minute, never stored in PostgreSQL.
+  to the host and moderators only (everyone else sees how many), never stored in PostgreSQL.
+- Last seen: the same marks are kept while the live lasts, so that the worker gives back the place of
+  someone who left for good (services/live.py, release_absent).
+- Microphone and camera: whether each person sending turned them on, so that the others see their
+  name instead of a frozen picture.
 - Cut: viewing links of someone taken out of a recital, refused until they would have expired.
 - Sparkles: every tap on the Light button of a recital adds to one running total, which the
   apps turn into lights twinkling over the picture (like hearts elsewhere, never a ranking).
@@ -86,20 +90,22 @@ def audience_by_country(session_id: uuid.UUID) -> dict[str, int]:
 
 
 HERE_S = 25  # the app asks every 4 s; a phone on a slow network may miss a few
+_SEEN_TTL = 24 * 3600  # longer than any live
+STILL_WATCHING_S = 40  # a mark by the worker holds until its next pass
 
 
 def _here_key(live_id: uuid.UUID) -> str:
     return f"nafar:here:{live_id}"
 
 
-def seen(live_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    """This person has the live open now (best effort)."""
+def seen(live_id: uuid.UUID, user_id: uuid.UUID, hold_s: float = 0) -> None:
+    """This person has the live open now (best effort). `hold_s`: and for that long at least."""
     now = time.time()
     try:
         pipe = _client().pipeline()
-        pipe.zadd(_here_key(live_id), {str(user_id): now})
-        pipe.zremrangebyscore(_here_key(live_id), "-inf", now - HERE_S)
-        pipe.expire(_here_key(live_id), _MINUTE)
+        pipe.zadd(_here_key(live_id), {str(user_id): now + hold_s}, gt=True)
+        pipe.zremrangebyscore(_here_key(live_id), "-inf", now - _SEEN_TTL)
+        pipe.expire(_here_key(live_id), _SEEN_TTL)
         pipe.execute()
     except redis.RedisError:  # pragma: no cover
         pass
@@ -119,6 +125,57 @@ def here(live_id: uuid.UUID) -> set[uuid.UUID]:
     except redis.RedisError:  # pragma: no cover
         return set()
     return {uuid.UUID(x.decode()) for x in rows}
+
+
+def online(live_id: uuid.UUID) -> int | None:
+    """How many people have the live open now; None when Redis is unreachable."""
+    try:
+        return int(_client().zcount(_here_key(live_id), time.time() - HERE_S, "+inf"))
+    except redis.RedisError:  # pragma: no cover
+        return None
+
+
+def last_seen(live_id: uuid.UUID) -> dict[uuid.UUID, float] | None:
+    """When each person last had the live open (Unix time); None when Redis is unreachable."""
+    try:
+        rows = _client().zrange(_here_key(live_id), 0, -1, withscores=True)
+    except redis.RedisError:  # pragma: no cover
+        return None
+    return {uuid.UUID(k.decode()): float(v) for k, v in rows}
+
+
+def watching(viewer: str) -> None:
+    """A viewing link (HLS) is being used right now, whatever the app itself does."""
+    if not viewer:
+        return
+    try:
+        _client().set(f"nafar:watching:{viewer}", 1, ex=_MINUTE)
+    except redis.RedisError:  # pragma: no cover
+        pass
+
+
+def is_watching(viewer: str) -> bool:
+    try:
+        return bool(_client().exists(f"nafar:watching:{viewer}"))
+    except redis.RedisError:  # pragma: no cover - never take someone out on a doubt
+        return True
+
+
+def set_media(ref: uuid.UUID, mic: bool, camera: bool) -> None:
+    """What the host (`ref`: the recital) or a guest (`ref`: their stage request) turned on."""
+    try:
+        _client().set(f"nafar:media:{ref}", f"{int(mic)}{int(camera)}", ex=_SEEN_TTL)
+    except redis.RedisError:  # pragma: no cover - only an icon depends on it
+        pass
+
+
+def media(ref: uuid.UUID) -> tuple[bool, bool]:
+    """(microphone, camera); both on when nothing was said."""
+    try:
+        v = _client().get(f"nafar:media:{ref}")
+    except redis.RedisError:  # pragma: no cover
+        v = None
+    return (v[:1] == b"1", v[1:2] == b"1") if v else (True, True)
 
 
 _CUT_TTL = 24 * 3600  # longer than any viewing link

@@ -35,7 +35,9 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
   Future<void> _start() async {
     final r = widget.recital;
     final ok = await ref.read(onAirProvider.notifier).start(r.id,
-        camera: _camera, address: () async => r.simulated ? null : (await _ctrl.ingest()).webrtcUrl);
+        camera: _camera,
+        address: () async => r.simulated ? null : (await _ctrl.ingest()).webrtcUrl,
+        tell: _ctrl.setMedia);
     if (ok && mounted) await LiveStageScreen.open(context, r.id);
   }
 
@@ -115,7 +117,7 @@ class _BroadcastPanelState extends ConsumerState<BroadcastPanel> {
                   child: ColoredBox(
                     color: NafarColors.stage,
                     child: preview != null && air.camera
-                        ? RtcStreamView(preview, mirror: true, key: const Key('broadcast-preview'))
+                        ? RtcStreamView(preview, mirror: air.front, key: const Key('broadcast-preview'))
                         : const Center(child: Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)),
                   ),
                 ),
