@@ -105,13 +105,19 @@ class ReciteController extends StateNotifier<ReciteState> {
   int _attempt = 0;
   bool _opening = false;
 
-  Future<void> start() async {
+  Future<void> start({bool resume = false}) async {
     if (_opening || state.phase == RecitePhase.listening || state.phase == RecitePhase.finishing) return;
     _opening = true;
     final attempt = ++_attempt;
     _splitter = _newSplitter();
     _queue = Future<void>.value();
     _waiting = 0;
+    final previous = resume ? state : const ReciteState();
+    await _closing;
+    if (!mounted || attempt != _attempt) {
+      _opening = false;
+      return;
+    }
     final sound = await _mic.open();
     _opening = false;
     if (!mounted || attempt != _attempt) {
@@ -119,10 +125,13 @@ class ReciteController extends StateNotifier<ReciteState> {
       return;
     }
     if (sound == null) {
-      state = const ReciteState(problem: ReciteProblem.microphone);
+      state = previous.copyWith(problem: ReciteProblem.microphone);
       return;
     }
-    state = const ReciteState(phase: RecitePhase.listening);
+    state = ReciteState(
+      phase: RecitePhase.listening, cursor: previous.cursor, next: previous.next,
+      verdicts: previous.verdicts, hints: previous.hints,
+    );
     _sound = sound.listen((pcm) {
       for (final p in _splitter.add(pcm)) {
         _send(p, attempt);
@@ -144,7 +153,7 @@ class ReciteController extends StateNotifier<ReciteState> {
   Future<void> _check(Phrase p, int attempt) async {
     if (!mounted || attempt != _attempt || state.problem != null) return;
     try {
-      final r = await _ask(p);
+      final r = await _ask(p, attempt);
       if (!mounted || attempt != _attempt) return;
       _waiting--;
       state = state.copyWith(
@@ -169,15 +178,19 @@ class ReciteController extends StateNotifier<ReciteState> {
     }
   }
 
-  Future<PhraseCheck> _ask(Phrase p) async {
+  Future<PhraseCheck> _ask(Phrase p, int attempt) async {
     Future<PhraseCheck> once() => _repo.check(p.pcm,
         surah: lesson.surah, first: lesson.first, last: lesson.last, cursor: state.cursor, cut: p.cut,
         resumed: p.resumed);
     try {
       return await once();
     } on ApiException catch (e) {
-      if (!e.isNetworkError && e.code != 'recite_busy') rethrow;
-      return once(); // a weak network deserves a second try
+      final transient = e.isNetworkError || e.code == 'recite_busy' || e.code == 'recite_timeout' ||
+          const <int>{502, 504}.contains(e.statusCode);
+      if (!transient) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (!mounted || attempt != _attempt) rethrow;
+      return once();
     }
   }
 
@@ -190,7 +203,14 @@ class ReciteController extends StateNotifier<ReciteState> {
         problem: problem);
   }
 
-  Future<void> _closeMic() async {
+  Future<void> _closing = Future<void>.value();
+
+  Future<void> _closeMic() {
+    if (_sound == null) return _closing;
+    return _closing = _releaseMic();
+  }
+
+  Future<void> _releaseMic() async {
     final s = _sound;
     _sound = null;
     unawaited(s?.cancel()); // nothing arrives after this call, no need to wait for it
