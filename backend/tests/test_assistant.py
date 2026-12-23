@@ -198,3 +198,26 @@ def test_ensure_local_model_pulls_once(monkeypatch):
     assistant.ensure_local_model()
     assistant.ensure_local_model()
     assert pulls == [get_settings().assistant_ollama_model]
+
+
+def test_numbers_must_match_whole_quantities():
+    assert not assistant.grounded("3 fois", ["30 fois"])
+    assert not assistant.grounded("5 %", ["2,5 %"])
+    assert not assistant.grounded("2,5 %", ["2,5 jours"])
+    assert assistant.grounded("٢٫٥٪", ["2,5 %"])
+
+
+def test_cloud_refuses_unsupported_quantity(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "assistant_api_key", "test-key")
+    fake = _FakeClient(_fake_response('{"answer": "10 %", "open": []}'))
+    monkeypatch.setattr(assistant, "_client", lambda key: fake)
+    r = client.post("/assistant/ask", headers=make_user().h, json={"question": "Zakât ?", "context": [ZAKAT]})
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "assistant_no_answer"
+
+
+def test_personal_ruling_does_not_leave_server(client, monkeypatch):
+    fake = _local(monkeypatch, "unverified")
+    r = client.post("/assistant/ask", headers=make_user().h, json={"question": "Mon divorce est-il valide ?"})
+    assert r.status_code == 200 and "imam" in r.json()["answer"]
+    assert fake.calls == []
