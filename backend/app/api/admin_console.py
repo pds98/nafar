@@ -4,7 +4,7 @@ Platform admins only (permission user:manage). Every read and every action is wr
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -32,6 +32,7 @@ from app.models import (
     RecitalStatus,
     Report,
     ReportStatus,
+    Role,
     RoleAssignment,
     RoomLive,
     RoomLiveStatus,
@@ -43,6 +44,7 @@ from app.models import (
     utcnow,
 )
 from app.rbac import ROLES_NEEDING_COMMITTEE_APPROVAL, P
+from app.services import password_reset
 
 router = APIRouter(tags=["admin-console"])
 
@@ -147,7 +149,7 @@ def overview(p: Principal = Depends(current_principal), db: Session = Depends(ge
 def _target_user(db: Session, p: Principal, user_id: uuid.UUID) -> User:
     p.require(P.USER_MANAGE)
     if user_id == p.id:
-        raise forbidden("You cannot suspend or reactivate your own account")
+        raise forbidden("You cannot do this to your own account")
     user = db.get(User, user_id)
     if user is None:
         raise not_found("user")
@@ -186,6 +188,26 @@ def reactivate_user(user_id: uuid.UUID, p: Principal = Depends(current_principal
         audit(db, p.id, "user.reactivated", "user", user.id)
         db.commit()
     return AccountStateOut(id=user.id, is_active=user.is_active)
+
+
+class ResetCodeOut(BaseModel):
+    code: str
+    expires_at: datetime
+
+
+@router.post("/admin/users/{user_id}/reset-code", response_model=ResetCodeOut, status_code=201)
+def issue_reset_code(user_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """A code to give to someone who forgot their password and cannot receive ours by e-mail or SMS.
+    Shown once, valid 24 hours. Never for an account whose rights the admin could not grant alone."""
+    user = _target_user(db, p, user_id)
+    if any(r.role == Role.PLATFORM_ADMIN or r.role in ROLES_NEEDING_COMMITTEE_APPROVAL for r in user.roles):
+        raise conflict("account_protected", "Admins, committee members and jurors reset their password themselves")
+    if not user.is_active:
+        raise conflict("account_disabled", "Reactivate this account first")
+    row, code = password_reset.issue_support_code(db, user, p.id)
+    out = ResetCodeOut(code=code, expires_at=row.expires_at)
+    db.commit()
+    return out
 
 
 @router.delete("/admin/roles/{role_id}", status_code=204)

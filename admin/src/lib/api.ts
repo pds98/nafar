@@ -1418,6 +1418,9 @@ export const api = {
     request<{ id: string; is_active: boolean }>(`/admin/users/${enc(id)}/suspend`, { method: "POST", body: { reason } }),
   reactivateUser: (id: string) =>
     request<{ id: string; is_active: boolean }>(`/admin/users/${enc(id)}/reactivate`, { method: "POST" }),
+  /** A one-time code (24 h) for someone who forgot their password. 409 for admins, committee and jurors. */
+  issueResetCode: (id: string) =>
+    request<{ code: string; expires_at: string }>(`/admin/users/${enc(id)}/reset-code`, { method: "POST" }),
   /** 409 `committee_approval_required` for committee/juror roles. */
   assignRole: (user_id: string, role: Role) =>
     request<RoleOut>("/admin/roles", { method: "POST", body: { user_id, role, scope_type: "platform" } }),

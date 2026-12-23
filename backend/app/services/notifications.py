@@ -1,5 +1,6 @@
 """Notification outbox. Simulated while NAFAR_SMS_SIMULATED is true; otherwise each SMS goes to
-the provider routed for its number (app.providers.sms: Twilio, Orange Senegal).
+the provider routed for its number (app.providers.sms: Twilio, Orange Senegal). E-mails go through
+the SMTP server (app.providers.email).
 
 The outbox row is written in the same transaction as the business change, so a message
 is never lost or sent for a change that was rolled back.
@@ -12,7 +13,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app import email_templates
 from app.models import NotificationChannel, NotificationOutbox, User, utcnow
+from app.providers import email as email_provider
 from app.providers.sms import PermanentSmsError, TransientSmsError
 from app.providers.sms import router as sms_router
 from app.sms_templates import language_or_default, render
@@ -45,7 +48,7 @@ def notify_phone(db: Session, phone: str, template: str, lang: str | None = None
     )
 
 
-def _redact_code(row: NotificationOutbox) -> None:
+def redact_code(row: NotificationOutbox) -> None:
     if "code" in row.payload:  # one-time codes must not outlive delivery
         row.payload = {k: ("[redacted]" if k == "code" else v) for k, v in row.payload.items()}
 
@@ -58,9 +61,9 @@ BATCH = 25
 SEND_LEASE = timedelta(minutes=5)
 
 
-def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], int, datetime]:
+def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str, str | None]], int, datetime]:
     """Mark due rows `sending` and render their text, in one short transaction.
-    Returns ([(row id, phone, text)], rows processed, claim time). Rows that cannot be rendered or
+    Returns ([(row id, address, text, e-mail subject or None)], rows processed, claim time). Rows that cannot be rendered or
     addressed, or were already tried MAX_ATTEMPTS times (worker crashes included), fail here."""
     now = utcnow()
     rows = db.scalars(
@@ -76,25 +79,33 @@ def _claim(db: Session, limit: int) -> tuple[list[tuple[uuid.UUID, str, str]], i
     for row in rows:
         if row.attempts >= MAX_ATTEMPTS:
             row.status, row.last_error = "failed", row.last_error or "max_attempts"
-            _redact_code(row)
+            redact_code(row)
             continue
         user = db.get(User, row.user_id) if row.user_id else None
-        to = row.phone or (user.phone if user else None)
+        by_email = row.channel == NotificationChannel.EMAIL
+        if by_email:
+            to = user.email if user else None
+        else:
+            to = row.phone or (user.phone if user else None)
         lang = row.payload.get("lang") or (user.preferred_language if user else None)
         try:
-            text = render(row.template, lang, row.payload)
+            subject = None
+            if by_email:
+                subject, text = email_templates.render(row.template, lang, row.payload)
+            else:
+                text = render(row.template, lang, row.payload)
         except (KeyError, IndexError, ValueError):
             # One broken row must not block every later SMS (sign-in codes included).
-            log.exception("SMS template %s could not be rendered; row %s marked failed", row.template, row.id)
+            log.exception("Message template %s could not be rendered; row %s marked failed", row.template, row.id)
             row.status, row.last_error = "failed", "template"
-            _redact_code(row)
+            redact_code(row)
             continue
         if not to:
-            row.status, row.last_error = "failed", "no_phone"
-            _redact_code(row)
+            row.status, row.last_error = "failed", "no_email" if by_email else "no_phone"
+            redact_code(row)
             continue
         row.status, row.claimed_at, row.attempts = "sending", now, row.attempts + 1
-        out.append((row.id, to, text))
+        out.append((row.id, to, text, subject))
     db.commit()
     return out, len(rows), now
 
@@ -117,7 +128,7 @@ def _record(db: Session, row_id: uuid.UUID, claimed_at: datetime, status: str, r
     if ref:
         row.provider_ref = ref[:80]
     if status != "queued":
-        _redact_code(row)
+        redact_code(row)
     if status in ("sent", "simulated_sent"):
         row.sent_at = utcnow()
     db.commit()
@@ -129,7 +140,7 @@ def cancel_queued(db: Session, phone: str, template: str) -> None:
             NotificationOutbox.phone == phone, NotificationOutbox.template == template,
             NotificationOutbox.status == "queued").with_for_update(skip_locked=True)).all():
         row.status, row.last_error = "cancelled", "superseded"
-        _redact_code(row)
+        redact_code(row)
 
 
 def _send_one(r, to: str, text: str) -> tuple[str, str | None, str | None]:
@@ -150,6 +161,21 @@ def _send_one(r, to: str, text: str) -> tuple[str, str | None, str | None]:
     return ("simulated_sent" if provider.name == "simulated" else "sent"), ref, None
 
 
+def _send_email(to: str, subject: str, text: str) -> tuple[str, str | None, str | None]:
+    try:
+        ref = email_provider.send(to, subject, text)
+    except email_provider.PermanentEmailError as e:
+        log.warning("E-mail refused: %s", e)
+        return "failed", None, str(e)[:200]
+    except email_provider.TransientEmailError as e:
+        log.warning("E-mail deferred: %s", e)
+        return "retry", None, str(e)[:200]
+    except Exception as e:  # noqa: BLE001 - one bad address must not stop the batch
+        log.exception("E-mail error")
+        return "retry", None, f"unexpected {type(e).__name__}"
+    return "sent", ref, None
+
+
 def dispatch_outbox(db: Session, limit: int = 500) -> int:
     """Send queued messages, emergency first, in batches of BATCH. Returns the number processed.
 
@@ -163,8 +189,9 @@ def dispatch_outbox(db: Session, limit: int = 500) -> int:
     while processed < limit:
         claimed, n, claimed_at = _claim(db, min(BATCH, limit - processed))
         processed += n
-        for row_id, to, text in claimed:
-            _record(db, row_id, claimed_at, *_send_one(r, to, text))
+        for row_id, to, text, subject in claimed:
+            result = _send_one(r, to, text) if subject is None else _send_email(to, subject, text)
+            _record(db, row_id, claimed_at, *result)
         if n < BATCH:
             break
     return processed

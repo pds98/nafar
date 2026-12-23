@@ -21,6 +21,12 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "ar": "نفر: رمز الدخول هو {code}. لا تشاركه مع أحد.",
         "wo": "NAFAR : sa kood bu duggu mooy {code}. Bul ko jox kenn.",
     },
+    "password_reset_code": {
+        "fr": "NAFAR : votre code pour changer de mot de passe est {code}. Ne le partagez avec personne.",
+        "en": "NAFAR: your code to change your password is {code}. Do not share it with anyone.",
+        "ar": "نفر: رمز تغيير كلمة المرور هو {code}. لا تشاركه مع أحد.",
+        "wo": "NAFAR : sa kood ngir soppi baatujàll mooy {code}. Bul ko jox kenn.",
+    },
     "assisted_registration_code": {
         "fr": "NAFAR : code {code} pour confirmer votre inscription au guichet. Ne le donnez qu'à l'agent NAFAR.",
         "en": "NAFAR: code {code} to confirm your registration at the desk. Only give it to the NAFAR agent.",

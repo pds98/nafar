@@ -121,7 +121,18 @@ class _PasswordLoginScreenState extends ConsumerState<PasswordLoginScreen> {
                       validator: (v) =>
                           (v == null || v.isEmpty) ? l10n.fieldRequired : null,
                     ),
-                    const SizedBox(height: NafarSpacing.xl),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TextButton(
+                        key: const Key('forgot-password'),
+                        onPressed: () => context.go(
+                          Routes.forgotPassword,
+                          extra: _identifier.text.trim(),
+                        ),
+                        child: Text(l10n.forgotPassword),
+                      ),
+                    ),
+                    const SizedBox(height: NafarSpacing.md),
                     FilledButton(
                       onPressed: _busy ? null : _submit,
                       child: _busy

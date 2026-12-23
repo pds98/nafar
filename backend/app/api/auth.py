@@ -14,18 +14,22 @@ from app.errors import DomainError, conflict
 from app.models import Role, RoleAssignment, ScopeType, User, utcnow
 from app.phone import looks_like_phone, normalize_phone
 from app.providers import captcha
+from app.providers import email as email_provider
 from app.schemas import (
+    ForgotPasswordIn,
+    ForgotPasswordOut,
     LoginIn,
     OtpRequestIn,
     OtpRequestOut,
     OtpVerifyIn,
     PublicConfigOut,
     RegisterIn,
+    ResetPasswordIn,
     TokenOut,
     UserOut,
 )
 from app.security import create_access_token, hash_password, verify_password
-from app.services import phone_identity
+from app.services import password_reset, phone_identity
 from app.services.phone_identity import keyed_hash
 
 router = APIRouter(tags=["auth"])
@@ -63,16 +67,19 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def normalize_identifier(raw: str) -> str:
+    ident = raw.strip()
+    if not looks_like_phone(ident):
+        return ident.lower()
+    try:
+        return normalize_phone(ident)
+    except ValueError:
+        return ident
+
+
 @router.post("/auth/login", response_model=TokenOut)
 def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
-    ident = data.identifier.strip()
-    if looks_like_phone(ident):
-        try:
-            ident = normalize_phone(ident)
-        except ValueError:
-            pass
-    else:
-        ident = ident.lower()
+    ident = normalize_identifier(data.identifier)
     ip = client_ip(request)
     rl_id = keyed_hash(f"{ident}|{ip}")
     ratelimit.hit("login", rl_id, limit=10, window_s=900)  # per (account, IP): no remote lockout
@@ -82,6 +89,53 @@ def login(data: LoginIn, request: Request, db: Session = Depends(get_db)):
     if user is None or not user.is_active or not verify_password(data.password, user.password_hash):
         raise DomainError(401, "invalid_credentials", "Invalid credentials")
     ratelimit.reset("login", rl_id, 900)
+    return TokenOut(access_token=create_access_token(user.id, user.token_version))
+
+
+@router.post("/auth/password/forgot", response_model=ForgotPasswordOut, status_code=202)
+def forgot_password(data: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
+    """Send a 6-digit code to choose a new password, by e-mail or SMS depending on the identifier.
+
+    Same answer whether or not an account exists. Limits: 3 / 10 min per identifier and client IP,
+    20 / hour per IP; the database also caps codes at 5 per account per hour, silently.
+    """
+    ip = client_ip(request)
+    ident = normalize_identifier(data.identifier)
+    if captcha.enabled():
+        ratelimit.hit("otp_captcha_ip", keyed_hash(ip), limit=60, window_s=600)
+        if not captcha.verify(data.captcha_token, ip):
+            raise DomainError(422, "captcha_failed", "Bot check failed, please try again")
+    ratelimit.hit("pwd_forgot", keyed_hash(f"{ident}|{ip}"), limit=3, window_s=600)
+    ratelimit.hit("pwd_forgot_ip", keyed_hash(ip), limit=20, window_s=3600)
+    s = get_settings()
+    by_email = "@" in ident
+    available = email_provider.enabled() if by_email else not s.sms_simulated
+    code = None
+    echo = s.env == "dev" and not available
+    if available or echo:
+        code = password_reset.request_code(db, ident)
+        db.commit()
+    if echo and code is None:
+        code = phone_identity.new_code()  # same shape as for a real account
+    return ForgotPasswordOut(channel="email" if by_email else "sms", delivery_available=available,
+                             simulated_code=code if echo else None)
+
+
+@router.post("/auth/password/reset", response_model=TokenOut)
+def reset_password(data: ResetPasswordIn, request: Request, db: Session = Depends(get_db)):
+    """Choose a new password with the code received (or given by the NAFAR team), and sign in.
+
+    Every session opened before is ended. A wrong code, an unknown account and a suspended one all get
+    the same `otp_invalid`; a code dies after 5 tries.
+    """
+    ip = keyed_hash(client_ip(request))
+    ident = normalize_identifier(data.identifier)
+    ratelimit.hit("pwd_reset_ip", ip, limit=60, window_s=600)
+    ratelimit.hit("pwd_reset", keyed_hash(f"{ident}|{ip}"), limit=10, window_s=600)
+    user = password_reset.reset(db, ident, data.code, data.new_password)
+    if user is None:
+        raise DomainError(422, "otp_invalid", "Invalid or expired code")
+    db.commit()
     return TokenOut(access_token=create_access_token(user.id, user.token_version))
 
 

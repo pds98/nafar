@@ -23,7 +23,7 @@ from app.audit import audit
 from app.config import get_settings
 from app.db import SessionLocal
 from app.errors import DomainError
-from app.models import PhoneOtp, Role, RoleAssignment, ScopeType, User, utcnow
+from app.models import PasswordReset, PhoneOtp, Role, RoleAssignment, ScopeType, User, utcnow
 from app.security import sha256_hex
 from app.services.notifications import cancel_queued, notify_phone
 
@@ -146,6 +146,9 @@ def resolve_owner(db: Session, phone: str, full_name: str | None, actor_id: uuid
               detached_from=str(user.id))
         return new, True
 
+    # Whoever asked for a reset code before the owner came forward must not use it now.
+    db.execute(update(PasswordReset).where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None),
+                                           PasswordReset.expires_at > utcnow()).values(expires_at=utcnow()))
     had_password = user.password_hash is not None
     user.phone_verified_at = utcnow()
     user.password_hash = None

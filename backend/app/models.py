@@ -236,6 +236,22 @@ class PhoneOtp(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class PasswordReset(Base):
+    """One-time code to choose a new password: sent by e-mail or SMS, or given by an admin ("support")."""
+
+    __tablename__ = "password_resets"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel: Mapped[str] = mapped_column(String(8))  # email | sms | support
+    code_hash: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
 class AssistedOtp(Base):
     """One-time code sent (simulated SMS) to a phone so staff can register that person."""
 

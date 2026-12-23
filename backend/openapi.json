@@ -88,6 +88,90 @@
     }
    }
   },
+  "/auth/password/forgot": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Forgot Password",
+    "description": "Send a 6-digit code to choose a new password, by e-mail or SMS depending on the identifier.\n\nSame answer whether or not an account exists. Limits: 3 / 10 min per identifier and client IP,\n20 / hour per IP; the database also caps codes at 5 per account per hour, silently.",
+    "operationId": "forgot_password_auth_password_forgot_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ForgotPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForgotPasswordOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/auth/password/reset": {
+   "post": {
+    "tags": [
+     "auth"
+    ],
+    "summary": "Reset Password",
+    "description": "Choose a new password with the code received (or given by the NAFAR team), and sign in.\n\nEvery session opened before is ended. A wrong code, an unknown account and a suspended one all get\nthe same `otp_invalid`; a code dies after 5 tries.",
+    "operationId": "reset_password_auth_password_reset_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ResetPasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/auth/otp/request": {
    "post": {
     "tags": [
@@ -15504,6 +15588,55 @@
     }
    }
   },
+  "/admin/users/{user_id}/reset-code": {
+   "post": {
+    "tags": [
+     "admin-console"
+    ],
+    "summary": "Issue Reset Code",
+    "description": "A code to give to someone who forgot their password and cannot receive ours by e-mail or SMS.\nShown once, valid 24 hours. Never for an account whose rights the admin could not grant alone.",
+    "operationId": "issue_reset_code_admin_users__user_id__reset_code_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ResetCodeOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/admin/roles/{role_id}": {
    "delete": {
     "tags": [
@@ -19942,6 +20075,66 @@
     ],
     "title": "EventVenueOut"
    },
+   "ForgotPasswordIn": {
+    "properties": {
+     "identifier": {
+      "type": "string",
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Identifier"
+     },
+     "captcha_token": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2048
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Captcha Token"
+     }
+    },
+    "type": "object",
+    "required": [
+     "identifier"
+    ],
+    "title": "ForgotPasswordIn"
+   },
+   "ForgotPasswordOut": {
+    "properties": {
+     "channel": {
+      "type": "string",
+      "enum": [
+       "email",
+       "sms"
+      ],
+      "title": "Channel"
+     },
+     "delivery_available": {
+      "type": "boolean",
+      "title": "Delivery Available"
+     },
+     "simulated_code": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Simulated Code"
+     }
+    },
+    "type": "object",
+    "required": [
+     "channel",
+     "delivery_available"
+    ],
+    "title": "ForgotPasswordOut"
+   },
    "GateOut": {
     "properties": {
      "event_venue_id": {
@@ -23449,6 +23642,53 @@
      "member"
     ],
     "title": "ReportTarget"
+   },
+   "ResetCodeOut": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code"
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Expires At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "expires_at"
+    ],
+    "title": "ResetCodeOut"
+   },
+   "ResetPasswordIn": {
+    "properties": {
+     "identifier": {
+      "type": "string",
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Identifier"
+     },
+     "code": {
+      "type": "string",
+      "pattern": "^[0-9]{6}$",
+      "title": "Code"
+     },
+     "new_password": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 8,
+      "title": "New Password"
+     }
+    },
+    "type": "object",
+    "required": [
+     "identifier",
+     "code",
+     "new_password"
+    ],
+    "title": "ResetPasswordIn"
    },
    "ResultRowOut": {
     "properties": {

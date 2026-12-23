@@ -54,6 +54,28 @@ class OtpChallenge {
   final String? simulatedCode;
 }
 
+/// `ForgotPasswordOut`. Never says whether the account exists.
+class PasswordResetRequest {
+  const PasswordResetRequest({
+    required this.byEmail,
+    required this.deliveryAvailable,
+    this.simulatedCode,
+  });
+
+  factory PasswordResetRequest.fromJson(Json j) => PasswordResetRequest(
+        byEmail: jStringOrNull(j, 'channel') == 'email',
+        deliveryAvailable: jBool(j, 'delivery_available'),
+        simulatedCode: jStringOrNull(j, 'simulated_code'),
+      );
+
+  final bool byEmail;
+
+  /// False while the server cannot send e-mails (or SMS): the NAFAR team
+  /// gives the code instead.
+  final bool deliveryAvailable;
+  final String? simulatedCode;
+}
+
 /// `TokenOut` returned by `/auth/otp/verify`.
 class OtpSession {
   const OtpSession({required this.accessToken, this.isNewUser = false});
@@ -167,6 +189,52 @@ class AuthRepository {
         accessToken: token,
         isNewUser: jBool(body, 'is_new_user'),
       );
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Asks for a code to choose a new password, by e-mail or SMS depending on
+  /// [identifier].
+  Future<PasswordResetRequest> forgotPassword(
+    String identifier, {
+    String? captchaToken,
+  }) async {
+    try {
+      final res = await _dio.post<Object?>(
+        '/auth/password/forgot',
+        data: <String, dynamic>{
+          'identifier': identifier,
+          if (captchaToken != null) 'captcha_token': captchaToken,
+        },
+      );
+      return PasswordResetRequest.fromJson(asJson(res.data));
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Sets the new password and returns an access token. `otp_invalid` (422)
+  /// for a wrong or expired code.
+  Future<String> resetPassword({
+    required String identifier,
+    required String code,
+    required String newPassword,
+  }) async {
+    try {
+      final res = await _dio.post<Object?>(
+        '/auth/password/reset',
+        data: <String, dynamic>{
+          'identifier': identifier,
+          'code': code,
+          'new_password': newPassword,
+        },
+      );
+      final token = jStringOrNull(asJson(res.data), 'access_token');
+      if (token == null || token.isEmpty) {
+        throw const ApiException(message: 'missing access_token');
+      }
+      return token;
     } on DioException catch (e) {
       throw ApiException.from(e);
     }

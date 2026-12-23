@@ -21,6 +21,8 @@ const ACTIONS: Record<string, string> = {
   "user.registered": "s'est inscrit",
   "users.listed": "a consulté les inscrits",
   "user.suspended": "a suspendu un compte",
+  "user.reset_code_issued": "a donné un code de récupération",
+  "user.password_reset": "a changé son mot de passe",
   "recital.ended": "a terminé un live",
   "recital.banned": "a fait sortir quelqu'un d'un live",
   "recital.unbanned": "a laissé revenir quelqu'un dans un live",

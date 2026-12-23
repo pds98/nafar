@@ -36,6 +36,10 @@ elles vont uniquement dans `deploy/staging/.env` sur le serveur.
    **DNS seulement** (nuage gris) : sinon l'API ne voit que les adresses de Cloudflare et les limites
    par adresse IP (SMS, connexion) s'appliqueraient à tout le monde à la fois.
 
+5. **E-mail** (codes « Mot de passe oublié ? ») : une adresse Gmail pour NAFAR, avec la validation en
+   deux étapes, puis un *mot de passe d'application* (https://myaccount.google.com/apppasswords).
+   N'importe quel autre serveur SMTP convient (`NAFAR_SMTP_*`).
+
 ## 2. Première mise en route
 
 ```sh
@@ -73,6 +77,24 @@ Une démo ajoutée avant décembre 2026 avait un léger bruit de fond ; pour le 
 `docker compose exec api python -m tools.seed_watch_demo --silence`.
 
 La liste des inscrits est dans la console admin, page **Inscrits** (`/users`, rôle platform_admin).
+
+## 2 bis. Mot de passe oublié
+
+L'appli envoie un code à 6 chiffres par e-mail (ou par SMS pour un compte avec téléphone, une fois Twilio
+branché). Brancher Gmail, sur le serveur (le mot de passe tapé ne s'affiche pas) :
+
+```sh
+cd /opt/nafar/deploy/staging
+read -rp "Adresse Gmail : " U; read -rsp "Mot de passe d'application : " P; echo
+printf '\nNAFAR_SMTP_HOST=smtp.gmail.com\nNAFAR_SMTP_PORT=587\nNAFAR_SMTP_USER=%s\nNAFAR_SMTP_PASSWORD=%s\n' "$U" "$(echo "$P" | tr -d ' ')" >> .env
+docker compose up -d api worker
+```
+
+En cas d'échec d'envoi, `docker compose logs worker | grep -i e-mail` donne la raison.
+
+Sans e-mail ni SMS : console admin → **Inscrits** → la personne → « Code de récupération ». Le code
+(24 heures, une seule fois) se donne à cette personne seulement ; dans l'appli : « Mot de passe oublié ? »
+→ « J'ai déjà un code ».
 
 ## 3. Vérifications après déploiement
 
