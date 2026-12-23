@@ -209,3 +209,43 @@ def test_word_times_of_a_reciter_are_kept(client, monkeypatch):
 def test_log_mel_shape(seconds):
     mel = ear.log_mel(np.zeros(int(seconds * ear.RATE), np.float32))
     assert mel.shape == (80, int(seconds * 100)) and mel.dtype == np.float32
+
+
+def test_broken_runtime_is_reported_without_server_error(client, monkeypatch, tmp_path):
+    import onnxruntime as ort
+
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"test")
+    monkeypatch.setattr(get_settings(), "recite_model_path", str(model))
+    attempts = []
+
+    def fail(path, options, providers):
+        attempts.append(options.intra_op_num_threads)
+        raise RuntimeError("runtime failure")
+
+    monkeypatch.setattr(ort, "InferenceSession", fail)
+    response = client.get("/recite/status")
+    assert response.status_code == 200 and response.json() == {"available": False}
+    assert attempts == [2, 1]
+    result = client.post(_url(), content=SOUND, headers=make_user().h)
+    assert result.status_code == 503 and result.json()["detail"]["code"] == "recite_offline"
+
+
+def test_portable_cpu_fallback(monkeypatch, tmp_path):
+    import onnxruntime as ort
+
+    model = tmp_path / "portable.onnx"
+    model.write_bytes(b"test")
+
+    class Session:
+        def run(self, outputs, inputs):
+            assert inputs["mel"].shape == (1, 80, 100)
+            return [np.zeros((1, 50, len(ear._phonemes()) + 1))]
+
+    def create(path, options, providers):
+        if options.intra_op_num_threads == 2:
+            raise RuntimeError("unsupported optimizer")
+        return Session()
+
+    monkeypatch.setattr(ort, "InferenceSession", create)
+    assert isinstance(ear._load(str(model)), Session)
