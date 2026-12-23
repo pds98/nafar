@@ -114,6 +114,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
         foregroundColor: NafarBrand.ivory,
         title: Text(r?.hostName ?? ''),
         actions: <Widget>[
+          const HomeButton(),
           if (r != null && r.open && (r.canHost || r.isCohost))
             IconButton(
               key: const Key('recital-invite'),

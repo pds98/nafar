@@ -28,7 +28,8 @@ class HomeShell extends StatelessWidget {
 
   void _go(int branch) => navigationShell.goBranch(
         branch,
-        initialLocation: branch == navigationShell.currentIndex,
+        // Live always opens its list: its other pages are full screen, without this bar.
+        initialLocation: branch == _live || branch == navigationShell.currentIndex,
       );
 
   @override

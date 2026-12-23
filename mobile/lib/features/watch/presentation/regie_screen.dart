@@ -65,7 +65,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
       _words.text = r.blockedWords!.join(', ');
     }
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.regieTitle)),
+      appBar: AppBar(title: Text(l10n.regieTitle), actions: const <Widget>[HomeButton()]),
       body: r == null
           ? Center(child: s.error != null ? WatchErrorText(s.error!) : const CircularProgressIndicator())
           : !r.canModerate
