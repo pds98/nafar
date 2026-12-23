@@ -11,6 +11,7 @@ import '../../../core/models/academy.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../quran_progress/application/progress_controller.dart';
 import '../../offline/presentation/downloads_screen.dart' show ClipDownloadButton;
 import '../application/watch_controllers.dart';
 import '../../notifications/data/notifications_repository.dart';
@@ -133,10 +134,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xs, NafarSpacing.gutter, 0),
-              child: _TalentsPill(
-                key: const Key('feed-talents'),
-                onTap: () => context.push(Routes.watchTalents),
-              ),
+              child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: <Widget>[
+                const _DailyReading(),
+                _TalentsPill(
+                  key: const Key('feed-talents'),
+                  onTap: () => context.push(Routes.watchTalents),
+                ),
+              ]),
             ),
             if (live > 0)
               Padding(
@@ -152,6 +156,82 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         ),
       ]),
+    );
+  }
+}
+
+/// Keep updates to today's reading isolated from the video player.
+class _DailyReading extends ConsumerWidget {
+  const _DailyReading();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final progress = ref.watch(progressProvider);
+    final tracker = ref.read(progressProvider.notifier);
+    final today = tracker.pagesToday;
+    final goal = progress.dailyGoal;
+    final page = progress.lastPage;
+    final due = tracker.dueToday.length;
+    final caption = goal > 0 ? l.progressGoalDone(today, goal) : l.progressPagesToday(today);
+    return Material(
+      color: const Color(0xED073B32),
+      shape: const StadiumBorder(side: BorderSide(color: Color(0x80C9A45C))),
+      child: InkWell(
+        key: const Key('daily-reading'),
+        customBorder: const StadiumBorder(),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          useSafeArea: true,
+          builder: (sheet) {
+            void open(String path) {
+              Navigator.of(sheet).pop();
+              context.push(path);
+            }
+            return SafeArea(child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              children: <Widget>[
+                Text(l.progressTitle, style: Theme.of(sheet).textTheme.headlineSmall),
+                const SizedBox(height: 12),
+                Text(caption),
+                if (goal > 0) ...<Widget>[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: (today / goal).clamp(0.0, 1.0).toDouble()),
+                ],
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () => open(page == null ? Routes.quranBook : Routes.quranBookAt(page)),
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: Text(page == null ? l.mushafOpen : '${l.progressResume} · ${l.progressPagesShort(page)}'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.history_edu),
+                  title: Text(l.progressReviewToday),
+                  subtitle: Text(due == 0 ? l.progressNoReview : l.progressLearningCount(due)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => open(Routes.quranProgress),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(l.progressGoal),
+                  subtitle: Text(l.progressStreak(tracker.streak)),
+                  onTap: () => open(Routes.quranProgress),
+                ),
+              ],
+            ));
+          },
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Badge(isLabelVisible: due > 0, child: const Icon(Icons.menu_book_outlined, color: NafarBrand.gold, size: 18)),
+            const SizedBox(width: 8),
+            Flexible(child: Text(page == null ? l.bookTitle : '${l.progressResume} · $page',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: NafarBrand.ivory))),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -413,7 +493,7 @@ class ClipPage extends ConsumerStatefulWidget {
   ConsumerState<ClipPage> createState() => _ClipPageState();
 }
 
-class _ClipPageState extends ConsumerState<ClipPage> {
+class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver {
   VideoPlayerController? _player;
   Timer? _viewTimer;
   bool _paused = false;
@@ -421,17 +501,46 @@ class _ClipPageState extends ConsumerState<ClipPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.active) _start();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool _visible = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.of(context) && (ModalRoute.isCurrentOf(context) ?? true);
+    if (_visible == visible) return;
+    _visible = visible;
+    if (!visible) {
+      _release();
+    } else if (widget.active && !_paused) {
+      unawaited(_start());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _release();
+    } else if (state == AppLifecycleState.resumed && mounted && widget.active && _player == null && !_paused) {
+      unawaited(_start());
+    }
   }
 
   @override
   void didUpdateWidget(ClipPage old) {
     super.didUpdateWidget(old);
-    if (widget.active && !old.active) _start();
+    if (widget.active && (!old.active || old.clip.id != widget.clip.id)) {
+      _release();
+      _paused = false;
+      unawaited(_start());
+    }
     if (!widget.active && old.active) _release();
   }
 
   Future<void> _start() async {
+    if (!_visible || _player != null) return;
     final url = widget.clip.videoUrl;
     if (url == null) return;
     final p = ref.read(clipPlayerFactoryProvider)(url);
@@ -441,8 +550,11 @@ class _ClipPageState extends ConsumerState<ClipPage> {
       await p.initialize();
       if (!mounted || _player != p) return;
       await p.setLooping(true);
+      if (!mounted || _player != p) return;
       await p.setVolume(ref.read(feedSoundOnProvider) ? 1 : 0);
+      if (!mounted || _player != p) return;
       await p.play();
+      if (!mounted || _player != p) return;
       setState(() => _paused = false);
       _viewTimer = Timer(const Duration(seconds: 3), () {
         if (mounted) unawaited(ref.read((widget.source ?? feedControllerProvider).notifier).viewed(widget.clip));
@@ -461,17 +573,26 @@ class _ClipPageState extends ConsumerState<ClipPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _release();
     super.dispose();
   }
 
   Future<void> _tap() async {
     final p = _player;
+    if (p == null && widget.active && _paused) {
+      await _start();
+      return;
+    }
     if (!ref.read(feedSoundOnProvider)) {
       ref.read(feedSoundOnProvider.notifier).state = true;
       await p?.setVolume(1);
       if (p != null && !p.value.isPlaying) await p.play();
       setState(() => _paused = false);
+      return;
+    }
+    if (p == null && widget.active) {
+      await _start();
       return;
     }
     if (p == null || !p.value.isInitialized) return;
