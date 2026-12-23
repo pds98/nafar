@@ -115,7 +115,7 @@ class _Recite extends ReciteRepository {
   _Recite(this.answers, {this.on = true, this.error}) : super(Dio());
   final List<PhraseCheck> answers;
   final bool on;
-  final ApiException? error;
+  ApiException? error;
   final cursors = <int>[];
   @override
   Future<bool> available() async => on;
@@ -363,6 +363,36 @@ void main() {
     expect(find.byKey(const Key('recite-known')), findsNothing);
   });
 
+  testWidgets('resume after a server interruption uses the last confirmed cursor', (tester) async {
+    final mic = _Mic();
+    final server = _Recite(<PhraseCheck>[
+      PhraseCheck(recognised: true, cursor: 3, total: 5, next: (verse: 2, word: 0),
+          words: <WordVerdict>[_v(1, 0), _v(1, 1), _v(1, 2)]),
+      PhraseCheck(recognised: true, cursor: 5, total: 5, words: <WordVerdict>[_v(2, 0), _v(2, 1)]),
+    ]);
+    await tester.pumpWidget(
+        testApp(const ReciteScreen(surah: 1, first: 1, last: 2), overrides: _overrides(_Player(), mic, server)));
+    await tester.pumpAndSettle();
+    await recite(tester, mic);
+    server.error = const ApiException(message: 'unavailable', statusCode: 502);
+    mic.sound!.add(_sound(1));
+    mic.sound!.add(_sound(0.6, voice: false));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Récitation incomplète'), findsOneWidget);
+    expect(find.byKey(const Key('recite-known')), findsNothing);
+    server.error = null;
+    await tester.tap(find.byKey(const Key('recite-resume')));
+    await tester.pump();
+    await tester.pump();
+    mic.sound!.add(_sound(1));
+    mic.sound!.add(_sound(0.6, voice: false));
+    await tester.pumpAndSettle();
+    expect(server.cursors, <int>[0, 3, 3, 3]);
+    expect(find.byKey(const Key('recite-known')), findsOneWidget);
+  });
+
   testWidgets('no microphone, no server model, no network: each says what to do', (tester) async {
     await tester.pumpWidget(testApp(const ReciteScreen(surah: 1, first: 1, last: 2),
         overrides: _overrides(_Player(), _Mic(allowed: false), _Recite(const <PhraseCheck>[]))));
@@ -386,8 +416,10 @@ void main() {
     await tester.pumpAndSettle();
     await recite(tester, mic);
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(down.cursors, <int>[0, 0]); // tried twice
-    expect(find.textContaining('La connexion a coupé'), findsOneWidget);
+    expect(find.textContaining('Impossible de joindre le service'), findsOneWidget);
   });
 
   testWidgets('the entrance lists the first surahs and finds the others', (tester) async {
