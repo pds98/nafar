@@ -169,6 +169,17 @@ def test_check_endpoint(client, monkeypatch):
     assert client.post(_url(), content=SOUND * 31, headers=u.h).status_code == 413
 
 
+def test_processing_failure_is_not_a_network_failure(client, monkeypatch):
+    def fail(audio):
+        raise RuntimeError("private model details")
+
+    monkeypatch.setattr(ear, "hear", fail)
+    response = client.post(_url(), content=SOUND, headers=make_user().h)
+    assert response.status_code == 500
+    assert response.json()["detail"]["code"] == "recite_processing"
+    assert "private model details" not in response.text
+
+
 def test_without_the_model_the_app_is_told(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "recite_model_path", "/nowhere/model.onnx")
     u = make_user()

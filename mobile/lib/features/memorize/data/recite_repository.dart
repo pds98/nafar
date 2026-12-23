@@ -33,16 +33,29 @@ class ReciteRepository {
         queryParameters: <String, dynamic>{
           'surah': surah, 'first': first, 'last': last, 'cursor': cursor, 'cut': cut, 'resumed': resumed,
         },
-        data: Stream<List<int>>.value(pcm),
+        // Dio sends Uint8List as raw bytes. The browser owns Content-Length.
+        data: pcm,
         options: Options(
           contentType: 'application/octet-stream',
-          headers: <String, Object>{Headers.contentLengthHeader: pcm.length},
           receiveTimeout: const Duration(seconds: 40),
         ),
       );
-      return PhraseCheck.fromJson(asJson(res.data));
+      final body = asJson(res.data);
+      if (body['recognised'] is! bool || body['cursor'] is! int ||
+          body['total'] is! int || body['words'] is! List) {
+        throw const FormatException('Invalid recitation response');
+      }
+      return PhraseCheck.fromJson(body);
     } on DioException catch (e) {
+      if (e.type == DioExceptionType.unknown || e.type == DioExceptionType.receiveTimeout) {
+        throw ApiException(message: 'Recitation unavailable',
+            code: e.type == DioExceptionType.receiveTimeout ? 'recite_timeout' : 'recite_transport');
+      }
       throw ApiException.from(e);
+    } on FormatException {
+      throw const ApiException(message: 'Invalid recitation response', code: 'recite_response');
+    } on TypeError {
+      throw const ApiException(message: 'Invalid recitation data', code: 'recite_response');
     }
   }
 
