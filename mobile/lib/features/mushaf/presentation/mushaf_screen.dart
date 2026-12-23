@@ -59,6 +59,14 @@ class _MushafScreenState extends ConsumerState<MushafScreen> {
         children: <Widget>[
           const _OpenBookCard(),
           const SizedBox(height: NafarSpacing.md),
+          _SmallCard(
+            key: const Key('mushaf-memorize'),
+            icon: Icons.mic_none,
+            title: l10n.lessonHomeTitle,
+            hint: l10n.lessonHomeHint,
+            onTap: () => context.push(Routes.memorize),
+          ),
+          const SizedBox(height: NafarSpacing.md),
           Row(children: <Widget>[
             Expanded(
               child: _SmallCard(

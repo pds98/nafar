@@ -14123,6 +14123,223 @@
     }
    }
   },
+  "/recite/status": {
+   "get": {
+    "tags": [
+     "recite"
+    ],
+    "summary": "Status",
+    "operationId": "status_recite_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StatusOut"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recite/check": {
+   "post": {
+    "tags": [
+     "recite"
+    ],
+    "summary": "Check Phrase",
+    "description": "One phrase (from one pause to the next): the body is 16-bit little-endian mono sound at 16 kHz.",
+    "operationId": "check_phrase_recite_check_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "surah",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 114,
+       "minimum": 1,
+       "title": "Surah"
+      }
+     },
+     {
+      "name": "first",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "title": "First"
+      }
+     },
+     {
+      "name": "last",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "title": "Last"
+      }
+     },
+     {
+      "name": "cursor",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Cursor"
+      }
+     },
+     {
+      "name": "cut",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Cut"
+      }
+     },
+     {
+      "name": "resumed",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Resumed"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "type": "string",
+        "format": "binary"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recite/timings/{reciter_id}/{surah}/{verse}": {
+   "get": {
+    "tags": [
+     "recite"
+    ],
+    "summary": "Timings",
+    "description": "Start and end of each word in the reciter's recording of a verse. Only these times are kept.",
+    "operationId": "timings_recite_timings__reciter_id___surah___verse__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "reciter_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 60,
+       "title": "Reciter Id"
+      }
+     },
+     {
+      "name": "surah",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "maximum": 114,
+       "minimum": 1,
+       "title": "Surah"
+      }
+     },
+     {
+      "name": "verse",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "title": "Verse"
+      }
+     },
+     {
+      "name": "low_data",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Low Data"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/TimeOut"
+         },
+         "title": "Response Timings Recite Timings  Reciter Id   Surah   Verse  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/events/{event_id}/tonight": {
    "get": {
     "tags": [
@@ -17224,6 +17441,61 @@
      "messages"
     ],
     "title": "ChatPageOut"
+   },
+   "CheckOut": {
+    "properties": {
+     "recognised": {
+      "type": "boolean",
+      "title": "Recognised"
+     },
+     "cursor": {
+      "type": "integer",
+      "title": "Cursor"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "next_verse": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Verse"
+     },
+     "next_word": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Next Word"
+     },
+     "words": {
+      "items": {
+       "$ref": "#/components/schemas/WordOut"
+      },
+      "type": "array",
+      "title": "Words"
+     }
+    },
+    "type": "object",
+    "required": [
+     "recognised",
+     "cursor",
+     "total",
+     "next_verse",
+     "next_word",
+     "words"
+    ],
+    "title": "CheckOut"
    },
    "ChecklistItemIn": {
     "properties": {
@@ -21593,6 +21865,30 @@
     ],
     "title": "NeedStatus"
    },
+   "NoteOut": {
+    "properties": {
+     "kind": {
+      "type": "string",
+      "title": "Kind"
+     },
+     "expected": {
+      "type": "string",
+      "title": "Expected"
+     },
+     "heard": {
+      "type": "string",
+      "title": "Heard"
+     }
+    },
+    "type": "object",
+    "required": [
+     "kind",
+     "expected",
+     "heard"
+    ],
+    "title": "NoteOut",
+    "description": "What to correct. `kind`: missing, letter, vowel, dropped, added, double (shadda), short / long /\nuneven (length of a vowel), nasal, clear_n (a nun to hide or merge), bounce (qalqala)."
+   },
    "NotificationOut": {
     "properties": {
      "id": {
@@ -25051,6 +25347,19 @@
     ],
     "title": "SpeakerOut"
    },
+   "StatusOut": {
+    "properties": {
+     "available": {
+      "type": "boolean",
+      "title": "Available"
+     }
+    },
+    "type": "object",
+    "required": [
+     "available"
+    ],
+    "title": "StatusOut"
+   },
    "StepProgressOut": {
     "properties": {
      "step_id": {
@@ -25625,6 +25934,29 @@
      "revoked"
     ],
     "title": "TicketStatus"
+   },
+   "TimeOut": {
+    "properties": {
+     "word": {
+      "type": "integer",
+      "title": "Word"
+     },
+     "start": {
+      "type": "number",
+      "title": "Start"
+     },
+     "end": {
+      "type": "number",
+      "title": "End"
+     }
+    },
+    "type": "object",
+    "required": [
+     "word",
+     "start",
+     "end"
+    ],
+    "title": "TimeOut"
    },
    "TokenOut": {
     "properties": {
@@ -26605,6 +26937,37 @@
      "assigned"
     ],
     "title": "WaveOut"
+   },
+   "WordOut": {
+    "properties": {
+     "verse": {
+      "type": "integer",
+      "title": "Verse"
+     },
+     "word": {
+      "type": "integer",
+      "title": "Word"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "notes": {
+      "items": {
+       "$ref": "#/components/schemas/NoteOut"
+      },
+      "type": "array",
+      "title": "Notes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "verse",
+     "word",
+     "status",
+     "notes"
+    ],
+    "title": "WordOut"
    },
    "app__api__admin_console__ReasonIn": {
     "properties": {

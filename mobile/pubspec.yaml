@@ -42,6 +42,8 @@ dependencies:
   sensors_plus: ^7.1.1
   # Film a video with the phone's camera (on the web app: opens the phone's camera too).
   image_picker: ^1.2.4
+  # Microphone as raw sound (16 kHz), to follow a recitation phrase by phrase. Nothing is saved to a file.
+  record: ^7.2.0
 
 dev_dependencies:
   flutter_test:

@@ -21,6 +21,7 @@ from app.api import (
     operations,
     quran,
     recitals,
+    recite,
     search,
     talents,
     tours,
@@ -48,7 +49,7 @@ app.add_middleware(
     expose_headers=["Location", "Tus-Resumable", "Upload-Length", "Upload-Offset"],
 )
 for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
-          connect, impact, watch, recitals, quran, night, notifications, tours, media_gate,
+          connect, impact, watch, recitals, quran, recite, night, notifications, tours, media_gate,
           assistant, search, admin_console,
           admin_lives):
     app.include_router(r.router)

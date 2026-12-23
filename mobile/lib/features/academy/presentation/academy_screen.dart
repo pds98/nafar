@@ -48,6 +48,19 @@ class AcademyScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: NafarSpacing.sm),
                   Card(
+                    key: const Key('academy-memorize'),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: NafarSpacing.lg, vertical: NafarSpacing.sm),
+                      leading: const Icon(Icons.mic_none, color: NafarBrand.emerald),
+                      title: Text(l10n.lessonHomeTitle, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(l10n.lessonHomeHint),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push(Routes.memorize),
+                    ),
+                  ),
+                  const SizedBox(height: NafarSpacing.sm),
+                  Card(
                     key: const Key('academy-learn-islam'),
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(

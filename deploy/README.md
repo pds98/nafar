@@ -186,6 +186,10 @@ Limites : 2 cœurs et 4 Go de mémoire au plus pour l'IA (10 à 40 s par répons
 - **Couper un fournisseur en urgence** : remettre `NAFAR_SMS_SIMULATED=true` (ou `STREAMING`) puis
   `docker compose up -d`. Hors `dev`, les codes ne sont alors plus affichés : la connexion par SMS
   s'arrête, la connexion par mot de passe continue.
+- **« Tiens-moi ma leçon »** : le modèle qui écoute (23 Mo, licence Apache 2.0) est téléchargé pendant la
+  construction de l'image `api` et tourne sur le processeur, sans clé ni réglage. Compter environ 200 Mo de
+  mémoire en plus pour `api`. La voix n'est ni enregistrée ni envoyée ailleurs. `NAFAR_RECITE_PER_HOUR`
+  règle le nombre de phrases vérifiées par personne et par heure (900 par défaut).
 
 ## 5. Limites connues du pilote
 

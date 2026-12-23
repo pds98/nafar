@@ -197,6 +197,8 @@ void main() {
   });
 
   testWidgets('the surah list filters by name or number', (tester) async {
+    tester.view.physicalSize = const Size(1200, 4800);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(testApp(const MushafScreen(), overrides: <Override>[
       academyRepositoryProvider.overrideWithValue(FakeAcademy()),
     ]));
