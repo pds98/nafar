@@ -20,7 +20,6 @@ from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
     ConnectProfile,
     ConnectStatus,
-    RecitalSeat,
     RecitalStatus,
     SeatState,
     SpeakRequest,
