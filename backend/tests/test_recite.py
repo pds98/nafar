@@ -249,3 +249,35 @@ def test_portable_cpu_fallback(monkeypatch, tmp_path):
 
     monkeypatch.setattr(ort, "InferenceSession", create)
     assert isinstance(ear._load(str(model)), Session)
+
+
+def test_pinned_model_inference(client, monkeypatch, tmp_path):
+    """Run the actual Docker model on synthetic PCM. Local tests stay offline."""
+    import hashlib
+    import os
+    import warnings
+    from pathlib import Path
+
+    import httpx
+
+    model = Path(get_settings().recite_model_path)
+    if not model.is_file():
+        if os.getenv("GITHUB_ACTIONS") != "true":
+            pytest.skip("Install the recitation model locally to exercise CPU inference")
+        # Same immutable artifact and digest as the API image, no credentials or user data.
+        url = ("https://huggingface.co/Hisnlabs/tajweed-v2/resolve/"
+               "b3b0503d32b4d9a8a0447880b4564fd3e9d69c15/onnx/model-int8.onnx")
+        try:
+            response = httpx.get(url, follow_redirects=True, timeout=30)
+            response.raise_for_status()
+        except httpx.HTTPError:
+            warnings.warn("Pinned model unavailable, ONNX integration check skipped", stacklevel=1)
+            pytest.skip("Model download unavailable")
+        expected = "79cca1a2fc7ef81e325a3071a5f26cfec69203ef2c63177549065cdc1022c373"
+        assert hashlib.sha256(response.content).hexdigest() == expected
+        model = tmp_path / "model.onnx"
+        model.write_bytes(response.content)
+        monkeypatch.setattr(get_settings(), "recite_model_path", str(model))
+    assert client.get("/recite/status").json() == {"available": True}
+    r = client.post(_url(), content=SOUND, headers=make_user().h)
+    assert r.status_code == 200 and isinstance(r.json()["recognised"], bool)
