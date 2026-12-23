@@ -10,6 +10,9 @@ abstract final class Routes {
   static const passwordLogin = '/login/password';
   static const register = '/register';
 
+  /// "Mot de passe oublié ?" (`extra`: what was typed as e-mail or phone).
+  static const forgotPassword = '/login/forgot';
+
   /// First launch: welcome pages (before sign-in), then "what touches you" (after).
   static const welcome = '/welcome';
   static const interests = '/interests';
@@ -99,7 +102,7 @@ abstract final class Routes {
   static const gates = '/me/gates';
 
   /// Routes reachable without a session.
-  static const Set<String> public = <String>{login, passwordLogin, register, welcome};
+  static const Set<String> public = <String>{login, passwordLogin, forgotPassword, register, welcome};
 
   static String ticket(String id) => '$tickets/${Uri.encodeComponent(id)}';
   static String gate(String eventVenueId) =>

@@ -40,7 +40,8 @@ const COMMITTEE_ONLY = new Set(["committee", "juror"]);
 type Pending =
   | { kind: "suspend"; u: AdminUserOut }
   | { kind: "revoke"; u: AdminUserOut; r: RoleOut }
-  | { kind: "grant"; u: AdminUserOut; role: Role };
+  | { kind: "grant"; u: AdminUserOut; role: Role }
+  | { kind: "code"; u: AdminUserOut };
 
 export default function UsersPage() {
   return (
@@ -65,6 +66,7 @@ function Users() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [resetCode, setResetCode] = useState<{ name: string; code: string; expires_at: string } | null>(null);
 
   useEffect(() => {
     setSearch(urlQuery);
@@ -91,8 +93,13 @@ function Users() {
   const confirm = async () => {
     if (!pending) return;
     setBusy(true);
+    setNotice("");
+    setResetCode(null);
     try {
-      if (pending.kind === "suspend") {
+      if (pending.kind === "code") {
+        setResetCode({ name: pending.u.full_name, ...(await api.issueResetCode(pending.u.id)) });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (pending.kind === "suspend") {
         if (pending.u.is_active) await api.suspendUser(pending.u.id);
         else await api.reactivateUser(pending.u.id);
         setNotice(`${pending.u.full_name} : compte ${pending.u.is_active ? "suspendu" : "réactivé"}.`);
@@ -128,6 +135,21 @@ function Users() {
       {notice && (
         <div className="alert success" role="status">
           {notice}
+        </div>
+      )}
+      {resetCode && (
+        <div className="alert success" role="status">
+          <p>
+            Code de {resetCode.name} :{" "}
+            <strong className="mono" dir="ltr" style={{ fontSize: "1.5rem", letterSpacing: "0.2em" }}>
+              {resetCode.code}
+            </strong>
+          </p>
+          <p className="small">
+            Envoyez-le à cette personne seulement, par WhatsApp ou par téléphone. Dans l&apos;application : « Mot de passe
+            oublié ? », puis « J&apos;ai déjà un code ». Valable jusqu&apos;au {formatDateTime(resetCode.expires_at)}, une seule
+            fois. Il ne sera plus affiché.
+          </p>
         </div>
       )}
       {data && (
@@ -224,16 +246,24 @@ function Users() {
               ? `Retirer le rôle « ${ROLE_LABELS[pending.r.role]} » ?`
               : pending?.kind === "grant"
                 ? `Donner le rôle « ${ROLE_LABELS[pending.role]} » ?`
-                : ""
+                : pending?.kind === "code"
+                  ? `Créer un code pour ${pending.u.full_name} ?`
+                  : ""
         }
         confirmLabel={
-          pending?.kind === "suspend" ? (pending.u.is_active ? "Suspendre" : "Réactiver") : pending?.kind === "revoke" ? "Retirer" : "Donner"
+          pending?.kind === "suspend" ? (pending.u.is_active ? "Suspendre" : "Réactiver") : pending?.kind === "revoke" ? "Retirer" : pending?.kind === "code" ? "Créer le code" : "Donner"
         }
         onConfirm={() => void confirm()}
         onCancel={() => setPending(null)}
       >
         {pending?.kind === "suspend" && pending.u.is_active && (
           <p>La personne ne pourra plus se connecter et ses sessions ouvertes sont fermées. Vous pourrez la réactiver.</p>
+        )}
+        {pending?.kind === "code" && (
+          <p>
+            Cette personne pourra choisir un nouveau mot de passe. Vérifiez d&apos;abord que c&apos;est bien elle qui vous le
+            demande : celui qui a le code ouvre le compte.
+          </p>
         )}
         {pending?.kind === "grant" && pending.role === "platform_admin" && (
           <p>Cette personne aura le même contrôle que vous sur toute la plateforme.</p>
@@ -336,6 +366,11 @@ function UserCard({
               <button disabled={!role} onClick={() => role && onAsk({ kind: "grant", u, role })}>
                 Donner
               </button>
+              {u.is_active && !isAdmin && !u.roles.some((r) => COMMITTEE_ONLY.has(r.role)) && (
+                <button className="ghost" onClick={() => onAsk({ kind: "code", u })}>
+                  Code de récupération
+                </button>
+              )}
               {!isAdmin && (
                 <button className={u.is_active ? "danger" : ""} onClick={() => onAsk({ kind: "suspend", u })}>
                   {u.is_active ? "Suspendre" : "Réactiver"}

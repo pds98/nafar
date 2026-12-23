@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     orange_client_secret: str = ""
     orange_sender_address: str = ""  # "tel:+221XXXXXXXX", the number Orange attached to the contract
     orange_sender_name: str = ""  # optional approved sender name, e.g. "NAFAR"
+    # E-mail (password reset codes) through any SMTP server. Empty host = no e-mail is sent.
+    smtp_host: str = ""  # e.g. smtp.gmail.com
+    smtp_port: int = 587  # 587 (STARTTLS) or 465 (TLS)
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # "NAFAR <contact@example.org>"; defaults to smtp_user
+    smtp_timeout_s: float = 8.0
     # Bot check before a sign-in SMS (Cloudflare Turnstile). Empty secret = no check (dev only).
     turnstile_secret: str = ""
     turnstile_site_key: str = ""  # public, served to the apps by /config/public
@@ -147,6 +154,11 @@ def _check_providers(s: Settings) -> None:
             missing += _missing(s, "orange_client_id", "orange_client_secret", "orange_sender_address")
         if s.env != "dev":  # real SMS cost money: no sign-in SMS without the bot check
             missing += _missing(s, "turnstile_secret", "turnstile_site_key")
+    if s.smtp_host:
+        if s.smtp_user:
+            missing += _missing(s, "smtp_password")
+        elif not s.smtp_from:
+            missing.append("NAFAR_SMTP_USER or NAFAR_SMTP_FROM")
     if s.storage_backend not in ("local", "s3"):
         raise RuntimeError("NAFAR_STORAGE_BACKEND must be local or s3")
     if s.storage_backend == "s3":

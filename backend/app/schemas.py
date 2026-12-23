@@ -79,6 +79,25 @@ class LoginIn(BaseModel):
     password: str
 
 
+class ForgotPasswordIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=254)  # phone or email
+    captcha_token: str | None = Field(default=None, max_length=2048)  # as in OtpRequestIn
+
+
+class ForgotPasswordOut(BaseModel):
+    channel: Literal["email", "sms"]
+    # False while the server cannot send by this channel: the person asks the NAFAR team for a code.
+    # Says nothing about whether the account exists.
+    delivery_available: bool
+    simulated_code: str | None = None  # dev only
+
+
+class ResetPasswordIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=254)
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"

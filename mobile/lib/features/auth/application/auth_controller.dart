@@ -34,6 +34,21 @@ class AuthController extends AsyncNotifier<bool> {
     return session;
   }
 
+  /// Chooses a new password with the code received, and signs in.
+  Future<void> resetPassword({
+    required String identifier,
+    required String code,
+    required String newPassword,
+  }) async {
+    final token = await ref.read(authRepositoryProvider).resetPassword(
+          identifier: identifier,
+          code: code,
+          newPassword: newPassword,
+        );
+    await ref.read(secureStoreProvider).storeSession(token);
+    state = const AsyncData<bool>(true);
+  }
+
   Future<void> register(RegisterRequest request) async {
     await ref.read(authRepositoryProvider).register(request);
     await login(request.identifier, request.password);

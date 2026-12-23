@@ -110,6 +110,10 @@ function PasswordForm() {
         <button type="submit" disabled={busy}>
           {busy ? "Connexion…" : "Se connecter"}
         </button>
+        <p className="muted small">
+          Mot de passe oublié ? Ouvrez l&apos;application NAFAR, « E-mail et mot de passe », puis « Mot de passe oublié ? ».
+          C&apos;est le même compte.
+        </p>
       </form>
     </>
   );

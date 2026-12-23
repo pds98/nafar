@@ -18,6 +18,7 @@ import '../../features/learn/presentation/learn_topic_screen.dart';
 import '../../features/learn/presentation/prayer_times_screen.dart';
 import '../../features/learn/presentation/qibla_screen.dart';
 import '../../features/learn/presentation/waxtaan_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/phone_sign_in_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -131,6 +132,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'password',
             builder: (_, __) => const PasswordLoginScreen(),
+          ),
+          GoRoute(
+            path: 'forgot',
+            builder: (_, state) => ForgotPasswordScreen(
+              identifier: state.extra is String ? state.extra! as String : '',
+            ),
           ),
         ],
       ),
