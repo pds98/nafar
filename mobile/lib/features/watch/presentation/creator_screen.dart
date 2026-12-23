@@ -34,7 +34,6 @@ class CreatorScreen extends ConsumerWidget {
           autofocus: true,
         ),
         actions: <Widget>[
-          IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: l10n.retry),
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(onPressed: () => Navigator.pop(ctx, text.text), child: Text(l10n.regieSave)),
         ],
@@ -61,6 +60,7 @@ class CreatorScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(creator.valueOrNull?.displayName ?? ''),
         actions: <Widget>[
+          IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: l10n.retry),
           if (creator.valueOrNull != null)
             IconButton(
               key: const Key('creator-share'),
