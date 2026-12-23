@@ -75,7 +75,31 @@ class _TalentStageScreenState extends ConsumerState<TalentStageScreen> {
             style: TextButton.styleFrom(foregroundColor: NafarBrand.goldLight),
             icon: const Icon(Icons.mic_none_outlined),
             label: Text(l10n.talentStageAuditions),
-            onPressed: () => context.push(Routes.talents),
+            onPressed: () async {
+              final path = await showModalBottomSheet<String>(
+                context: context,
+                showDragHandle: true,
+                builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  ListTile(
+                    leading: const Icon(Icons.emoji_events_outlined),
+                    title: const Text('Créer un concours en direct'),
+                    subtitle: const Text('Démarre ton live, puis ouvre la coupe pour inviter les participants.'),
+                    onTap: () => Navigator.pop(sheet, Routes.watchNewRecital),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.live_tv),
+                    title: const Text('Rejoindre un direct et voter'),
+                    onTap: () => Navigator.pop(sheet, Routes.live),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.mic_none),
+                    title: const Text('Auditions et jury'),
+                    onTap: () => Navigator.pop(sheet, Routes.talents),
+                  ),
+                ])),
+              );
+              if (context.mounted && path != null) context.push(path);
+            },
           ),
         ],
       ),
@@ -191,7 +215,7 @@ class _TalentRow extends StatelessWidget {
               width: 135,
               child: ClipThumb(
                 clip: entry.clips[i],
-                onTap: () => context.push(Routes.watchClip(entry.clips[i].id)),
+                onTap: () => context.push(Routes.watchCreator(c.userId)),
               ),
             ),
           ),
