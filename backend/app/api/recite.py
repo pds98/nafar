@@ -108,8 +108,15 @@ async def check_phrase(request: Request, surah: int = Query(ge=1, le=114), first
     audio = np.frombuffer(bytes(body[: len(body) // 2 * 2]), "<i2").astype(np.float32) / 32768
     if len(audio) < ear.RATE // 5:
         raise DomainError(422, "phrase_too_short", "Nothing to listen to")
-    p = await run_in_threadpool(check.passage, surah, first, last)
-    result = await run_in_threadpool(_checked, audio, p, cursor, cut, resumed)
+    try:
+        p = await run_in_threadpool(check.passage, surah, first, last)
+        result = await run_in_threadpool(_checked, audio, p, cursor, cut, resumed)
+    except DomainError:
+        raise
+    except Exception as exc:
+        # Keep the error inside the CORS middleware. Never log voice data or transcriptions.
+        log.error("Recitation processing failed (%s)", type(exc).__name__)
+        raise DomainError(500, "recite_processing", "Could not check the phrase") from exc
     after = p.words[result.cursor] if result.cursor < len(p.words) else None
     return CheckOut(recognised=result.recognised, cursor=result.cursor, total=len(p.words),
                     next_verse=after.verse if after else None, next_word=after.word if after else None, words=[
