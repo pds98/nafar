@@ -144,7 +144,7 @@ class _ReciteScreenState extends ConsumerState<ReciteScreen> {
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
         icon: const Icon(Icons.mic),
         label: Text(l10n.lessonReciteStart),
-        onPressed: offline ? null : ctrl.start,
+        onPressed: offline ? null : () => ctrl.start(),
       ),
       const SizedBox(height: NafarSpacing.md),
       Text(l10n.lessonPrivacy,
@@ -374,14 +374,18 @@ class _Results extends ConsumerWidget {
       for (final v in verses)
         if (_wordsToRedo(v).isNotEmpty) v,
     ];
-    final perfect = mistakes == 0 && refine == 0;
+    final incomplete = !state.complete || state.problem != null;
+    final perfect = !incomplete && mistakes == 0 && refine == 0;
     return ListView(
       key: const Key('recite-results'),
       padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.sm, NafarSpacing.gutter, NafarSpacing.xxxl),
       children: <Widget>[
-        Text(perfect ? l10n.lessonPerfect : l10n.lessonResultMistakes(mistakes),
+        if (incomplete)
+          Text(l10n.lessonIncomplete, style: Theme.of(context).textTheme.titleLarge),
+        if (!incomplete || mistakes > 0)
+          Text(perfect ? l10n.lessonPerfect : l10n.lessonResultMistakes(mistakes),
             key: const Key('recite-summary'), style: Theme.of(context).textTheme.headlineSmall),
-        if (!perfect)
+        if (refine > 0 || (!incomplete && !perfect))
           Padding(
             padding: const EdgeInsets.only(top: NafarSpacing.xs),
             child: Text(l10n.lessonResultRefine(refine), style: const TextStyle(color: NafarColors.onStageMuted)),
@@ -410,6 +414,13 @@ class _Results extends ConsumerWidget {
             onRedo: () => onRedo(v.number, v.number),
           ),
         const SizedBox(height: NafarSpacing.sm),
+        if (!state.complete && state.verdicts.isNotEmpty)
+          FilledButton.icon(
+            key: const Key('recite-resume'),
+            icon: const Icon(Icons.mic),
+            label: Text(l10n.lessonResume),
+            onPressed: () => ref.read(reciteProvider(lesson).notifier).start(resume: true),
+          ),
         if (perfect && state.complete) ...<Widget>[
           if (known)
             Text(l10n.lessonKnownDone, key: const Key('recite-known-done'))
