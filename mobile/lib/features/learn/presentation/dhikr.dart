@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -283,7 +284,8 @@ class _CircleState extends ConsumerState<_Circle> {
       final response = await ref.read(dioProvider).get<List<int>>('$path/voice',
           options: Options(responseType: ResponseType.bytes));
       if (!mounted) return;
-      await audio.setAudioSource(_PrivateAudio(Uint8List.fromList(response.data!)));
+      final source = Uri.dataFromBytes(response.data!, mimeType: 'audio/wav');
+      await audio.setAudioSource(AudioSource.uri(source));
       if (mounted) { await audio.play(); await audio.stop(); }
     } on Object catch (e) {
       if (mounted) _notice(context, e);
@@ -382,17 +384,6 @@ class _CircleState extends ConsumerState<_Circle> {
         ],
       ],
     )));
-  }
-}
-
-class _PrivateAudio extends StreamAudioSource {
-  _PrivateAudio(this.data);
-  final Uint8List data;
-  @override
-  Future<StreamAudioResponse> request([int? start, int? end]) async {
-    final from = start ?? 0, to = end ?? data.length;
-    return StreamAudioResponse(sourceLength: data.length, contentLength: to - from, offset: from,
-      stream: Stream<List<int>>.value(data.sublist(from, to)), contentType: 'audio/wav');
   }
 }
 
