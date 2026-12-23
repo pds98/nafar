@@ -38,9 +38,18 @@ def test_circle_progress_private_and_voice(client):
     t = send(a, "count", index=1, count=1).json()["tasks"][0]
     assert t["counts"] == {str(a.id): 2} and t["index"] == 1
     assert send(a, "done").status_code == 200
+    assert send(a, "done").status_code == 200  # retried confirmation
+
+    def alerts(u):
+        items = client.get("/notifications", headers=u.h).json()["items"]
+        return [x["params"] for x in items if x["params"].get("dhikr_id") == circle["id"]]
+
+    assert alerts(host) == [{"dhikr_id": circle["id"], "title": "Test", "member": "Member test", "complete": False}]
+    assert not alerts(other) and not alerts(a)
     assert send(host, "close").status_code == 409
     send(host, "count", count=1)
     send(host, "done")
+    assert len(alerts(host)) == 1
     assert send(host, "close", message="Merci").json()["phase"] == "closed"
     path += "/voice"
     assert client.put(path, headers=a.h, content=bytes(4000)).status_code == 403
