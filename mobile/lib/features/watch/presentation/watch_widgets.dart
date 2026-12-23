@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
-import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
+import 'quick_profile.dart';
 
 String riwayaLabel(String r) => r == 'warsh' ? 'Warsh' : 'Hafs';
 
 /// Nafar Watch error codes first, then the app-wide messages.
 String watchError(BuildContext context, Object error) {
   final l10n = context.l10n;
+  final raw = '$error'; // what the browser or the phone says about the camera and microphone
+  if (raw.contains('getUserMedia')) {
+    return raw.contains('NotAllowed') || raw.contains('ermission') ? l10n.liveDeviceRefused : l10n.liveDeviceMissing;
+  }
   return switch (ApiException.from(error).code) {
     'entries_closed' => l10n.watchErrEntriesClosed,
     'followers_only' => l10n.watchErrFollowersOnly,
@@ -34,29 +37,52 @@ String watchError(BuildContext context, Object error) {
   };
 }
 
-/// An error line; when the person has no community profile yet, a button to create it.
-class WatchErrorText extends StatelessWidget {
+/// Writing, speaking or publishing asks once for a name and the 18+ declaration: a small sheet, on
+/// the spot.
+bool needsProfile(Object? error) {
+  if (error == null) return false;
+  final code = ApiException.from(error).code;
+  return code == 'connect_profile_required' || code == 'rules_outdated';
+}
+
+/// An error line; when the person has not given their name yet, a button to do it right here.
+class WatchErrorText extends StatefulWidget {
   const WatchErrorText(this.error, {super.key, this.onDark = false});
 
   final Object error;
   final bool onDark;
 
   @override
+  State<WatchErrorText> createState() => _WatchErrorTextState();
+}
+
+class _WatchErrorTextState extends State<WatchErrorText> {
+  bool _done = false;
+
+  @override
+  void didUpdateWidget(WatchErrorText old) {
+    super.didUpdateWidget(old);
+    if (old.error != widget.error) _done = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final code = ApiException.from(error).code;
-    final needsProfile = code == 'connect_profile_required' || code == 'rules_outdated';
+    if (_done) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: NafarSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(watchError(context, error),
+          Text(watchError(context, widget.error),
               key: const Key('watch-error'),
-              style: TextStyle(color: onDark ? NafarBrand.goldLight : NafarColors.danger)),
-          if (needsProfile)
+              style: TextStyle(color: widget.onDark ? NafarBrand.goldLight : NafarColors.danger)),
+          if (needsProfile(widget.error))
             TextButton(
               key: const Key('watch-join-community'),
-              onPressed: () => context.go(Routes.discover),
+              onPressed: () async {
+                final ok = await showQuickProfile(context);
+                if (ok && mounted) setState(() => _done = true);
+              },
               child: Text(context.l10n.watchJoinCommunity),
             ),
         ],

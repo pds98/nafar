@@ -13,10 +13,12 @@ import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
 import 'guest_tile.dart';
 import 'live_chat.dart';
+import 'live_controls.dart';
 import 'live_join.dart';
 import 'live_keeper.dart';
 import 'live_lights.dart';
 import 'live_people.dart';
+import 'quick_profile.dart';
 import 'rtc_view.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
@@ -47,7 +49,10 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   final _chat = TextEditingController();
   final _lights = GlobalKey<LiveLightsState>();
   Timer? _tick;
+  Timer? _hintTimer;
+  bool _hint = true; // "tap the screen to send lights", for a few seconds
   bool _soundBlocked = false;
+  bool _tookBack = false; // I cancelled my own request: not a refusal
   late final StateController<String?> _stageOpen = ref.read(stageOpenProvider.notifier);
 
   /// Last total of lights seen, and how many of them were mine then.
@@ -63,6 +68,9 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
       _stageOpen.state = widget.recitalId; // no floating picture while the live is on screen
       _watch();
     });
+    _hintTimer = Timer(const Duration(seconds: 7), () {
+      if (mounted) setState(() => _hint = false);
+    });
     // The host may start a little later, and a phone can lose the network: try again quietly.
     _tick = Timer.periodic(const Duration(seconds: 4), (_) {
       _watch();
@@ -76,6 +84,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   @override
   void dispose() {
     _tick?.cancel();
+    _hintTimer?.cancel();
     _chat.dispose();
     final open = _stageOpen;
     final id = widget.recitalId;
@@ -86,10 +95,36 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
     super.dispose();
   }
 
-  /// A tap on the Light button (or a double tap on the picture): my lights rise at once.
-  void _sendLight() {
-    _lights.currentState?.burst(3, mine: true);
+  /// Like on TikTok: each tap on the screen makes lights rise from under the finger, at once.
+  void _sendLight([Offset? at]) {
+    _lights.currentState?.burst(3, mine: true, at: at);
     _ctrl.light();
+    if (_hint) setState(() => _hint = false);
+  }
+
+  /// A tap anywhere that is not a button. While writing, it only closes the keyboard.
+  void _tapScreen(Offset at, {required bool lights}) {
+    _tapSound(); // a tap lets Safari play the live sound
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.widget is EditableText) {
+      focus!.unfocus();
+      return;
+    }
+    if (lights) _sendLight(at);
+  }
+
+  /// Runs [act]; the first time someone writes or speaks, asks their name on the spot, then goes on.
+  Future<void> _asMember(Future<void> Function() act) async {
+    Object? error() => ref.read(recitalControllerProvider(widget.recitalId)).error;
+    await act();
+    if (!mounted) return;
+    if (needsProfile(error())) {
+      if (!await showQuickProfile(context) || !mounted) return;
+      await act();
+      if (!mounted) return;
+    }
+    final e = error();
+    if (e != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(watchError(context, e))));
   }
 
   /// Lights from the others: the new total minus what this phone sent.
@@ -167,25 +202,12 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   Future<void> _send() async {
     final body = _chat.text.trim();
     if (body.isEmpty) return;
-    if (await _ctrl.sendChat(body)) _chat.clear();
+    await _asMember(() async {
+      if (await _ctrl.sendChat(body) && mounted) _chat.clear();
+    });
   }
 
-  Future<void> _guestSend(Recital r) async {
-    final ingest = await _guestAddress();
-    if (ingest == null) return;
-    await ref
-        .read(onAirProvider.notifier)
-        .start(widget.recitalId, camera: ingest.cameraAllowed, asGuest: true, address: () async => ingest.webrtcUrl);
-  }
-
-  Future<GuestIngest?> _guestAddress() async {
-    try {
-      return await _ctrl.guestIngest();
-    } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: WatchErrorText(e)));
-      return null;
-    }
-  }
+  Future<void> _accept({bool forMinor = false}) => _asMember(() => _ctrl.acceptInvitation(forMinor: forMinor));
 
   Future<void> _leaveStage() async {
     await ref.read(onAirProvider.notifier).stop();
@@ -203,43 +225,60 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
       // First load only: after a failure the timer tries again, never in a tight loop.
       if (prev?.recital == null && next.recital != null) _watch();
       if (next.removed && !(prev?.removed ?? false)) _removed();
+      if (prev?.recital?.mySpeakStatus == SpeakStatus.pending && next.recital != null) {
+        if (next.recital!.mySpeakStatus == null && next.recital!.onAir && !_tookBack) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.liveJoinRefused)));
+        }
+        if (next.recital!.mySpeakStatus != SpeakStatus.pending) _tookBack = false;
+      }
       if (prev?.recital?.sparkles != next.recital?.sparkles) _othersLights(next.recital);
     });
     final r = s.recital;
     final hostHere = air.sendingTo(id) && !air.asGuest;
     final guestHere = air.sendingTo(id) && air.asGuest;
     final pub = ref.read(onAirProvider.notifier).publisher;
-    final MediaStream? main =
-        hostHere ? (air.camera ? pub.preview : null) : (s.playing && s.webrtc ? _ctrl.remote : null);
+    final remote = s.playing && s.webrtc ? _ctrl.remote : null;
+    // The host's name when their camera is off, never a black or frozen picture.
+    final hostSeen = remote != null && (r?.hostCamera ?? true) && remote.getVideoTracks().isNotEmpty;
+    final MediaStream? main = hostHere ? (air.camera ? pub.preview : null) : (hostSeen ? remote : null);
     final messages = s.chat?.messages ?? const <ChatMessage>[];
     final paused = s.chat?.paused ?? false;
     final onStage = s.onStage;
     final iAmOnStage = r?.mySpeakStatus == SpeakStatus.onStage;
     final me = onStage.where((x) => x.isMe).firstOrNull;
+    final sendsLights = r != null && r.onAir && r.inside && !hostHere && !r.canHost;
+    final myControls = r != null && r.onAir && (iAmOnStage || (r.canHost && r.fromPhone));
+    void flip() => unawaited(ref.read(onAirProvider.notifier).flipCamera());
 
     return Scaffold(
       key: const Key('live-stage'),
       backgroundColor: Colors.black,
       resizeToAvoidBottomInset: true,
       body: GestureDetector(
+        key: const Key('live-tap'),
         behavior: HitTestBehavior.translucent,
-        onTap: _tapSound, // a tap lets Safari play the live sound
+        onTapUp: (d) => _tapScreen(d.localPosition, lights: sendsLights),
         child: Stack(children: <Widget>[
-          // The picture, full screen. A double tap on it sends lights, like a heart elsewhere.
+          // The picture, full screen. A double tap on my own picture turns the camera round.
+          if (sendsLights)
+            Positioned.fill(
+              child: Semantics(button: true, label: l10n.liveSendLight, onTap: _sendLight, child: const SizedBox()),
+            ),
           Positioned.fill(
             child: GestureDetector(
               key: const Key('live-picture'),
-              onDoubleTap: r != null && r.onAir && !hostHere && !r.canHost && !iAmOnStage ? _sendLight : null,
+              onDoubleTap: hostHere && air.camera ? flip : null,
               child: main != null
-                  ? RtcStreamView(main, mirror: hostHere, key: const Key('live-main-video'))
+                  ? RtcStreamView(main, mirror: hostHere && air.front, key: const Key('live-main-video'))
                   : DecoratedBox(
                       decoration: const BoxDecoration(gradient: recitalGradient),
                       child: Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
                           InitialsAvatar(r?.hostName ?? '', size: 96),
                           const SizedBox(height: NafarSpacing.md),
-                          if (hostHere)
-                            const Icon(Icons.graphic_eq, size: 48, color: NafarBrand.gold)
+                          if (hostHere || remote != null)
+                            Icon((hostHere ? air.muted : !(r?.hostMic ?? true)) ? Icons.mic_off : Icons.graphic_eq,
+                                key: const Key('live-sound-only'), size: 48, color: NafarBrand.gold)
                           else
                             Text(
                                 s.removed
@@ -319,9 +358,20 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                   padding: const EdgeInsets.fromLTRB(NafarSpacing.md, NafarSpacing.xs, NafarSpacing.sm, 0),
                   child: Row(children: <Widget>[
                     LightCount(s.lightCount ?? 0, calm: r.recitationActive),
+                    const SizedBox(width: NafarSpacing.sm),
+                    if (r.canModerate)
+                      LivePeopleChip(recitalId: id)
+                    else if (r.online != null)
+                      LiveOnlineCount(r.online!),
                     const Spacer(),
-                    if (r.canModerate) LivePeopleChip(recitalId: id),
-                    if (r.canHost || r.isCohost) const SizedBox(width: NafarSpacing.sm),
+                    if (!r.canHost && !r.isCohost)
+                      IconButton(
+                        key: const Key('live-share'),
+                        tooltip: l10n.shareAction,
+                        color: NafarBrand.ivory,
+                        icon: const Icon(Icons.ios_share, size: 20),
+                        onPressed: () => shareRecital(context, r),
+                      ),
                     if (r.canHost || r.isCohost)
                       TextButton.icon(
                         key: const Key('live-invite'),
@@ -337,12 +387,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                       ),
                   ]),
                 ),
-              if (r != null && r.canModerate && r.onAir && s.requests.any((x) => x.status == SpeakStatus.pending))
-                Padding(
-                  padding: const EdgeInsets.only(top: NafarSpacing.sm),
-                  child: JoinRequestsChip(
-                      recitalId: id, count: s.requests.where((x) => x.status == SpeakStatus.pending).length),
-                ),
+              if (r != null && r.canModerate && r.onAir) JoinRequestBanner(recitalId: id),
               if (kIsWeb && _soundBlocked)
                 Padding(
                   padding: const EdgeInsets.only(top: NafarSpacing.sm),
@@ -373,13 +418,17 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: NafarSpacing.sm),
                             child: sp.isMe
-                                ? StageTile(
-                                    key: Key('live-tile-${sp.id}'),
-                                    name: l10n.liveYou,
-                                    stream: guestHere && air.camera ? pub.preview : null,
-                                    mirror: true,
-                                    muted: air.muted || sp.muted,
-                                    soundOnly: !sp.showsCamera,
+                                ? GestureDetector(
+                                    key: const Key('live-my-tile'),
+                                    onDoubleTap: guestHere && air.camera ? flip : null,
+                                    child: StageTile(
+                                      key: Key('live-tile-${sp.id}'),
+                                      name: l10n.liveYou,
+                                      stream: guestHere && air.camera ? pub.preview : null,
+                                      mirror: air.front,
+                                      muted: !guestHere || air.muted || sp.muted,
+                                      soundOnly: !sp.showsCamera || !guestHere || !air.camera,
+                                    ),
                                   )
                                 : GuestTile(sp, recitalId: id, key: Key('live-tile-${sp.id}')),
                           ),
@@ -418,6 +467,21 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               ),
               if (me != null && me.muted)
                 Text(l10n.liveMutedByHost, style: const TextStyle(color: NafarBrand.goldLight, fontSize: 12.5)),
+              if (sendsLights && _hint)
+                Container(
+                  key: const Key('live-light-hint'),
+                  margin: const EdgeInsets.only(top: NafarSpacing.sm),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(color: const Color(0x99081A24), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                    const Icon(Icons.auto_awesome, size: 16, color: NafarBrand.gold),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(l10n.liveTapForLights,
+                          style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w700, fontSize: 13)),
+                    ),
+                  ]),
+                ),
               // Chat field and buttons.
               Padding(
                 padding: const EdgeInsets.fromLTRB(NafarSpacing.md, NafarSpacing.sm, NafarSpacing.sm, NafarSpacing.sm),
@@ -450,56 +514,37 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                         tooltip: l10n.watchSend,
                         icon: const Icon(Icons.send, color: NafarBrand.gold),
                         onPressed: _send),
-                  if (hostHere || guestHere)
-                    IconButton.filledTonal(
-                      key: const Key('live-mute'),
-                      tooltip: l10n.liveMuted,
-                      icon: Icon(air.muted ? Icons.mic_off : Icons.mic),
-                      // A guest the host muted cannot turn the microphone back on.
-                      onPressed: guestHere && (me?.muted ?? false)
-                          ? null
-                          : () => ref.read(onAirProvider.notifier).setMuted(!air.muted),
+                  if (!hostHere && r != null && r.onAir && r.inside && !r.canHost)
+                    JoinButton(
+                      recital: r,
+                      onAsk: ({required bool forMinor}) =>
+                          unawaited(_asMember(() => _ctrl.askToSpeak(forMinor: forMinor))),
                     ),
-                  if (!hostHere && !iAmOnStage && r != null && r.onAir && !r.canHost) ...<Widget>[
-                    JoinButton(recital: r),
-                    const SizedBox(width: 4),
-                  ],
-                  if (!hostHere && !iAmOnStage && r != null && r.onAir && !r.canHost)
-                    LightButton(onTap: _sendLight, lit: r.litByMe),
                 ]),
               ),
+              if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.pending)
+                JoinPending(onCancel: () {
+                  _tookBack = true;
+                  unawaited(_ctrl.stopSpeaking());
+                }),
               // The host invites me on stage while I am watching: answer here, over the picture.
               if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.invited)
                 _StageInvite(
                   host: r.hostName,
-                  onAccept: _ctrl.acceptInvitation,
-                  onAcceptChild: () => _ctrl.acceptInvitation(forMinor: true),
+                  onAccept: _accept,
+                  onAcceptChild: () => _accept(forMinor: true),
                   onDecline: _ctrl.stopSpeaking,
                 ),
-              if (iAmOnStage && r != null && r.onAir)
+              if (myControls && !hostHere && !guestHere && !air.busy)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(NafarSpacing.md, 0, NafarSpacing.md, NafarSpacing.sm),
-                  child: Row(children: <Widget>[
-                    if (!guestHere)
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const Key('live-guest-send'),
-                          style: FilledButton.styleFrom(
-                              backgroundColor: NafarBrand.gold, foregroundColor: NafarColors.stage),
-                          icon: Icon((me?.showsCamera ?? true) ? Icons.videocam : Icons.mic),
-                          label: Text((me?.showsCamera ?? true) ? l10n.liveGuestSend : l10n.liveGuestSendSound),
-                          onPressed: air.busy || r.simulated ? null : () => _guestSend(r),
-                        ),
-                      ),
-                    if (!guestHere) const SizedBox(width: NafarSpacing.sm),
-                    OutlinedButton(
-                      key: const Key('live-guest-leave'),
-                      style: OutlinedButton.styleFrom(foregroundColor: NafarBrand.ivory),
-                      onPressed: _leaveStage,
-                      child: Text(l10n.recitalLeaveStage),
-                    ),
-                  ]),
+                  padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.md),
+                  child: Text(iAmOnStage ? l10n.liveAccepted : l10n.liveHostReady,
+                      key: const Key('live-accepted'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: NafarBrand.goldLight, fontWeight: FontWeight.w800)),
                 ),
+              if (myControls)
+                LiveControls(recital: r, me: me, onLeave: iAmOnStage ? () => unawaited(_leaveStage()) : null),
               if (air.error != null && air.recitalId == id) WatchErrorText(air.error!, onDark: true),
             ]),
           ),

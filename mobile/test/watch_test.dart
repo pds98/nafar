@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nafar/core/api/api_exception.dart';
 import 'package:nafar/core/models/academy.dart';
+import 'package:nafar/core/models/connect.dart' show ConnectProfile;
 import 'package:nafar/core/models/watch.dart';
 import 'package:nafar/features/academy/data/academy_repository.dart';
+import 'package:nafar/features/connect/data/connect_repository.dart';
 import 'package:nafar/features/live/data/live_player.dart';
 import 'package:nafar/features/talents/data/tus_uploader.dart';
 import 'package:nafar/features/watch/application/on_air.dart';
@@ -235,7 +237,7 @@ class FakeWatchRepository extends WatchRepository {
   @override
   Future<Recital> join(String id, {String? inviteCode}) async {
     calls.add('join');
-    return recitalValue;
+    return recitalValue = afterJoin ?? recitalValue;
   }
 
   @override
@@ -312,6 +314,26 @@ class FakeWatchRepository extends WatchRepository {
   @override
   Future<void> stopSpeaking(String id) async => calls.add('stopSpeaking');
 
+  @override
+  Future<void> setMedia(String id, {required bool mic, required bool camera}) async =>
+      calls.add('media:mic=$mic:camera=$camera');
+
+  Recital? afterJoin;
+
+  /// Until the person gave their name and accepted the rules.
+  bool profileMissing = false;
+  void _member() {
+    if (profileMissing) {
+      throw const ApiException(message: 'profile', statusCode: 403, code: 'connect_profile_required');
+    }
+  }
+
+  @override
+  Future<void> sendChat(String id, String body) async {
+    _member();
+    calls.add('chat:$body');
+  }
+
   int sparklesValue = 0;
 
   @override
@@ -321,8 +343,10 @@ class FakeWatchRepository extends WatchRepository {
   }
 
   @override
-  Future<void> askToSpeak(String id, {String note = '', bool forMinor = false}) async =>
-      calls.add('ask:$note:$forMinor');
+  Future<void> askToSpeak(String id, {String note = '', bool forMinor = false}) async {
+    _member();
+    calls.add('ask:$note:$forMinor');
+  }
 
   @override
   Future<void> end(String id) async => calls.add('end');
@@ -353,6 +377,16 @@ class FakePublisher implements WhipPublisher {
   Future<void> publish(String? whipUrl) async => calls.add('publish:$whipUrl');
   @override
   Future<void> setMicMuted(bool muted) async => calls.add('mute:$muted');
+  bool noBackCamera = false;
+  bool audioOnly = false;
+  @override
+  Future<bool> setCamera({required bool on, required bool front}) async {
+    calls.add('camera:${on ? (front ? 'front' : 'back') : 'off'}');
+    if (noBackCamera && !front) throw 'Unable to getUserMedia: NotFoundError';
+    final again = on && audioOnly;
+    if (again) audioOnly = false;
+    return again;
+  }
   @override
   Future<void> stop() async => calls.add('stop');
 }
@@ -367,6 +401,21 @@ class CutPublisher extends FakePublisher {
   Future<void> publish(String? whipUrl) async {
     await super.publish(whipUrl);
     if (calls.where((c) => c.startsWith('publish')).length > 1 && failures-- > 0) throw StateError('no network');
+  }
+}
+
+class _Community extends ConnectRepository {
+  _Community(this.watch) : super(Dio());
+  final FakeWatchRepository watch;
+
+  @override
+  Future<ConnectProfile?> profile() async => const ConnectProfile(displayName: 'Moussa', region: '', banned: false);
+
+  @override
+  Future<ConnectProfile> join({required String displayName, required String region, required bool adult}) async {
+    watch.calls.add('profile:$displayName:$adult');
+    watch.profileMissing = false;
+    return ConnectProfile(displayName: displayName, region: region, banned: false);
   }
 }
 
@@ -410,6 +459,7 @@ class _Bytes implements UploadSource {
 
 List<Override> testOverrides(FakeWatchRepository repo) => <Override>[
       watchRepositoryProvider.overrideWithValue(repo),
+      connectRepositoryProvider.overrideWithValue(_Community(repo)),
       academyRepositoryProvider.overrideWithValue(_Academy()),
       livePlayerProvider.overrideWithValue(_Player()),
       clipPlayerFactoryProvider.overrideWithValue((_) => null),
@@ -447,18 +497,68 @@ void main() {
     final repo = FakeWatchRepository()
       ..recitalValue = _recital(recitation: true, taken: null)
       ..chatValue = const ChatPage(paused: true, slowModeS: 0, messages: <ChatMessage>[]);
-    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1', enter: false), repo);
     expect(find.byKey(const Key('recital-chat-paused')), findsOneWidget);
     expect(find.text('Compteur caché pendant la récitation'), findsOneWidget);
     expect(find.byKey(const Key('recital-light')), findsOneWidget);
   });
 
   testWidgets('recital: someone outside can take a place', (tester) async {
-    final repo = FakeWatchRepository()..recitalValue = _recital(seat: null);
+    final repo = FakeWatchRepository()..recitalValue = _recital(seat: null, status: 'scheduled');
     await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    expect(repo.calls, isEmpty); // not on air yet: their choice
     await tester.tap(find.byKey(const Key('recital-join')));
     await tester.pumpAndSettle();
     expect(repo.calls, contains('join'));
+  });
+
+  testWidgets('a live on air opens at once, without any profile, and closes back to the list', (tester) async {
+    final repo = FakeWatchRepository()
+      ..profileMissing = true
+      ..recitalValue = _recital(seat: null)
+      ..afterJoin = _recital();
+    await _pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const RecitalScreen(recitalId: 'rc1'))),
+            child: const Text('liste'),
+          ),
+        ),
+        repo);
+    await tester.tap(find.text('liste'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, <String>['join']);
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    expect(find.byKey(const Key('quick-profile-save')), findsNothing);
+    await tester.tap(find.byKey(const Key('live-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('liste'), findsOneWidget);
+  });
+
+  testWidgets('a full live: wait on the page, in as soon as there is a place', (tester) async {
+    final repo = FakeWatchRepository()
+      ..recitalValue = _recital(seat: null)
+      ..afterJoin = _recital(seat: 'waiting');
+    await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo);
+    expect(find.byKey(const Key('live-stage')), findsNothing);
+    repo.recitalValue = _recital();
+    await tester.pump(RecitalController.pollEvery);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    expect(repo.calls, <String>['join']);
+  });
+
+  testWidgets('back after a long absence: a place is taken again by itself', (tester) async {
+    final repo = FakeWatchRepository();
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    repo
+      ..recitalValue = _recital(seat: null)
+      ..afterJoin = _recital();
+    await tester.pump(RecitalController.pollEvery);
+    await tester.pumpAndSettle();
+    expect(repo.calls, <String>['join']);
   });
 
   testWidgets('régie: the host allows a request and closes entries', (tester) async {
@@ -478,7 +578,8 @@ void main() {
       ];
     await _pump(tester, const RegieScreen(recitalId: 'rc1'), repo);
     expect(find.text('Fatou Démo'), findsOneWidget);
-    expect(find.textContaining('micro seul'), findsOneWidget);
+    expect(find.text('Fatou Démo veut rejoindre le live'), findsOneWidget); // at the top, at once
+    expect(find.textContaining('micro seul'), findsWidgets);
     expect(find.byKey(const Key('regie-code')), findsOneWidget);
     await tester.tap(find.byKey(const Key('regie-accept-sp1')));
     await tester.pumpAndSettle();
@@ -718,8 +819,6 @@ void main() {
       });
     await _pump(tester, const RecitalScreen(recitalId: 'rc1'), repo,
         extra: <Override>[whepViewerProvider.overrideWithValue(viewer)]);
-    await tester.tap(find.byKey(const Key('recital-listen')));
-    await tester.pumpAndSettle();
     expect(viewer.calls, <String>['play:https://example.test/in1/webRTC/play']);
     expect(find.byKey(const Key('live-stage')), findsOneWidget); // full screen, like TikTok
   });
@@ -741,15 +840,17 @@ void main() {
     expect(pub.calls, isNot(contains('stop')));
   });
 
-  testWidgets('live: each tap on the Light button sends lights that twinkle, sent together', (tester) async {
+  testWidgets('live: each tap on the screen sends lights from under the finger, sent together', (tester) async {
     final repo = FakeWatchRepository()..recitalValue = _recital(extra: const <String, dynamic>{'sparkles': 10});
     await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
     LiveLightsState lights() => tester.state<LiveLightsState>(find.byType(LiveLights));
+    expect(find.byKey(const Key('live-light-hint')), findsOneWidget);
     for (var i = 0; i < 3; i++) {
-      await tester.tap(find.byKey(const Key('live-light')));
+      await tester.tapAt(Offset(300, 900 + i * 40));
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(lights().showing, greaterThan(0)); // mine rise at once
+    expect(lights().showing, 9); // mine rise at once, even with quick taps
+    expect(find.byKey(const Key('live-light-hint')), findsNothing); // understood
     await tester.pump(RecitalController.lightBatch);
     expect(repo.calls.where((c) => c.startsWith('light:')), <String>['light:3']); // one request for 3 taps
     await tester.pump(const Duration(seconds: 4)); // my lights fade away
@@ -869,7 +970,7 @@ void main() {
       whipPublisherProvider.overrideWithValue(pub),
       whepViewerProvider.overrideWithValue(viewer),
     ]);
-    await tester.tap(find.byKey(const Key('live-guest-send')));
+    await tester.tap(find.byKey(const Key('live-camera')));
     await tester.pumpAndSettle();
     pub.calls.clear();
     viewer.calls.clear();
@@ -905,10 +1006,60 @@ void main() {
     await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
     await tester.tap(find.byKey(const Key('live-join')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('live-join-note')), 'Sourate Al-Asr');
     await tester.tap(find.byKey(const Key('live-join-send')));
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('ask:Sourate Al-Asr:false'));
+    expect(repo.calls, contains('ask::false'));
+    // waiting, in words; then the answer is no
+    repo.recitalValue = _recital(extra: const <String, dynamic>{'my_speak_status': 'pending'});
+    await liveCtrl(tester).refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Demande envoyée. Le modérateur va répondre.'), findsOneWidget);
+    expect(find.byKey(const Key('live-join')), findsNothing);
+    repo.recitalValue = _recital();
+    await liveCtrl(tester).refresh();
+    await tester.pump();
+    expect(find.text("Le modérateur n'a pas accepté cette fois."), findsOneWidget);
+  });
+
+  testWidgets('live: the first time someone writes or asks to join, their name is asked on the spot', (tester) async {
+    final repo = FakeWatchRepository()..profileMissing = true;
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    await tester.tap(find.byKey(const Key('live-join')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-join-send')));
+    await tester.pumpAndSettle();
+    expect(find.text("J'ai 18 ans ou plus, j'accepte les règles"), findsOneWidget);
+    await tester.tap(find.byKey(const Key('quick-profile-save'))); // the name is already there
+    await tester.pumpAndSettle();
+    expect(repo.calls, <String>['profile:Moussa:true', 'ask::false']); // and the request goes on by itself
+    // closing the sheet sends nothing
+    repo.profileMissing = true;
+    await tester.enterText(find.byKey(const Key('live-chat-field')), 'Salam');
+    await tester.tap(find.byKey(const Key('live-chat-send')));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(450, 20));
+    await tester.pumpAndSettle();
+    expect(repo.calls.where((c) => c.startsWith('chat')), isEmpty);
+    expect(find.text('Salam'), findsOneWidget); // what they wrote is kept
+  });
+
+  testWidgets('live: everyone sees how many people are there', (tester) async {
+    final repo = FakeWatchRepository()..recitalValue = _recital(extra: const <String, dynamic>{'online': 27});
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
+    expect(find.descendant(of: find.byKey(const Key('live-online')), matching: find.text('27')), findsOneWidget);
+  });
+
+  testWidgets('live: the host who comes back starts again from the live itself', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo,
+        extra: <Override>[whipPublisherProvider.overrideWithValue(pub)]);
+    await tester.tap(find.byKey(const Key('live-camera')));
+    await tester.pumpAndSettle();
+    expect(pub.calls,
+        <String>['open:true', 'mute:true', 'publish:https://example.test/SECRET/webRTC/publish']);
+    expect(repo.calls.last, 'media:mic=false:camera=true');
+    expect(find.byKey(const Key('live-guest-leave')), findsNothing);
   });
 
   testWidgets('live: the host sees who asks to join and accepts', (tester) async {
@@ -928,8 +1079,14 @@ void main() {
         }),
       ];
     await _pump(tester, const LiveStageScreen(recitalId: 'rc1'), repo);
-    expect(find.text('1 demande'), findsOneWidget);
-    expect(find.byKey(const Key('live-light')), findsNothing); // the host does not light their own live
+    expect(find.text('Fatou Démo veut rejoindre le live'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-join-yes'))); // one tap
+    await tester.pumpAndSettle();
+    expect(repo.calls, <String>['decide:sp1:accept']);
+    repo.calls.clear();
+    await tester.tapAt(const Offset(300, 900));
+    await tester.pump(RecitalController.lightBatch);
+    expect(repo.calls, isEmpty); // the host does not light their own live
     await tester.tap(find.byKey(const Key('live-join-requests')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('live-join-accept-sp1')));
@@ -1026,10 +1183,44 @@ void main() {
       whepViewerProvider.overrideWithValue(viewer),
     ]);
     expect(find.text('Vous'), findsOneWidget); // my own tile, no second player for me
-    await tester.tap(find.byKey(const Key('live-guest-send')));
+    // Accepted: two plain buttons, everything off until they tap.
+    expect(find.text('Vous êtes accepté ! Allumez votre micro ou votre caméra.'), findsOneWidget);
+    expect(find.text('Allumer le micro'), findsOneWidget);
+    expect(find.text('Allumer la caméra'), findsOneWidget);
+    expect(find.byKey(const Key('live-flip')), findsNothing);
+    expect(pub.calls, isEmpty);
+    pub.audioOnly = true;
+    await tester.tap(find.byKey(const Key('live-mute')));
     await tester.pumpAndSettle();
-    expect(repo.calls, contains('guestIngest'));
-    expect(pub.calls, <String>['open:true', 'publish:https://example.test/GUEST/whip']);
+    expect(repo.calls, containsAllInOrder(<String>['guestIngest', 'media:mic=true:camera=false']));
+    expect(pub.calls, <String>['open:false', 'publish:https://example.test/GUEST/whip']);
+    expect(find.text('Éteindre le micro'), findsOneWidget);
+    pub.calls.clear();
+    // the camera while speaking: the live is sent anew once, with the picture
+    await tester.tap(find.byKey(const Key('live-camera')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, <String>['camera:front', 'publish:https://example.test/GUEST/whip']);
+    expect(repo.calls.last, 'media:mic=true:camera=true');
+    pub.calls.clear();
+    // turn it round with the button, then by a double tap on my picture
+    await tester.tap(find.byKey(const Key('live-flip')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-my-tile')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.byKey(const Key('live-my-tile')));
+    await tester.pumpAndSettle();
+    expect(pub.calls, <String>['camera:back', 'camera:front']);
+    // no back camera: the one that worked comes back, and it says so
+    pub.noBackCamera = true;
+    await tester.tap(find.byKey(const Key('live-flip')));
+    await tester.pumpAndSettle();
+    expect(pub.calls.sublist(2), <String>['camera:back', 'camera:front']);
+    expect(find.text('Éteindre la caméra'), findsOneWidget);
+    expect(find.textContaining('ne répond pas'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-camera')));
+    await tester.pumpAndSettle();
+    expect(pub.calls.last, 'camera:off');
+    expect(repo.calls.last, 'media:mic=true:camera=false');
     // the host turns my microphone off
     repo.speakersValue = <Speaker>[me(muted: true)];
     await ProviderScope.containerOf(tester.element(find.byKey(const Key('live-stage'))))
@@ -1066,8 +1257,8 @@ void main() {
       whipPublisherProvider.overrideWithValue(pub),
       whepViewerProvider.overrideWithValue(FakeViewer()),
     ]);
-    expect(find.text('Allumer mon micro (sans caméra)'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('live-guest-send')));
+    expect(find.byKey(const Key('live-camera')), findsNothing);
+    await tester.tap(find.byKey(const Key('live-mute')));
     await tester.pumpAndSettle();
     expect(pub.calls, <String>['open:false', 'publish:https://example.test/GUEST/whip']);
   });
@@ -1095,7 +1286,7 @@ void main() {
     ]);
     expect(find.text('Ami Démo'), findsOneWidget);
     expect(guest.calls.first, 'play:https://example.test/guest2/whep');
-    expect(find.byKey(const Key('live-guest-send')), findsNothing); // not on stage
+    expect(find.byKey(const Key('live-controls')), findsNothing); // not on stage
     await tester.enterText(find.byKey(const Key('live-chat-field')), 'Salam');
     await tester.tap(find.byKey(const Key('live-chat-send')));
     await tester.pumpAndSettle();
@@ -1167,7 +1358,7 @@ void main() {
         extra: <Override>[whepViewerProvider.overrideWithValue(FakeViewer())]);
     final count = find.byKey(const Key('live-light-count'));
     expect(find.descendant(of: count, matching: find.text('41')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('live-light')));
+    await tester.tapAt(const Offset(300, 900));
     await tester.pump();
     expect(find.descendant(of: count, matching: find.text('42')), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 1));

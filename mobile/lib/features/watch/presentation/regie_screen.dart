@@ -8,6 +8,7 @@ import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import 'broadcast_panel.dart';
 import 'guest_tile.dart';
+import 'live_join.dart';
 import 'live_people.dart';
 import 'share_invite.dart';
 import 'watch_widgets.dart';
@@ -105,6 +106,8 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         ]),
                       ],
                       if (s.error != null) WatchErrorText(s.error!),
+                      if (s.requests.any((x) => x.status == SpeakStatus.pending))
+                        JoinRequestBanner(recitalId: r.id),
                       const SizedBox(height: NafarSpacing.md),
                       _Controls(
                         recital: r,
@@ -207,7 +210,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                                     itemBuilder: (_) => <PopupMenuEntry<String>>[
                                       if (m.seated && r.speakPolicy != SpeakPolicy.none)
                                         PopupMenuItem<String>(value: 'invite', child: Text(l10n.regieInvite)),
-                                      if (r.canHost && !m.isModerator && m.seated)
+                                      if (r.canHost && !m.isModerator && m.seated && m.hasProfile)
                                         PopupMenuItem<String>(value: 'mod', child: Text(l10n.regieMakeModerator)),
                                       if (r.canHost && r.cohostId != m.userId && r.open)
                                         PopupMenuItem<String>(

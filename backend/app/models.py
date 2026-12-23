@@ -1624,6 +1624,9 @@ class SpeakStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
+OPEN_SPEAK = (SpeakStatus.PENDING, SpeakStatus.INVITED, SpeakStatus.ON_STAGE)
+
+
 class RecitalBroadcast(str, enum.Enum):
     """How the host sends the recital: from the app on their phone (WebRTC, not recordable),
     or from an encoder such as OBS (RTMPS/SRT, can keep a replay)."""

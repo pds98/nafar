@@ -79,7 +79,7 @@ class GuestTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => StageTile(
         name: speaker.displayName,
         stream: ref.watch(guestPlayerProvider((recitalId: recitalId, speakerId: speaker.id))),
-        muted: speaker.muted,
-        soundOnly: !speaker.showsCamera,
+        muted: speaker.muted || !speaker.micOn,
+        soundOnly: !speaker.showsCamera || !speaker.cameraOn,
       );
 }

@@ -8,165 +8,165 @@ import '../application/watch_controllers.dart';
 import 'live_chat.dart';
 import 'watch_widgets.dart';
 
-/// The round Light button of a live: each tap sends lights that twinkle on everyone's screen.
-class LightButton extends StatefulWidget {
-  const LightButton({super.key = const Key('live-light'), required this.onTap, this.lit = false});
+/// Someone watching asks to join the live (on screen, with camera and microphone). The host
+/// accepts or not. Shown only when the host takes requests.
+class JoinButton extends StatelessWidget {
+  const JoinButton({super.key, required this.recital, required this.onAsk});
 
-  final VoidCallback onTap;
-  final bool lit;
+  final Recital recital;
+  final void Function({required bool forMinor}) onAsk;
 
   @override
-  State<LightButton> createState() => _LightButtonState();
+  Widget build(BuildContext context) {
+    final r = recital;
+    if (r.speakPolicy != SpeakPolicy.request || r.mySpeakStatus != null) return const SizedBox.shrink();
+    return FilledButton.icon(
+      key: const Key('live-join'),
+      style: FilledButton.styleFrom(
+        backgroundColor: NafarBrand.gold,
+        foregroundColor: NafarBrand.navy,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        textStyle: const TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800),
+      ),
+      icon: const Icon(Icons.person_add_alt_1, size: 20),
+      label: Text(context.l10n.liveJoinShort),
+      onPressed: () async {
+        final minor = await askToJoin(context);
+        if (minor != null) onAsk(forMinor: minor);
+      },
+    );
+  }
 }
 
-class _LightButtonState extends State<LightButton> {
-  bool _down = false;
+/// My request is waiting for the host's answer: said in words, with a way to take it back.
+class JoinPending extends StatelessWidget {
+  const JoinPending({super.key = const Key('live-join-pending'), required this.onCancel});
+
+  final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: context.l10n.liveSendLight,
-        child: GestureDetector(
-          onTapDown: (_) => setState(() => _down = true),
-          onTapCancel: () => setState(() => _down = false),
-          onTapUp: (_) => setState(() => _down = false),
-          onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: _down ? 0.86 : 1,
-            duration: const Duration(milliseconds: 110),
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const RadialGradient(colors: <Color>[Color(0xFFFFF1C9), NafarBrand.gold]),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(color: NafarBrand.gold.withValues(alpha: widget.lit ? 0.75 : 0.45), blurRadius: 18),
-                ],
-              ),
-              child: const Icon(Icons.auto_awesome, color: NafarBrand.navy, size: 26),
-            ),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(NafarSpacing.md, 0, NafarSpacing.md, NafarSpacing.xs),
+        padding: const EdgeInsetsDirectional.only(start: 14),
+        decoration: BoxDecoration(color: const Color(0xCC081A24), borderRadius: BorderRadius.circular(18)),
+        child: Row(children: <Widget>[
+          const Icon(Icons.hourglass_top, size: 18, color: NafarBrand.gold),
+          const SizedBox(width: NafarSpacing.sm),
+          Expanded(
+            child: Text(context.l10n.liveJoinWaiting,
+                style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w700, fontSize: 13)),
           ),
-        ),
+          TextButton(
+            key: const Key('live-join-cancel'),
+            style: TextButton.styleFrom(foregroundColor: NafarColors.onStageMuted),
+            onPressed: onCancel,
+            child: Text(context.l10n.cancel),
+          ),
+        ]),
       );
 }
 
-/// Someone watching asks to join the live (on screen, with camera and microphone). The host
-/// accepts or not. Shown only when the host takes requests.
-class JoinButton extends ConsumerWidget {
-  const JoinButton({super.key, required this.recital});
+/// One tap to ask; a second choice for a parent (the child is heard, never seen). Null: closed.
+Future<bool?> askToJoin(BuildContext context) => showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final l10n = ctx.l10n;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, 0, NafarSpacing.gutter, NafarSpacing.lg),
+            child:
+                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+              Text(l10n.liveJoinAskTitle, style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: NafarSpacing.sm),
+              Text(l10n.liveJoinAskHint, style: const TextStyle(color: NafarColors.textMuted, height: 1.4)),
+              const SizedBox(height: NafarSpacing.lg),
+              FilledButton.icon(
+                key: const Key('live-join-send'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                icon: const Icon(Icons.person_add_alt_1),
+                onPressed: () => Navigator.of(ctx).pop(false),
+                label: Text(l10n.liveJoinAsk),
+              ),
+              const SizedBox(height: NafarSpacing.xs),
+              TextButton(
+                key: const Key('live-join-child'),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: Text(l10n.liveJoinChild, textAlign: TextAlign.center),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
 
-  final Recital recital;
+/// For the host and moderators: someone asks to join. Their name and the answer, in one tap; a tap
+/// on the name opens the whole list.
+class JoinRequestBanner extends ConsumerWidget {
+  const JoinRequestBanner({super.key, required this.recitalId});
+
+  final String recitalId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final r = recital;
-    final ctrl = ref.read(recitalControllerProvider(r.id).notifier);
-    if (r.mySpeakStatus == SpeakStatus.pending) {
-      return Tooltip(
-        message: l10n.liveJoinSent,
-        child: IconButton.filledTonal(
-          key: const Key('live-join-pending'),
-          onPressed: ctrl.stopSpeaking, // a second tap takes the request back
-          icon: const Icon(Icons.hourglass_top),
+    final s = ref.watch(recitalControllerProvider(recitalId));
+    final ctrl = ref.read(recitalControllerProvider(recitalId).notifier);
+    final pending = s.requests.where((x) => x.status == SpeakStatus.pending).toList();
+    if (pending.isEmpty) return const SizedBox.shrink();
+    final first = pending.first;
+    return Container(
+      key: const Key('live-join-banner'),
+      margin: const EdgeInsets.fromLTRB(NafarSpacing.md, NafarSpacing.sm, NafarSpacing.md, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(color: NafarBrand.gold, borderRadius: BorderRadius.circular(18)),
+      child: Row(children: <Widget>[
+        Expanded(
+          child: InkWell(
+            key: const Key('live-join-requests'),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              showDragHandle: true,
+              builder: (_) => JoinRequestsSheet(recitalId: recitalId),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+              Text(l10n.liveJoinWants(first.displayName),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: NafarBrand.navy, fontWeight: FontWeight.w800, height: 1.2)),
+              if (first.forMinor || pending.length > 1)
+                Text(
+                    <String>[
+                      if (first.forMinor) l10n.recitalForChild,
+                      if (pending.length > 1) l10n.liveJoinCount(pending.length),
+                    ].join(' · '),
+                    style: const TextStyle(color: NafarBrand.navy, fontSize: 12)),
+            ]),
+          ),
         ),
-      );
-    }
-    if (r.speakPolicy != SpeakPolicy.request || r.mySpeakStatus == SpeakStatus.invited) {
-      return const SizedBox.shrink();
-    }
-    return IconButton.filledTonal(
-      key: const Key('live-join'),
-      tooltip: l10n.liveJoinAsk,
-      icon: const Icon(Icons.person_add_alt_1),
-      onPressed: () => askToJoin(context, ctrl),
-    );
-  }
-}
-
-/// The sheet to ask the host to join: a short word, and whether it is for a child.
-Future<void> askToJoin(BuildContext context, RecitalController ctrl) async {
-  final ask = await showModalBottomSheet<({String note, bool child})>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => const _AskToJoinSheet(),
-  );
-  if (ask != null) await ctrl.askToSpeak(note: ask.note, forMinor: ask.child);
-}
-
-class _AskToJoinSheet extends StatefulWidget {
-  const _AskToJoinSheet();
-
-  @override
-  State<_AskToJoinSheet> createState() => _AskToJoinSheetState();
-}
-
-class _AskToJoinSheetState extends State<_AskToJoinSheet> {
-  final _note = TextEditingController();
-  bool _child = false;
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.xl, NafarSpacing.gutter,
-          MediaQuery.of(context).viewInsets.bottom + NafarSpacing.xl),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
-        Text(l10n.liveJoinAskTitle, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: NafarSpacing.sm),
-        Text(l10n.liveJoinAskHint, style: const TextStyle(color: NafarColors.textMuted, height: 1.4)),
-        const SizedBox(height: NafarSpacing.md),
-        TextField(
-            key: const Key('live-join-note'),
-            controller: _note,
-            maxLength: 200,
-            decoration: InputDecoration(labelText: l10n.recitalAskNote)),
-        CheckboxListTile(
-          key: const Key('live-join-child'),
-          contentPadding: EdgeInsets.zero,
-          value: _child,
-          onChanged: (v) => setState(() => _child = v ?? false),
-          title: Text(l10n.recitalForChild),
+        const SizedBox(width: NafarSpacing.sm),
+        FilledButton(
+          key: const Key('live-join-yes'),
+          style: FilledButton.styleFrom(
+              backgroundColor: NafarBrand.emerald,
+              foregroundColor: NafarBrand.ivory,
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 14)),
+          onPressed: () => ctrl.decide(first, 'accept'),
+          child: Text(l10n.regieAccept),
         ),
-        const SizedBox(height: NafarSpacing.md),
-        FilledButton.icon(
-            key: const Key('live-join-send'),
-            icon: const Icon(Icons.person_add_alt_1),
-            onPressed: () => Navigator.of(context).pop((note: _note.text.trim(), child: _child)),
-            label: Text(l10n.liveJoinAsk)),
+        IconButton(
+          key: const Key('live-join-no'),
+          tooltip: l10n.regieRefuse,
+          color: NafarBrand.navy,
+          icon: const Icon(Icons.close),
+          onPressed: () => ctrl.decide(first, 'refuse'),
+        ),
       ]),
     );
   }
-}
-
-/// For the host, over the live: "2 demandes", opening the list to accept or refuse.
-class JoinRequestsChip extends ConsumerWidget {
-  const JoinRequestsChip({super.key, required this.recitalId, required this.count});
-
-  final String recitalId;
-  final int count;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ActionChip(
-        key: const Key('live-join-requests'),
-        backgroundColor: NafarBrand.gold,
-        side: BorderSide.none,
-        avatar: const Icon(Icons.front_hand, size: 18, color: NafarBrand.navy),
-        label: Text(context.l10n.liveJoinCount(count),
-            style: const TextStyle(color: NafarBrand.navy, fontWeight: FontWeight.w800)),
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          builder: (_) => JoinRequestsSheet(recitalId: recitalId),
-        ),
-      );
 }
 
 /// Who asks to join, with Accept and Refuse; and who is already on screen.

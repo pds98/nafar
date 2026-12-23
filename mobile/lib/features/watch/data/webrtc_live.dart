@@ -53,6 +53,10 @@ abstract class WhipPublisher {
   /// nobody receives it).
   Future<void> publish(String? whipUrl);
   Future<void> setMicMuted(bool muted);
+
+  /// Turns the camera on ([front] or back) or off, while sending. Off: the camera really stops.
+  /// True when the live must be sent anew ([publish]) for the others to receive the picture.
+  Future<bool> setCamera({required bool on, required bool front});
   Future<void> stop();
 }
 
@@ -68,12 +72,15 @@ class WebrtcWhipPublisher implements WhipPublisher {
 
   final Dio _http;
   final _errors = StreamController<Object>.broadcast();
-  MediaStream? _local;
+  MediaStream? _mic; // the microphone (and the first camera, asked for together: one question)
+  MediaStream? _cam;
   RTCPeerConnection? _pc;
+  RTCRtpSender? _videoSender;
   Uri? _resource;
+  int _opened = 0; // changes at each open and stop: a camera that answers late is closed at once
 
   @override
-  MediaStream? get preview => _local;
+  MediaStream? get preview => _cam;
 
   @override
   Stream<Object> get errors => _errors.stream;
@@ -81,18 +88,60 @@ class WebrtcWhipPublisher implements WhipPublisher {
   @override
   Future<void> open({required bool camera}) async {
     await _closeLocal();
-    _local = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
+    final mine = _opened;
+    final s = await navigator.mediaDevices.getUserMedia(<String, dynamic>{
       'audio': <String, dynamic>{'echoCancellation': true, 'noiseSuppression': false, 'autoGainControl': true},
-      'video': camera
-          ? <String, dynamic>{'facingMode': 'user', 'width': 1280, 'height': 720, 'frameRate': 30}
-          : false,
+      'video': camera ? _video(front: true) : false,
     });
+    if (mine != _opened) {
+      await _close(s);
+      throw StateError('stopped');
+    }
+    _mic = s;
+    _cam = camera ? s : null;
+  }
+
+  static Map<String, dynamic> _video({required bool front}) => <String, dynamic>{
+        'facingMode': front ? 'user' : 'environment',
+        'width': 1280,
+        'height': 720,
+        'frameRate': 30,
+      };
+
+  @override
+  Future<bool> setCamera({required bool on, required bool front}) async {
+    if (_mic == null) return false;
+    final mine = _opened;
+    await _closeCamera(); // first: a phone opens one camera at a time
+    if (!on) {
+      await _videoSender?.replaceTrack(null);
+      return false;
+    }
+    final s = await navigator.mediaDevices.getUserMedia(<String, dynamic>{'audio': false, 'video': _video(front: front)});
+    if (mine != _opened) {
+      await _close(s);
+      return false;
+    }
+    _cam = s;
+    final sender = _videoSender;
+    if (sender == null) return true; // sent without a picture so far
+    await sender.replaceTrack(s.getVideoTracks().first);
+    return false;
+  }
+
+  Future<void> _closeCamera() async {
+    final s = _cam;
+    _cam = null;
+    for (final t in s?.getVideoTracks() ?? const <MediaStreamTrack>[]) {
+      await t.stop();
+    }
+    if (s != null && s != _mic) await s.dispose();
   }
 
   @override
   Future<void> publish(String? whipUrl) async {
-    final local = _local;
-    if (local == null) throw StateError('open() first');
+    final mic = _mic;
+    if (mic == null) throw StateError('open() first');
     if (whipUrl == null) return; // simulation: preview only
     await _hangUp();
     final pc = await createPeerConnection(_ice);
@@ -106,12 +155,13 @@ class WebrtcWhipPublisher implements WhipPublisher {
         _errors.add(StateError('connection failed'));
       }
     };
-    for (final t in local.getTracks()) {
-      await pc.addTransceiver(
-        track: t,
-        kind: t.kind == 'video' ? RTCRtpMediaType.RTCRtpMediaTypeVideo : RTCRtpMediaType.RTCRtpMediaTypeAudio,
-        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly, streams: <MediaStream>[local]),
-      );
+    final init = RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly, streams: <MediaStream>[mic]);
+    for (final t in mic.getAudioTracks()) {
+      await pc.addTransceiver(track: t, kind: RTCRtpMediaType.RTCRtpMediaTypeAudio, init: init);
+    }
+    for (final t in _cam?.getVideoTracks() ?? const <MediaStreamTrack>[]) {
+      final v = await pc.addTransceiver(track: t, kind: RTCRtpMediaType.RTCRtpMediaTypeVideo, init: init);
+      _videoSender = v.sender;
     }
     final offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -128,17 +178,24 @@ class WebrtcWhipPublisher implements WhipPublisher {
 
   @override
   Future<void> setMicMuted(bool muted) async {
-    for (final t in _local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+    for (final t in _mic?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
       t.enabled = !muted;
     }
   }
 
-  Future<void> _closeLocal() async {
-    for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
+  static Future<void> _close(MediaStream s) async {
+    for (final t in s.getTracks()) {
       await t.stop();
     }
-    await _local?.dispose();
-    _local = null;
+    await s.dispose();
+  }
+
+  Future<void> _closeLocal() async {
+    _opened++;
+    await _closeCamera();
+    final s = _mic;
+    _mic = null;
+    if (s != null) await _close(s);
   }
 
   /// Ends the connection; the camera and microphone stay open.
@@ -150,6 +207,7 @@ class WebrtcWhipPublisher implements WhipPublisher {
     }
     final pc = _pc;
     _pc = null;
+    _videoSender = null;
     await pc?.close();
   }
 

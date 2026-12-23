@@ -10,13 +10,20 @@ from sqlalchemy.orm import Session
 from app import live_counters
 from app.config import get_settings
 from app.models import (
+    OPEN_SPEAK,
     LightCount,
     LiveSession,
     LiveStatus,
     Recital,
+    RecitalAudience,
+    RecitalModerator,
+    RecitalSeat,
     RecitalStatus,
     RoomLive,
     RoomLiveStatus,
+    SeatState,
+    SpeakRequest,
+    SpeakStatus,
     utcnow,
 )
 from app.providers.stream import PROVIDER, StreamError, viewer_tag
@@ -64,6 +71,126 @@ def cut_viewer(provider: str, live_id, user_id) -> None:
         live_stream().cut_viewer(tag)
     except StreamError as e:
         log.warning("could not close the sessions of a viewer of %s (%s)", live_id, e)
+
+
+OPEN = (RecitalStatus.SCHEDULED, RecitalStatus.LIVE)
+
+
+def promote(db: Session, r: Recital) -> int:
+    """Give free places to the waiting list, first come first served (recital row locked)."""
+    free = r.capacity - r.seats_taken
+    if free <= 0 or r.status not in OPEN:
+        return 0
+    nxt = db.scalars(select(RecitalSeat).where(RecitalSeat.recital_id == r.id, RecitalSeat.state == SeatState.WAITING)
+                     .order_by(RecitalSeat.joined_at).limit(free).with_for_update()).all()
+    for s in nxt:
+        s.state = SeatState.SEATED
+    r.seats_taken += len(nxt)
+    return len(nxt)
+
+
+def leave_stage(db: Session, r: Recital, user_id) -> list[str]:
+    """Ends their request or their time on stage; returns the paths they were sending to."""
+    now, sending = utcnow(), []
+    for req in db.scalars(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == user_id,
+                                                     SpeakRequest.status.in_(OPEN_SPEAK))).all():
+        if req.status == SpeakStatus.ON_STAGE and req.media_ref:
+            sending.append(req.media_ref)
+        req.status = SpeakStatus.DONE if req.status == SpeakStatus.ON_STAGE else SpeakStatus.CANCELLED
+        req.decided_at = now
+    return sending
+
+
+def free_place(db: Session, r: Recital, user_id) -> list[str]:
+    """Someone leaves (or is blocked), recital row locked: their place goes to the next in line and
+    their stage request ends. Returns the paths they were sending to (to disconnect after the commit)."""
+    seat = db.get(RecitalSeat, (r.id, user_id))
+    if seat is not None:
+        was_seated = seat.state == SeatState.SEATED
+        db.delete(seat)
+        db.flush()
+        if was_seated:
+            r.seats_taken -= 1
+            promote(db, r)
+    return leave_stage(db, r, user_id)
+
+
+ABSENT_S = 180  # three minutes without any sign: they have left
+
+
+def release_absent(db: Session) -> int:
+    """Someone who closed the app without leaving the live does not stay in it for ever: three minutes
+    after the last sign, their place and their spot on stage are free again (they come back by opening
+    the live). Someone who listens or speaks with the app behind another one is still connected to
+    the live server: they are never taken out. On any doubt (server unreachable), nobody is."""
+    lives = list(db.scalars(select(Recital.id).where(Recital.status == RecitalStatus.LIVE)).all())
+    db.rollback()
+    if not lives:
+        return 0
+    tags: set[str] = set()
+    paths: set[str] = set()
+    if not get_settings().streaming_simulated:
+        try:
+            tags, paths = live_stream().connected()
+        except StreamError as e:
+            log.warning("who is connected is unknown (%s): nobody is taken out", e)
+            return 0
+    n = 0
+    for live_id in lives:
+        try:
+            n += _release_absent(db, live_id, tags, paths)
+        except Exception:
+            db.rollback()
+            log.exception("release_absent failed for %s", live_id)
+    return n
+
+
+def _release_absent(db: Session, live_id, tags: set[str], paths: set[str]) -> int:
+    seen = live_counters.last_seen(live_id)
+    r = db.get(Recital, live_id)
+    if not seen or r is None or r.started_at is None:
+        db.rollback()
+        return 0
+    now, started = utcnow().timestamp(), r.started_at.timestamp()
+    sending = dict(db.execute(select(SpeakRequest.user_id, SpeakRequest.media_ref).where(
+        SpeakRequest.recital_id == live_id, SpeakRequest.status == SpeakStatus.ON_STAGE)).all())
+    seated = set(db.scalars(select(RecitalSeat.user_id).where(
+        RecitalSeat.recital_id == live_id, RecitalSeat.state == SeatState.SEATED)).all())
+    # By invitation, or once the entries are closed, the place is also their key to come back, and
+    # moderators keep theirs: they only leave the stage.
+    keep = seated if r.audience == RecitalAudience.INVITE or r.entries_closed else set(db.scalars(
+        select(RecitalModerator.user_id).where(RecitalModerator.recital_id == live_id)).all())
+    db.rollback()
+    absent = []
+    for user_id in seated | set(sending):
+        at = seen.get(user_id)
+        # Never seen since the start: a place kept for later, not someone who left.
+        if at is None or at < started or now - at < live_counters.HERE_S:
+            continue
+        tag = viewer_tag(live_id, user_id)
+        if tag in tags or sending.get(user_id) in paths or live_counters.is_watching(tag):
+            live_counters.seen(live_id, user_id, hold_s=live_counters.STILL_WATCHING_S)
+        elif now - at >= ABSENT_S and (user_id not in keep or user_id in sending):
+            absent.append(user_id)
+    if not absent:
+        return 0
+    r = db.scalars(select(Recital).where(Recital.id == live_id).with_for_update()
+                   .execution_options(populate_existing=True)).one()
+    if r.status != RecitalStatus.LIVE:
+        db.rollback()
+        return 0
+    cut: list[str] = []
+    n = 0
+    back = live_counters.here(live_id)
+    for user_id in absent:
+        if user_id in back:  # opened the live again meanwhile
+            continue
+        cut += (leave_stage if user_id in keep else free_place)(db, r, user_id)
+        n += 1
+    db.commit()
+    for ref in cut:
+        disconnect(r.provider, ref)
+    return n
 
 
 def purge_live_inputs(db: Session, limit: int = 20) -> int:

@@ -173,6 +173,10 @@ class RecitalCard extends StatelessWidget {
                   const Spacer(),
                   GlassChip(riwayaLabel(r.riwaya)),
                 ]),
+                if (r.online != null)
+                  Align(
+                      alignment: AlignmentDirectional.bottomEnd,
+                      child: GlassChip('${r.online}', icon: Icons.people_alt_outlined)),
                 if (r.audience != RecitalAudience.public)
                   Align(alignment: Alignment.bottomLeft, child: GlassChip(audienceLabel(context, r.audience))),
               ]),

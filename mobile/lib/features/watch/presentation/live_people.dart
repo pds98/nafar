@@ -44,7 +44,7 @@ class LivePeopleChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final n = ref.watch(recitalControllerProvider(recitalId).select((s) => s.audience.where((m) => m.online).length));
+    final n = ref.watch(recitalControllerProvider(recitalId).select((s) => s.recital?.online ?? s.audience.where((m) => m.online).length));
     return Semantics(
       label: context.l10n.livePeopleTitle,
       child: TextButton.icon(

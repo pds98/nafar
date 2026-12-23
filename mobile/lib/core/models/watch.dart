@@ -352,6 +352,9 @@ class Recital {
     required this.lights,
     required this.litByMe,
     this.sparkles,
+    this.online,
+    this.hostMic = true,
+    this.hostCamera = true,
     required this.mySeat,
     required this.mySpeakStatus,
     required this.canHost,
@@ -397,6 +400,9 @@ class Recital {
       lights: jIntOrNull(j, 'lights'),
       litByMe: j['lit_by_me'] == true,
       sparkles: jIntOrNull(j, 'sparkles'),
+      online: jIntOrNull(j, 'online'),
+      hostMic: j['host_mic'] != false,
+      hostCamera: j['host_camera'] != false,
       mySeat: seat == 'seated'
           ? SeatState.seated
           : (seat == 'waiting' ? SeatState.waiting : null),
@@ -444,6 +450,13 @@ class Recital {
 
   /// Set once the team has published the replay.
   final String? replayClipId;
+
+  /// How many people have the live open now (null: not on air, or hidden during a recitation).
+  final int? online;
+
+  /// What the host turned on, when sending from their phone.
+  final bool hostMic;
+  final bool hostCamera;
 
   bool get fromPhone => broadcast != 'encoder';
 
@@ -502,6 +515,8 @@ class Speaker {
     this.surpriseFrom = '',
     this.whepUrl,
     this.isMe = false,
+    this.micOn = true,
+    this.cameraOn = true,
   });
 
   factory Speaker.fromJson(Json j) => Speaker(
@@ -517,7 +532,13 @@ class Speaker {
         surpriseFrom: jString(j, 'surprise_from'),
         whepUrl: jStringOrNull(j, 'whep_url'),
         isMe: j['is_me'] == true,
+        micOn: j['mic_on'] != false,
+        cameraOn: j['camera_on'] != false,
       );
+
+  /// What they turned on themselves ([muted]: the host turned their microphone off).
+  final bool micOn;
+  final bool cameraOn;
 
   /// On stage and sending from their phone: where to watch and hear them (WebRTC).
   final String? whepUrl;
@@ -596,6 +617,7 @@ class AudienceMember {
     required this.isModerator,
     required this.joinedAt,
     this.online = false,
+    this.hasProfile = true,
   });
 
   factory AudienceMember.fromJson(Json j) => AudienceMember(
@@ -606,6 +628,7 @@ class AudienceMember {
         isModerator: j['is_moderator'] == true,
         joinedAt: jDate(j, 'joined_at') ?? DateTime.fromMillisecondsSinceEpoch(0),
         online: j['online'] == true,
+        hasProfile: j['has_profile'] != false,
       );
 
   final String userId;
@@ -614,6 +637,9 @@ class AudienceMember {
   final bool seated;
   final bool isModerator;
   final DateTime joinedAt;
+
+  /// Accepted the community rules (needed to be named moderator).
+  final bool hasProfile;
 
   /// Has the live open right now.
   final bool online;

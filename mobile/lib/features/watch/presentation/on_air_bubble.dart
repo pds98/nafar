@@ -92,7 +92,7 @@ class _OnAirBubbleState extends ConsumerState<OnAirBubble> with SingleTickerProv
                 child: Stack(children: <Widget>[
                   Positioned.fill(
                     child: preview != null && air.camera
-                        ? RtcStreamView(preview, mirror: true)
+                        ? RtcStreamView(preview, mirror: air.front)
                         : const DecoratedBox(
                             decoration: BoxDecoration(gradient: recitalGradientBubble),
                             child: Center(child: Icon(Icons.graphic_eq, color: NafarBrand.gold, size: 36)),

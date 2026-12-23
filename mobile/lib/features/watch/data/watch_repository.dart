@@ -323,6 +323,9 @@ class WatchRepository {
         final res = await _dio.post<Object?>('${_r(id)}/speak/ingest');
         return GuestIngest.fromJson(asJson(res.data));
       });
+  /// I just turned my microphone or camera on or off while sending: the others are told.
+  Future<void> setMedia(String id, {required bool mic, required bool camera}) => _call(
+      () => _dio.put<Object?>('${_r(id)}/media', data: <String, dynamic>{'mic': mic, 'camera': camera}));
   Future<void> stopSpeaking(String id) => _call(() => _dio.delete<Object?>('${_r(id)}/speak'));
 
   Future<List<Speaker>> speakers(String id) => _call(() async {

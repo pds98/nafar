@@ -108,4 +108,6 @@ def live_gate(uri: str = Header(default="", alias="X-Forwarded-Uri"),
     else:
         # Someone the host took out keeps a link that has not expired: it no longer opens.
         ok = check_read_token(path, token) and not live_counters.is_cut(token_viewer(token))
+        if ok and kind == "hls":
+            live_counters.watching(token_viewer(token))
     return Response(status_code=200) if ok else Response(status_code=403)

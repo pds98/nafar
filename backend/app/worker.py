@@ -14,7 +14,13 @@ import time
 
 from app.db import SessionLocal
 from app.services.clips import process_pending_clips
-from app.services.live import purge_live_inputs, purge_recital_inputs, purge_room_live_inputs, snapshot_lights
+from app.services.live import (
+    purge_live_inputs,
+    purge_recital_inputs,
+    purge_room_live_inputs,
+    release_absent,
+    snapshot_lights,
+)
 from app.services.media import process_pending, purge_deletions
 from app.services.notifications import dispatch_outbox
 from app.services.notify import purge_old as purge_notifications
@@ -28,7 +34,13 @@ log = logging.getLogger("nafar.worker")
 def run_once() -> dict[str, int]:
     """Release offers past their confirmation deadline (promoting the waiting list), then send SMS."""
     out = {"expired": 0, "sent": 0, "lights": 0, "media": 0, "clips": 0, "replays": 0, "deleted": 0, "live_purged": 0,
-           "notified": 0}
+           "notified": 0, "absent": 0}
+    with SessionLocal() as db:
+        try:
+            out["absent"] = release_absent(db)  # people who closed the app during a live (commits itself)
+        except Exception:
+            db.rollback()
+            log.exception("release_absent failed")
     with SessionLocal() as db:
         try:
             out["expired"] = release_expired(db)

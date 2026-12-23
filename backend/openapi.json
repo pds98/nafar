@@ -11888,7 +11888,7 @@
      "recitals"
     ],
     "summary": "Join",
-    "description": "Take a place, or a place in line when it is full.",
+    "description": "Take a place, or a place in line when it is full. No community profile needed to watch.",
     "operationId": "join_recitals__recital_id__join_post",
     "security": [
      {
@@ -12689,6 +12689,58 @@
         }
        }
       }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/recitals/{recital_id}/media": {
+   "put": {
+    "tags": [
+     "recitals"
+    ],
+    "summary": "Set Media",
+    "description": "The host or a guest on stage turned their microphone or camera on or off (told to everyone).",
+    "operationId": "set_media_recitals__recital_id__media_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "recital_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Recital Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LiveMediaIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
      },
      "422": {
       "description": "Validation Error",
@@ -16697,6 +16749,11 @@
       "type": "boolean",
       "title": "Online",
       "default": false
+     },
+     "has_profile": {
+      "type": "boolean",
+      "title": "Has Profile",
+      "default": true
      }
     },
     "type": "object",
@@ -20530,6 +20587,25 @@
     ],
     "title": "LikeOut"
    },
+   "LiveMediaIn": {
+    "properties": {
+     "mic": {
+      "type": "boolean",
+      "title": "Mic"
+     },
+     "camera": {
+      "type": "boolean",
+      "title": "Camera"
+     }
+    },
+    "type": "object",
+    "required": [
+     "mic",
+     "camera"
+    ],
+    "title": "LiveMediaIn",
+    "description": "What I just turned on or off while sending: the others then see my name, not a frozen picture."
+   },
    "LiveSessionIn": {
     "properties": {
      "title": {
@@ -22543,6 +22619,27 @@
        }
       ],
       "title": "Sparkles"
+     },
+     "online": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Online"
+     },
+     "host_mic": {
+      "type": "boolean",
+      "title": "Host Mic",
+      "default": true
+     },
+     "host_camera": {
+      "type": "boolean",
+      "title": "Host Camera",
+      "default": true
      },
      "my_seat": {
       "anyOf": [
@@ -24687,6 +24784,16 @@
       "type": "boolean",
       "title": "Is Me",
       "default": false
+     },
+     "mic_on": {
+      "type": "boolean",
+      "title": "Mic On",
+      "default": true
+     },
+     "camera_on": {
+      "type": "boolean",
+      "title": "Camera On",
+      "default": true
      }
     },
     "type": "object",
