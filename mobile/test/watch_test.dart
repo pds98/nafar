@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/router/routes.dart';
+import 'package:go_router/go_router.dart';
 import 'package:nafar/core/api/api_exception.dart';
 import 'package:nafar/core/models/academy.dart';
 import 'package:nafar/core/models/connect.dart' show ConnectProfile;
@@ -1156,6 +1158,76 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('live-stage')), findsOneWidget);
     expect(find.byKey(const Key('on-air-bubble')), findsNothing);
+    expect(pub.calls, isNot(contains('stop')));
+  });
+
+  testWidgets('host: the arrow leads to Accueil, and the phone\'s back closes the live', (tester) async {
+    final pub = FakePublisher();
+    final repo = FakeWatchRepository()..recitalValue = _recital(host: true, simulated: false);
+    tester.view.physicalSize = const Size(900, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final id = repo.recitalValue.id;
+    final router = GoRouter(initialLocation: Routes.watchRegie(id), routes: <RouteBase>[
+      GoRoute(path: Routes.home, builder: (_, __) => const Scaffold(body: Text('page accueil'))),
+      GoRoute(path: Routes.live, builder: (_, __) => const Scaffold(body: Text('page live')), routes: <RouteBase>[
+        GoRoute(
+            path: 'r/:id',
+            builder: (_, __) => const Scaffold(body: Text('page du live')),
+            routes: <RouteBase>[GoRoute(path: 'regie', builder: (_, __) => RegieScreen(recitalId: id))]),
+      ]),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: <Override>[
+        secureStoreProvider.overrideWithValue(InMemorySecureStore()),
+        ...testOverrides(repo),
+        whipPublisherProvider.overrideWithValue(pub),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) => OnAirLayer(navigatorKey: router.routerDelegate.navigatorKey, child: child!),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('fr'),
+      ),
+    ));
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 400)); // the floating picture never stops pulsing
+      }
+    }
+
+    await settle();
+    await tester.ensureVisible(find.byKey(const Key('broadcast-start')));
+    await tester.tap(find.byKey(const Key('broadcast-start')));
+    await settle();
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-close')));
+    await settle();
+    expect(find.text('page accueil'), findsOneWidget);
+    expect(find.byKey(const Key('on-air-bubble')), findsOneWidget);
+
+    // Opened again from the floating picture: "back" in the browser closes it.
+    await tester.tap(find.byKey(const Key('on-air-bubble')));
+    await settle();
+    expect(find.byKey(const Key('live-stage')), findsOneWidget);
+    await router.routeInformationProvider
+        .didPushRouteInformation(RouteInformation(uri: Uri.parse(Routes.live)));
+    await settle();
+    expect(find.byKey(const Key('live-stage')), findsNothing);
+    expect(find.text('page live'), findsOneWidget);
+    expect(find.byKey(const Key('on-air-bubble')), findsOneWidget);
+
+    // From the live to its control room, and home from there in one tap.
+    await tester.tap(find.byKey(const Key('on-air-bubble')));
+    await settle();
+    await tester.tap(find.byKey(const Key('live-regie')));
+    await settle();
+    expect(find.byType(RegieScreen), findsOneWidget);
+    await tester.tap(find.byKey(const Key('go-home')));
+    await settle();
+    expect(find.text('page accueil'), findsOneWidget);
     expect(pub.calls, isNot(contains('stop')));
   });
 

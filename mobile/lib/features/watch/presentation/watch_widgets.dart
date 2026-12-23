@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import 'quick_profile.dart';
@@ -209,3 +211,15 @@ const recitalGradient = LinearGradient(
   end: Alignment.bottomRight,
   colors: <Color>[Color(0xFF0A4A3F), Color(0xFF073B32), Color(0xFF081A24)],
 );
+
+/// Straight back to Accueil from a full-screen page that has no bottom bar.
+class HomeButton extends StatelessWidget {
+  const HomeButton({super.key = const Key('go-home')});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: context.l10n.navHome,
+        icon: const Icon(Icons.home_outlined),
+        onPressed: () => context.go(Routes.home),
+      );
+}

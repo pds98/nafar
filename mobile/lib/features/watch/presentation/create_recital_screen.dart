@@ -79,7 +79,9 @@ class _CreateRecitalScreenState extends ConsumerState<CreateRecitalScreen> {
             broadcast: _broadcast,
             keepReplay: _replay,
           );
-      ref.invalidate(myRecitalsProvider);
+      ref
+        ..invalidate(myRecitalsProvider)
+        ..invalidate(openRecitalsProvider); // it shows in the Live tab at once
       // A clean path: Live tab > the recital > its control room. Back always ends in a tab with
       // the bottom bar (Accueil one tap away), wherever the "+" was pressed.
       if (mounted) context.go(Routes.watchRegie(r.id));

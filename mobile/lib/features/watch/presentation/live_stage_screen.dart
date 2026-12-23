@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show MediaStream;
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
+import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
@@ -59,6 +61,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   int? _seenSparkles;
   int _seenMine = 0;
 
+  GoRouter? _router;
+
   RecitalController get _ctrl => ref.read(recitalControllerProvider(widget.recitalId).notifier);
 
   @override
@@ -82,7 +86,51 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (router == _router) return;
+    _router?.routeInformationProvider.removeListener(_movedAway);
+    _router = router?..routeInformationProvider.addListener(_movedAway);
+  }
+
+  /// The browser's (or the phone's) "back" changed the page under the live: the live is not one of
+  /// the router's pages, so it closes here, or it would stay on screen as if "back" did nothing.
+  void _movedAway() {
+    if (mounted) _close();
+  }
+
+  /// Closes the live, with any sheet or dialog above it.
+  void _close() {
+    final route = ModalRoute.of(context);
+    if (route == null || route.isFirst || !route.isActive) return;
+    Navigator.of(context)
+      ..popUntil((x) => x == route)
+      ..pop();
+  }
+
+  /// The arrow at the top. On the host's phone the live goes on in the small floating picture, and
+  /// they are back in a tab with the bottom bar, never in the control room they started from.
+  void _minimize() {
+    final router = _router;
+    if (router == null || !_hostSendingHere()) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final under = router.routerDelegate.currentConfiguration.last.matchedLocation;
+    _close();
+    if (under.startsWith(Routes.watchRecital(widget.recitalId))) router.go(Routes.home);
+  }
+
+  void _openRegie() {
+    final router = _router;
+    _close();
+    router?.go(Routes.watchRegie(widget.recitalId));
+  }
+
+  @override
   void dispose() {
+    _router?.routeInformationProvider.removeListener(_movedAway);
     _tick?.cancel();
     _hintTimer?.cancel();
     _chat.dispose();
@@ -143,12 +191,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
   void _removed() {
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(content: Text(context.l10n.takenOutYou)));
-    final route = ModalRoute.of(context);
-    if (route == null || route.isFirst) return;
-    // Any sheet or dialog above the live closes with it.
-    Navigator.of(context)
-      ..popUntil((x) => x == route)
-      ..pop();
+    _close();
   }
 
   /// The host ends the live for everyone (after a yes), then leaves the screen.
@@ -322,7 +365,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                     color: NafarBrand.ivory,
                     tooltip: hostHere || guestHere ? l10n.liveMinimize : null,
                     icon: const Icon(Icons.keyboard_arrow_down, size: 30),
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: _minimize,
                   ),
                   if (r?.onAir ?? false) const LiveBadge(),
                   const SizedBox(width: NafarSpacing.sm),
@@ -371,6 +414,14 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                         color: NafarBrand.ivory,
                         icon: const Icon(Icons.ios_share, size: 20),
                         onPressed: () => shareRecital(context, r),
+                      ),
+                    if (r.canModerate && _router != null)
+                      IconButton(
+                        key: const Key('live-regie'),
+                        tooltip: l10n.regieTitle,
+                        color: NafarBrand.ivory,
+                        icon: const Icon(Icons.tune, size: 20),
+                        onPressed: _openRegie,
                       ),
                     if (r.canHost || r.isCohost)
                       TextButton.icon(
