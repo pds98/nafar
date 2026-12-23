@@ -9,6 +9,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/learn_controllers.dart';
 import '../data/learn_content.dart';
+import 'dhikr.dart';
 import 'learn_widgets.dart';
 
 /// "Apprendre l'islam": one clean menu. A picture, the next prayer, then the guides, then
@@ -73,6 +74,13 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           guide(LearnIds.wudu),
           guide(LearnIds.salat),
           guide(LearnIds.duas),
+          LearnTile(
+            key: const Key('learn-dhikr'),
+            icon: Icons.radio_button_checked,
+            title: 'Chapelet et dhikr',
+            subtitle: 'Compter seul ou partager des invocations en groupe',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen())),
+          ),
           guide(LearnIds.farata),
           guide(LearnIds.faith),
           guide(LearnIds.makkah),
