@@ -13,6 +13,7 @@ import '../../../core/theme/tokens.dart';
 import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
+import 'contest.dart';
 import 'guest_tile.dart';
 import 'live_chat.dart';
 import 'live_controls.dart';
@@ -394,6 +395,8 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                   ],
                 ]),
               ),
+              if (r != null && r.onAir && (r.inside || r.canModerate))
+                ContestBanner(id, staff: r.canModerate),
               // The lights received so far (like the hearts of TikTok), and the host's Invite button,
               // so that nobody has to leave the picture to bring a guest in.
               if (r != null && r.onAir)
