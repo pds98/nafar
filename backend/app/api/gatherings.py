@@ -187,12 +187,15 @@ class CircleName(BaseModel):
 
 
 class Formula(BaseModel):
+    unit: Literal["dhikr", "juz", "hizb", "verse"] = "dhikr"
+    first: int = Field(default=1, ge=1, le=6236)
     label: str = Field(min_length=1, max_length=140)
     total: int = Field(ge=1, le=1000000)
     people: list[uuid.UUID] = Field(min_length=1, max_length=500)
 
 
 class EditCircle(BaseModel):
+    roster: list[uuid.UUID] | None = Field(default=None, max_length=500)
     action: Literal["join", "launch", "count", "done", "close"]
     formulas: list[Formula] = Field(default_factory=list, max_length=40)
     index: int = Field(default=0, ge=0)
@@ -206,10 +209,22 @@ def allocate(formulas, members):
         ids = list(dict.fromkeys(str(x) for x in f.people))
         require(f.label.strip() and set(ids) <= members.keys() and f.total >= len(ids),
                 "Vérifiez la formule, les personnes et le nombre de répétitions.")
+        if f.unit != "dhikr":
+            limit = {"juz": 30, "hizb": 60, "verse": 6236}[f.unit]
+            require(len(formulas) == 1 and f.first + f.total - 1 <= limit,
+                    "Choisissez une seule plage du Coran, dans les limites du texte Hafs.")
         q, rem = divmod(f.total, len(ids))
         tasks.append({"index": i, "label": f.label.strip(), "total": f.total,
                       "shares": {uid: q + int((j - i) % len(ids) < rem) for j, uid in enumerate(ids)},
                       "counts": {}})
+        if f.unit != "dhikr":
+            cursor = f.first
+            starts = {}
+            for uid in ids:
+                starts[uid] = cursor
+                cursor += tasks[-1]["shares"][uid]
+            tasks[-1].update(unit=f.unit, starts=starts, label={
+                "juz": "Coran · Juz", "hizb": "Coran · Hizb", "verse": "Coran · Versets"}[f.unit])
     return tasks
 
 
@@ -230,6 +245,9 @@ def _view(g, p):
         me = str(p.id)
         info["tasks"] = [{**t, "shares": {me: t["shares"][me]}, "counts": {me: t["counts"].get(me, 0)}}
                          for t in b["tasks"] if me in t["shares"]]
+        for task in info["tasks"]:
+            if "starts" in task:
+                task["starts"] = {me: task["starts"][me]}
         info["done"] = [me] if me in b["done"] else []
     return info
 
@@ -273,6 +291,9 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
         b["members"] = {**b["members"], me: _profile(db, p).display_name}
     elif a == "launch":
         require(b["phase"] == "waiting" and data.formulas, "Ajoutez au moins une formule.")
+        if data.roster is not None:
+            require({str(uid) for uid in data.roster} == set(b["members"]),
+                    "La liste des membres a changé. Actualisez et vérifiez les parts avant de valider.")
         b.update(phase="active", tasks=allocate(data.formulas, b["members"]))
     elif a == "count":
         require(b["phase"] == "active" and data.index < len(b["tasks"]), "Formule indisponible.")
