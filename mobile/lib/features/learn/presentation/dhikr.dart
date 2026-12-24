@@ -180,7 +180,7 @@ class _Plan {
     }
     return List<String>.generate(ids.length, (j) {
     final n = total ~/ ids.length + ((j - row) % ids.length < total % ids.length ? 1 : 0);
-      final a = first + j * (total ~/ ids.length) + math.min(j, total % ids.length);
+      final a = (first + j * (total ~/ ids.length) + math.min(j, total % ids.length)).toInt();
       return '${people[ids[j]]} · ${rangeText(unit, a, n)}';
     }).join('   /   ');
   }
