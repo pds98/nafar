@@ -9,6 +9,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/learn_controllers.dart';
 import '../data/learn_content.dart';
+import 'assisted.dart';
 import 'dhikr.dart';
 import 'learn_widgets.dart';
 
@@ -73,6 +74,11 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           guide(LearnIds.pillars),
           guide(LearnIds.wudu),
           guide(LearnIds.salat),
+          LearnTile(
+            icon: Icons.accessibility_new, title: 'Prière assistée',
+            subtitle: 'Observer, écouter et refaire les gestes',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Assisted())),
+          ),
           guide(LearnIds.duas),
           LearnTile(
             key: const Key('learn-dhikr'),
@@ -80,6 +86,10 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
             title: 'Chapelet et dhikr',
             subtitle: 'Compter seul ou partager des invocations en groupe',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen())),
+          ),
+          LearnTile(icon: Icons.menu_book, title: 'Coran en groupe',
+            subtitle: 'Partager une lecture par juz, hizb ou versets',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen(quran: true))),
           ),
           guide(LearnIds.farata),
           guide(LearnIds.faith),
