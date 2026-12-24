@@ -72,6 +72,7 @@ class _ReciteScreenState extends ConsumerState<ReciteScreen> {
     final l10n = context.l10n;
     final lang = Localizations.localeOf(context).languageCode;
     final text = ref.watch(surahTextProvider((surah: meta.number, verses: meta.ayahs, lang: lang)));
+    final status = ref.watch(reciteAvailableProvider);
     final s = ref.watch(reciteProvider(lesson));
     final ctrl = ref.read(reciteProvider(lesson).notifier);
     final verses = text.valueOrNull?.verses
@@ -128,15 +129,16 @@ class _ReciteScreenState extends ConsumerState<ReciteScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                     NafarSpacing.gutter, NafarSpacing.sm, NafarSpacing.gutter, NafarSpacing.lg),
-                child: busy ? _listening(l10n, s, ctrl) : _ready(l10n, s, ctrl),
+                child: busy ? _listening(l10n, s, ctrl) : _ready(l10n, s, ctrl, status),
               ),
             ),
     );
   }
 
-  Widget _ready(AppLocalizations l10n, ReciteState s, ReciteController ctrl) {
-    final offline = ref.watch(reciteAvailableProvider).valueOrNull == false;
-    final problem = offline ? ReciteProblem.offline : s.problem;
+  Widget _ready(AppLocalizations l10n, ReciteState s, ReciteController ctrl, AsyncValue<bool> status) {
+    final ready = !status.isLoading && !status.hasError && status.valueOrNull == true;
+    final problem = status.hasError ? ReciteProblem.other
+        : status.valueOrNull == false ? ReciteProblem.offline : s.problem;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
       if (problem != null) _Problem(problem),
       FilledButton.icon(
@@ -144,8 +146,17 @@ class _ReciteScreenState extends ConsumerState<ReciteScreen> {
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
         icon: const Icon(Icons.mic),
         label: Text(l10n.lessonReciteStart),
-        onPressed: offline ? null : () => ctrl.start(),
+        onPressed: ready ? () => ctrl.start() : null,
       ),
+      if (status.isLoading)
+        const LinearProgressIndicator()
+      else if (!ready)
+        TextButton.icon(
+          key: const Key('recite-refresh'),
+          icon: const Icon(Icons.refresh),
+          label: Text(l10n.retry),
+          onPressed: () => ref.invalidate(reciteAvailableProvider),
+        ),
       const SizedBox(height: NafarSpacing.md),
       Text(l10n.lessonPrivacy,
           textAlign: TextAlign.center, style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 13)),

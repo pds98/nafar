@@ -7,6 +7,7 @@ import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import 'broadcast_panel.dart';
+import 'contest.dart';
 import 'guest_tile.dart';
 import 'live_join.dart';
 import 'live_people.dart';
@@ -182,6 +183,7 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                               ),
                             ],
                           ),
+                      if (r.onAir) ContestBanner(widget.recitalId, staff: r.canModerate),
                       _Section(title: l10n.regieAudience, count: s.audience.length),
                       if (s.audience.isEmpty)
                         _Empty(l10n.regieAudienceEmpty)

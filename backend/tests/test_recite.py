@@ -209,3 +209,75 @@ def test_word_times_of_a_reciter_are_kept(client, monkeypatch):
 def test_log_mel_shape(seconds):
     mel = ear.log_mel(np.zeros(int(seconds * ear.RATE), np.float32))
     assert mel.shape == (80, int(seconds * 100)) and mel.dtype == np.float32
+
+
+def test_broken_runtime_is_reported_without_server_error(client, monkeypatch, tmp_path):
+    import onnxruntime as ort
+
+    model = tmp_path / "model.onnx"
+    model.write_bytes(b"test")
+    monkeypatch.setattr(get_settings(), "recite_model_path", str(model))
+    attempts = []
+
+    def fail(path, options, providers):
+        attempts.append(options.intra_op_num_threads)
+        raise RuntimeError("runtime failure")
+
+    monkeypatch.setattr(ort, "InferenceSession", fail)
+    response = client.get("/recite/status")
+    assert response.status_code == 200 and response.json() == {"available": False}
+    assert attempts == [2, 1]
+    result = client.post(_url(), content=SOUND, headers=make_user().h)
+    assert result.status_code == 503 and result.json()["detail"]["code"] == "recite_offline"
+
+
+def test_portable_cpu_fallback(monkeypatch, tmp_path):
+    import onnxruntime as ort
+
+    model = tmp_path / "portable.onnx"
+    model.write_bytes(b"test")
+
+    class Session:
+        def run(self, outputs, inputs):
+            assert inputs["mel"].shape == (1, 80, 100)
+            return [np.zeros((1, 50, len(ear._phonemes()) + 1))]
+
+    def create(path, options, providers):
+        if options.intra_op_num_threads == 2:
+            raise RuntimeError("unsupported optimizer")
+        return Session()
+
+    monkeypatch.setattr(ort, "InferenceSession", create)
+    assert isinstance(ear._load(str(model)), Session)
+
+
+def test_pinned_model_inference(client, monkeypatch, tmp_path):
+    """Run the actual Docker model on synthetic PCM. Local tests stay offline."""
+    import hashlib
+    import os
+    import warnings
+    from pathlib import Path
+
+    import httpx
+
+    model = Path(get_settings().recite_model_path)
+    if not model.is_file():
+        if os.getenv("GITHUB_ACTIONS") != "true":
+            pytest.skip("Install the recitation model locally to exercise CPU inference")
+        # Same immutable artifact and digest as the API image, no credentials or user data.
+        url = ("https://huggingface.co/Hisnlabs/tajweed-v2/resolve/"
+               "b3b0503d32b4d9a8a0447880b4564fd3e9d69c15/onnx/model-int8.onnx")
+        try:
+            response = httpx.get(url, follow_redirects=True, timeout=30)
+            response.raise_for_status()
+        except httpx.HTTPError:
+            warnings.warn("Pinned model unavailable, ONNX integration check skipped", stacklevel=1)
+            pytest.skip("Model download unavailable")
+        expected = "79cca1a2fc7ef81e325a3071a5f26cfec69203ef2c63177549065cdc1022c373"
+        assert hashlib.sha256(response.content).hexdigest() == expected
+        model = tmp_path / "model.onnx"
+        model.write_bytes(response.content)
+        monkeypatch.setattr(get_settings(), "recite_model_path", str(model))
+    assert client.get("/recite/status").json() == {"available": True}
+    r = client.post(_url(), content=SOUND, headers=make_user().h)
+    assert r.status_code == 200 and isinstance(r.json()["recognised"], bool)

@@ -62,15 +62,18 @@ class MemoryPrefsStore implements PrefsStore {
 }
 
 class SharedPrefsStore implements PrefsStore {
-  SharedPrefsStore(this._sp);
+  SharedPrefsStore(this._sp, {String? account})
+      : _suffix = account == null ? '' : '.v2.$account';
+
+  final String _suffix;
 
   static Future<SharedPrefsStore> open() async => SharedPrefsStore(await SharedPreferences.getInstance());
 
   final SharedPreferences _sp;
   static const _welcome = 'nafar.welcome_seen';
-  static const _interestsDone = 'nafar.interests_done';
-  static const _riwaya = 'nafar.riwaya';
-  static const _interests = 'nafar.interests';
+  String get _interestsDone => 'nafar.interests_done$_suffix';
+  String get _riwaya => 'nafar.riwaya$_suffix';
+  String get _interests => 'nafar.interests$_suffix';
 
   @override
   AppPrefs read() => AppPrefs(

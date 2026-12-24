@@ -5,6 +5,7 @@ know which verse was meant, so it does not "correct" a mistake on its own. Nothi
 lives in memory for the time of the request."""
 
 import json
+import logging
 import threading
 from dataclasses import dataclass
 from functools import lru_cache
@@ -102,16 +103,36 @@ _lock = threading.Lock()
 
 @lru_cache
 def _load(path: str):
+    # Some CPU builds reject optimized kernels. Try a portable sequential session
+    # once before declaring the recognizer unavailable. Cache only successful loads.
     try:
         import onnxruntime as ort
-    except ImportError as e:
-        raise EarUnavailable("onnxruntime is not installed") from e
-    if not Path(path).is_file():
-        raise EarUnavailable(f"no model at {path}")
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2  # the server also carries the lives
-    options.inter_op_num_threads = 1
-    return ort.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+
+        if not Path(path).is_file():
+            raise FileNotFoundError(path)
+        for portable in (False, True):
+            try:
+                options = ort.SessionOptions()
+                options.intra_op_num_threads = 1 if portable else 2
+                options.inter_op_num_threads = 1
+                if portable:
+                    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+                    options.enable_cpu_mem_arena = False
+                session = ort.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+                # A session can load but fail at first inference. Probe without a user's voice.
+                probe = session.run(None, {"mel": np.zeros((1, 80, 100), np.float32),
+                                           "riwaya": np.array([0], np.int64)})[0]
+                if probe.ndim != 3 or probe.shape[1] == 0 or probe.shape[-1] != len(_phonemes()) + 1:
+                    raise ValueError("Unexpected recitation model output")
+                return session
+            except Exception:
+                if portable:
+                    raise
+                logging.getLogger(__name__).warning("Retrying recognizer with portable CPU settings")
+    except Exception as exc:
+        # Only model setup and a synthetic probe run here, never a request body.
+        logging.getLogger(__name__).exception("Recitation model initialization failed")
+        raise EarUnavailable("Model unavailable") from exc
 
 
 def available() -> bool:

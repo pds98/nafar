@@ -124,12 +124,13 @@ class MemoryProgressStore implements ProgressStore {
 }
 
 class SharedPrefsProgressStore implements ProgressStore {
-  SharedPrefsProgressStore(this._sp);
+  SharedPrefsProgressStore(this._sp, {String? account})
+      : _key = account == null ? 'nafar.quran_progress' : 'nafar.quran_progress.v2.$account';
 
   static Future<SharedPrefsProgressStore> open() async =>
       SharedPrefsProgressStore(await SharedPreferences.getInstance());
 
-  static const _key = 'nafar.quran_progress';
+  final String _key;
   final SharedPreferences _sp;
 
   @override

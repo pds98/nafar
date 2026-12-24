@@ -34,9 +34,12 @@ class ProgressController extends StateNotifier<QuranProgress> {
   void readPage(int page, VerseRef? first) {
     final now = _now();
     final key = dayOf(now);
+    if (state.lastPage == page && (state.days[key]?.contains(page) ?? false) &&
+        (first == null || state.last != null)) return;
+    final cutoff = dayOf(DateTime(now.year, now.month, now.day - keepDays + 1));
     final days = <String, Set<int>>{
       for (final e in state.days.entries)
-        if (now.difference(DateTime.parse(e.key)).inDays <= keepDays) e.key: e.value,
+        if (e.key.compareTo(cutoff) >= 0 && e.key.compareTo(key) <= 0) e.key: e.value,
     };
     days[key] = <int>{...?days[key], page};
     final keepVerse = state.lastPage == page && state.last != null; // a verse chosen on this page stays
@@ -54,11 +57,11 @@ class ProgressController extends StateNotifier<QuranProgress> {
   /// Days in a row with at least one page, up to today (or yesterday, if not read yet today).
   int get streak {
     var d = today;
-    if (!(state.days[dayOf(d)]?.isNotEmpty ?? false)) d = d.subtract(const Duration(days: 1));
+    if (!(state.days[dayOf(d)]?.isNotEmpty ?? false)) d = DateTime(d.year, d.month, d.day - 1);
     var n = 0;
     while (state.days[dayOf(d)]?.isNotEmpty ?? false) {
       n++;
-      d = d.subtract(const Duration(days: 1));
+      d = DateTime(d.year, d.month, d.day - 1);
     }
     return n;
   }

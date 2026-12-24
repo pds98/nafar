@@ -8,6 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nafar/core/api/api_exception.dart';
+import 'package:nafar/core/offline/offline_files.dart';
+import 'package:nafar/core/prefs/app_prefs.dart';
+import 'package:nafar/features/quran_progress/data/progress_store.dart';
+import 'package:nafar/main.dart' show AccountFiles;
 import 'package:nafar/core/l10n/l10n.dart';
 import 'package:nafar/core/models/academy.dart';
 import 'package:nafar/core/models/mushaf.dart';
@@ -114,7 +118,7 @@ class _Mic implements Microphone {
 class _Recite extends ReciteRepository {
   _Recite(this.answers, {this.on = true, this.error}) : super(Dio());
   final List<PhraseCheck> answers;
-  final bool on;
+  bool on;
   ApiException? error;
   final cursors = <int>[];
   @override
@@ -158,6 +162,55 @@ List<Override> _overrides(_Player player, _Mic mic, _Recite recite) => <Override
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  test('two profiles cannot read or remove each other’s progress, interests and downloads', () async {
+    final sp = await SharedPreferences.getInstance();
+    await SharedPrefsProgressStore(sp).write(const QuranProgress(lastPage: 90));
+    final a = SharedPrefsProgressStore(sp, account: 'a');
+    final b = SharedPrefsProgressStore(sp, account: 'b');
+    expect(a.read().lastPage, isNull);
+    await a.write(const QuranProgress(lastPage: 5));
+    expect(b.read().lastPage, isNull);
+    await b.write(const QuranProgress(lastPage: 8));
+    expect(SharedPrefsProgressStore(sp, account: 'a').read().lastPage, 5);
+    expect(SharedPrefsProgressStore(sp).read().lastPage, 90);
+    await SharedPrefsStore(sp, account: 'a').write(const AppPrefs(riwaya: 'warsh'));
+    expect(SharedPrefsStore(sp, account: 'b').read().riwaya, isNull);
+    final files = MemoryOfflineFiles();
+    final first = AccountFiles(files, 'a'), second = AccountFiles(files, 'b');
+    await first.saveText('manifest', 'a-only');
+    await first.saveUrl('clip', 'example');
+    expect(await second.readText('manifest'), isNull);
+    expect(second.playable('clip'), isNull);
+    await second.remove(<String>['clip']);
+    expect(first.has('clip'), isTrue);
+  });
+
+  test('mobile workload: a minute of PCM in 20 ms frames stays faster than real time', () {
+    final splitter = PhraseSplitter();
+    final voice = _sound(0.02), quiet = _sound(0.02, voice: false);
+    final timer = Stopwatch()..start();
+    var count = 0;
+    for (var i = 0; i < 3000; i++) {
+      count += splitter.add(i % 100 < 65 ? voice : quiet).length;
+    }
+    timer.stop();
+    debugPrint('NAFAR PCM 60s in ${timer.elapsedMilliseconds} ms, $count phrases');
+    expect(count, 30);
+    expect(timer.elapsed, lessThan(const Duration(seconds: 60)));
+  });
+
+  test('reopening a page repeatedly does not write progress again', () {
+    final tracker = ProgressController(MemoryProgressStore(), now: () => DateTime(2026, 12, 22));
+    addTearDown(tracker.dispose);
+    var writes = 0;
+    tracker.addListener((_) => writes++, fireImmediately: false);
+    for (var i = 0; i < 1000; i++) {
+      tracker.readPage(5, (surah: 2, verse: 1));
+    }
+    expect(writes, 1);
+    expect(tracker.pagesToday, 1);
+  });
 
   group('phrases', () {
     test('end at a pause, not at a short silence between words', () {
@@ -391,6 +444,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.cursors, <int>[0, 3, 3, 3]);
     expect(find.byKey(const Key('recite-known')), findsOneWidget);
+  });
+
+  testWidgets('small screen: retry service readiness before opening the microphone', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final mic = _Mic();
+    final server = _Recite(const <PhraseCheck>[], on: false);
+    await tester.pumpWidget(testApp(const ReciteScreen(surah: 1, first: 1, last: 2),
+        overrides: _overrides(_Player(), mic, server)));
+    await tester.pumpAndSettle();
+    expect(mic.sound, isNull);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('recite-start'))).onPressed, isNull);
+    server.on = true;
+    await tester.tap(find.byKey(const Key('recite-refresh')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('recite-start'))).onPressed, isNotNull);
+    expect(mic.sound, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('no microphone, no server model, no network: each says what to do', (tester) async {

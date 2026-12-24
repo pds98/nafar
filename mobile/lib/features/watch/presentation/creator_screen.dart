@@ -52,10 +52,15 @@ class CreatorScreen extends ConsumerWidget {
     final clips = ref.watch(creatorFeedProvider(userId));
     final recitals = ref.watch(openRecitalsProvider).valueOrNull ?? const <Recital>[];
     final theirs = recitals.where((r) => r.hostId == userId).toList();
+    void reload() {
+      ref.invalidate(creatorProvider(userId));
+      ref.invalidate(creatorFeedProvider(userId));
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(creator.valueOrNull?.displayName ?? ''),
         actions: <Widget>[
+          IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: l10n.retry),
           if (creator.valueOrNull != null)
             IconButton(
               key: const Key('creator-share'),
@@ -67,7 +72,9 @@ class CreatorScreen extends ConsumerWidget {
       ),
       body: creator.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: WatchErrorText(e)),
+        error: (e, _) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          WatchErrorText(e), TextButton(onPressed: reload, child: Text(l10n.retry)),
+        ])),
         data: (c) => CustomScrollView(slivers: <Widget>[
           SliverToBoxAdapter(
             child: Padding(
@@ -168,15 +175,22 @@ class CreatorScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.gutter),
-                child: clips.loading ? const LinearProgressIndicator() : Text(l10n.creatorNoVideos),
+                child: clips.loading
+                    ? const LinearProgressIndicator()
+                    : clips.error != null
+                        ? Column(children: <Widget>[
+                            WatchErrorText(clips.error!),
+                            TextButton(onPressed: reload, child: Text(l10n.retry)),
+                          ])
+                        : Text(l10n.creatorNoVideos),
               ),
             )
           else
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: NafarSpacing.gutter),
               sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
                   childAspectRatio: 9 / 14,
                   crossAxisSpacing: 6,
                   mainAxisSpacing: 6,

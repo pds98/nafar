@@ -133,21 +133,32 @@ class ReciteController extends StateNotifier<ReciteState> {
       verdicts: previous.verdicts, hints: previous.hints,
     );
     _sound = sound.listen((pcm) {
+      if (!mounted || attempt != _attempt || state.phase != RecitePhase.listening) return;
       for (final p in _splitter.add(pcm)) {
-        _send(p, attempt);
+        if (!_send(p, attempt)) return;
       }
       if ((_splitter.level - state.level).abs() > 0.08) state = state.copyWith(level: _splitter.level);
-    }, onError: (Object _) => _stopWith(ReciteProblem.microphone), onDone: () {
+    }, onError: (Object _) {
+      if (mounted && attempt == _attempt) _stopWith(ReciteProblem.microphone);
+    }, onDone: () {
       // the system took the microphone back (a call, another app)
       if (mounted && attempt == _attempt && state.phase == RecitePhase.listening) unawaited(finish());
     });
   }
 
-  void _send(Phrase p, int attempt) {
+  // Bound retained microphone buffers on very slow connections. Never silently
+  // skip a phrase: stop and offer the confirmed word as a resume point.
+  static const maxPending = 6;
+  bool _send(Phrase p, int attempt) {
+    if (_waiting >= maxPending) {
+      _stopWith(ReciteProblem.other);
+      return false;
+    }
     _waiting++;
     state = state.copyWith(checking: true);
     // one after the other: each phrase starts where the previous one ended
     _queue = _queue.then((_) => _check(p, attempt));
+    return true;
   }
 
   Future<void> _check(Phrase p, int attempt) async {

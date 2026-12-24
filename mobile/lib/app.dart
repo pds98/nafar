@@ -21,9 +21,9 @@ class NafarApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      // Light only for now: several screens still use the light-palette
-      // constants of NafarColors. Switch to ThemeMode.system once migrated.
+      // Keep lesson controls legible on their light background, regardless of the OS.
       themeMode: ThemeMode.light,
+      themeAnimationDuration: (MediaQuery.maybeOf(context)?.disableAnimations ?? false) ? Duration.zero : kThemeAnimationDuration,
       routerConfig: router,
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
