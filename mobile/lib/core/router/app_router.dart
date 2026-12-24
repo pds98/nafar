@@ -204,6 +204,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   ),
                   GoRoute(
                     path: 'creators/:userId',
+                    parentNavigatorKey: rootKey,
                     builder: (_, state) =>
                         CreatorScreen(userId: state.pathParameters['userId']!),
                   ),

@@ -1,0 +1,91 @@
+import uuid
+
+from app.api.gatherings import Formula, allocate
+from tests.test_connect import member
+from tests.test_recitals import join, recital
+
+
+def test_exact_remainders():
+    ids = [uuid.uuid4() for _ in range(5)]
+    tasks = allocate([Formula(label="A", total=1000, people=ids[:3]),
+                      Formula(label="B", total=1000, people=ids[1:]),
+                      Formula(label="C", total=1001, people=ids)], {str(x): "X" for x in ids})
+    for t, n in zip(tasks, [3, 4, 5]):
+        shares = list(t["shares"].values())
+        assert len(shares) == n and sum(shares) == t["total"] and max(shares) - min(shares) <= 1
+
+
+def test_circle_progress_private_and_voice(client):
+    host, a, other = (member(client, n) for n in ("Host test", "Member test", "Other test"))
+    circle = client.post("/dhikr", json={"name": "Test"}, headers=host.h).json()
+    path = "/dhikr/" + circle["id"]
+    assert client.get(path, headers=other.h).status_code == 404
+
+    def send(u, action, **data):
+        return client.post(path, headers=u.h, json={"action": action, **data})
+
+    assert send(a, "join").status_code == 200
+    assert client.get("/dhikr", headers=a.h).json()[0]["id"] == circle["id"]
+    assert send(a, "launch").status_code == 403
+    assert send(host, "launch", formulas=[
+        {"label": "A", "total": 1, "people": [str(host.id)]},
+        {"label": "B", "total": 2, "people": [str(a.id)]}]).status_code == 200
+    assert send(other, "join").status_code == 409
+    assert send(a, "count", index=0, count=1).status_code == 409
+    assert send(a, "done").status_code == 409
+    assert send(a, "count", index=1, count=3).status_code == 409
+    assert send(a, "count", index=1, count=2).status_code == 200
+    t = send(a, "count", index=1, count=1).json()["tasks"][0]
+    assert t["counts"] == {str(a.id): 2} and t["index"] == 1
+    assert send(a, "done").status_code == 200
+    assert send(a, "done").status_code == 200  # retried confirmation
+
+    def alerts(u):
+        items = client.get("/notifications", headers=u.h).json()["items"]
+        return [x["params"] for x in items if x["params"].get("dhikr_id") == circle["id"]]
+
+    assert alerts(host) == [{"dhikr_id": circle["id"], "title": "Test", "member": "Member test", "complete": False}]
+    assert not alerts(other) and not alerts(a)
+    assert send(host, "close").status_code == 409
+    send(host, "count", count=1)
+    send(host, "done")
+    assert len(alerts(host)) == 1
+    assert send(host, "close", message="Merci").json()["phase"] == "closed"
+    path += "/voice"
+    assert client.put(path, headers=a.h, content=bytes(4000)).status_code == 403
+    assert client.put(path, headers=host.h, content=bytes(4000)).status_code == 200
+    assert client.get(path, headers=other.h).status_code == 404
+    assert client.get(path, headers=a.h).content.startswith(b"RIFF")
+
+
+def test_contest_without_ending_live(client):
+    host, a, b, voter = (member(client, name + " test") for name in ("Host", "Ali", "Baba", "Viewer"))
+    rid = recital(client, host, capacity=8)["id"]
+    base = "/recitals/" + rid
+    for person in (a, b, voter):
+        assert join(client, person, rid).status_code == 200
+    assert client.post(base + "/start", headers=host.h).status_code == 200
+
+    def send(u, action, **data):
+        return client.post(base + "/contest", headers=u.h, json={"action": action, **data})
+
+    assert send(host, "invite", ids=[str(a.id), str(b.id)]).status_code == 200
+    assert send(host, "start").status_code == 409
+    for person in (a, b):
+        assert client.post(base + "/speak/accept", headers=person.h).status_code == 200
+    assert send(host, "start").status_code == 200
+    assert send(voter, "finish").status_code == 403
+    assert send(host, "finish").status_code == 200
+    assert send(voter, "vote", candidate=str(a.id)).status_code == 409
+    assert send(host, "open").status_code == 200
+    assert send(a, "vote", candidate=str(a.id)).status_code == 403
+    assert send(voter, "vote", candidate=str(a.id), score=4, comment="Bravo").status_code == 200
+    assert send(voter, "vote", candidate=str(b.id)).status_code == 409
+    assert "totals" not in client.get(base + "/contest", headers=voter.h).json()
+    assert send(host, "close").status_code == 200
+    seen = client.get(base + "/contest", headers=host.h).json()
+    assert seen["totals"][str(a.id)] == {"votes": 1, "average": 4}
+    assert seen["comments"][0]["text"] == "Bravo"
+    assert send(host, "winner", candidate=str(b.id)).status_code == 200
+    assert client.get(base + "/contest", headers=voter.h).json()["winner"] == str(b.id)
+    assert client.get(base, headers=host.h).json()["status"] == "live"

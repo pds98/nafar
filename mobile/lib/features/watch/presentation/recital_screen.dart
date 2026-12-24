@@ -16,6 +16,7 @@ import '../../notifications/presentation/remind_button.dart';
 import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
+import 'contest.dart';
 import 'live_chat.dart';
 import 'live_stage_screen.dart';
 import 'quick_profile.dart';
@@ -155,6 +156,8 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           : ListView(
               padding: const EdgeInsets.only(bottom: NafarSpacing.xxl),
               children: <Widget>[
+                if (r.onAir && (r.inside || r.canModerate))
+                  ContestBanner(widget.recitalId, staff: r.canModerate),
                 _Stage(
                     recital: r,
                     playing: s.playing,

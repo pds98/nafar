@@ -1,0 +1,354 @@
+"""Private dhikr circles and live contests. Never change the broadcast when voting."""
+import io
+import uuid
+import wave
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, func, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from app import ratelimit
+from app.api import recitals as live
+from app.api.connect import _profile, banned_from_community
+from app.api.deps import Principal, current_principal
+from app.db import Base, get_db
+from app.errors import DomainError, conflict, forbidden, not_found
+from app.models import (
+    ConnectProfile,
+    ConnectStatus,
+    NotificationKind,
+    RecitalStatus,
+    SeatState,
+    SpeakRequest,
+    SpeakStatus,
+    utcnow,
+)
+from app.services.notify import notify
+
+router = APIRouter(tags=["gatherings"])
+
+
+class Gathering(Base):
+    __tablename__ = "gatherings"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    recital: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recitals.id", ondelete="CASCADE"), unique=True)
+    body: Mapped[dict] = mapped_column(JSONB)
+    voice: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Ballot(Base):
+    __tablename__ = "contest_ballots"
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("gatherings.id", ondelete="CASCADE"), primary_key=True)
+    voter: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    candidate: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    score: Mapped[int]
+    comment: Mapped[str] = mapped_column(String(300))
+
+
+def require(ok, message):
+    if not ok:
+        raise conflict("invalid_step", message)
+
+
+class ContestAction(BaseModel):
+    action: Literal["invite", "start", "finish", "open", "close", "vote", "winner", "cancel"]
+    ids: list[uuid.UUID] = Field(default_factory=list, max_length=live.MAX_ON_STAGE)
+    candidate: uuid.UUID | None = None
+    score: int = Field(default=5, ge=1, le=5)
+    comment: str = Field(default="", max_length=300)
+
+
+def _contest(db, rid, p, lock=False):
+    r = live._load(db, rid, p, lock=lock)
+    if not live._inside(db, r, p) or banned_from_community(db, p):
+        raise forbidden("Rejoignez le direct pour participer.")
+    return r, db.scalar(select(Gathering).where(Gathering.recital == rid))
+
+
+def _accepted(db, r, body):
+    # A specific invitation must have been accepted by an adult, not a prior appearance.
+    requests = [uuid.UUID(x) for x in body["requests"]]
+    return {str(uid) for uid in db.scalars(select(SpeakRequest.user_id).where(
+        SpeakRequest.id.in_(requests), SpeakRequest.recital_id == r.id, SpeakRequest.for_minor.is_(False),
+        SpeakRequest.status.in_([SpeakStatus.ON_STAGE, SpeakStatus.DONE])))
+        if not live._banned(db, r, uid)}
+
+
+@router.get("/recitals/{rid}/contest")
+def contest(rid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    r, g = _contest(db, rid, p)
+    staff = live._staff(db, r, p)
+    result = {"staff": staff, "phase": "idle", "members": {}}
+    if not g:
+        return result
+    b = g.body
+    members = b["members"]
+    if b["phase"] == "inviting":
+        result["accepted"] = sorted(_accepted(db, r, b))
+    result.update(phase=b["phase"], members=members, winner=b.get("winner"),
+                  voted=db.get(Ballot, (g.id, p.id)) is not None,
+                  eligible=not staff and str(p.id) not in members)
+    if staff and b["phase"] in ("voting", "closed", "winner"):
+        rows = db.execute(select(Ballot.candidate, func.count(), func.avg(Ballot.score))
+                          .where(Ballot.session_id == g.id).group_by(Ballot.candidate))
+        result["totals"] = {str(uid): {"votes": n, "average": round(float(avg), 2)} for uid, n, avg in rows}
+        result["comments"] = [{"id": str(x.candidate), "text": x.comment} for x in db.scalars(
+            select(Ballot).where(Ballot.session_id == g.id, Ballot.comment != "").limit(200))]
+    return result
+
+
+@router.post("/recitals/{rid}/contest")
+def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_principal),
+           db: Session = Depends(get_db)):
+    r, g = _contest(db, rid, p, True)
+    staff = live._staff(db, r, p)
+    if data.action != "vote" and not staff:
+        raise forbidden("Action réservée à la modération.")
+    require(r.status == RecitalStatus.LIVE, "Démarrez le direct avant le concours.")
+    a = data.action
+    if a == "invite":
+        require(not g or g.body["phase"] in ("winner", "cancelled"), "Un concours est déjà en cours.")
+        ids = set(data.ids)
+        require(len(ids) >= 2, "Sélectionnez au moins deux adultes.")
+        names, requests = {}, []
+        for uid in sorted(ids):
+            seat = live._seat(db, r, uid)
+            profile = db.get(ConnectProfile, uid)
+            require(seat and seat.state == SeatState.SEATED and uid != r.host_id and profile
+                    and profile.status != ConnectStatus.BANNED and not live._banned(db, r, uid)
+                    and not live._is_mod(db, r, uid) and not live._is_cohost(r, uid),
+                    "Choisissez des membres adultes du public présents dans le direct.")
+            req = db.scalar(select(SpeakRequest).where(SpeakRequest.recital_id == rid,
+                            SpeakRequest.user_id == uid, SpeakRequest.status.in_(live.OPEN_SPEAK)))
+            if req:
+                require(req.status == SpeakStatus.ON_STAGE and not req.for_minor,
+                        "Traitez les demandes en attente dans la régie avant de continuer.")
+            else:
+                req = SpeakRequest(recital_id=rid, user_id=uid, status=SpeakStatus.INVITED,
+                                   decided_by=p.id, note="Invitation au concours en direct")
+                db.add(req)
+                db.flush()
+                live._invited(db, r, uid, "stage", f"stage:{req.id}")
+            requests.append(str(req.id))
+            names[str(uid)] = profile.display_name
+        if g:
+            db.delete(g)
+            db.flush()
+        g = Gathering(owner=p.id, recital=rid, body={"phase": "inviting", "members": names, "requests": requests})
+        db.add(g)
+    else:
+        require(g is not None, "Aucun concours.")
+        b = dict(g.body)
+        phase = b["phase"]
+        target = str(data.candidate)
+        if a == "vote":
+            require(phase == "voting" and target in b["members"], "Vote indisponible.")
+            if staff or str(p.id) in b["members"]:
+                raise forbidden("Vote réservé au public.")
+            require(not db.get(Ballot, (g.id, p.id)), "Vote déjà enregistré.")
+            db.add(Ballot(session_id=g.id, voter=p.id, candidate=data.candidate,
+                          score=data.score, comment=data.comment.strip()))
+        elif a == "cancel":
+            require(phase not in ("winner", "cancelled"), "Concours terminé.")
+            b["phase"] = "cancelled"
+        elif a == "start":
+            require(phase == "inviting", "Les invitations sont fermées.")
+            accepted = _accepted(db, r, b)
+            require(len(accepted) >= 2, "Attendez deux acceptations au minimum.")
+            b["members"] = {k: v for k, v in b["members"].items() if k in accepted}
+            b["phase"] = "performing"
+        elif a == "winner":
+            require(phase == "closed" and target in b["members"] and not live._banned(db, r, data.candidate),
+                    "Fermez le vote et choisissez un participant.")
+            b.update(phase="winner", winner=target)
+        else:
+            before, after = {"finish": ("performing", "finished"), "open": ("finished", "voting"),
+                             "close": ("voting", "closed")}[a]
+            require(phase == before, "Cette étape a déjà changé.")
+            b["phase"] = after
+        if phase == "inviting" and a in ("start", "cancel"):
+            for req in db.scalars(select(SpeakRequest).where(
+                    SpeakRequest.id.in_([uuid.UUID(x) for x in b["requests"]]),
+                    SpeakRequest.status == SpeakStatus.INVITED)):
+                req.status = SpeakStatus.CANCELLED
+        g.body = b
+    db.commit()
+    return {"ok": True}
+
+
+class CircleName(BaseModel):
+    name: str = Field(min_length=1, max_length=90)
+
+
+class Formula(BaseModel):
+    unit: Literal["dhikr", "juz", "hizb", "verse"] = "dhikr"
+    first: int = Field(default=1, ge=1, le=6236)
+    label: str = Field(min_length=1, max_length=140)
+    total: int = Field(ge=1, le=1000000)
+    people: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class EditCircle(BaseModel):
+    roster: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    action: Literal["join", "launch", "count", "done", "close"]
+    formulas: list[Formula] = Field(default_factory=list, max_length=40)
+    index: int = Field(default=0, ge=0)
+    count: int = Field(default=0, ge=0)
+    message: str = Field(default="", max_length=800)
+
+
+def allocate(formulas, members):
+    tasks = []
+    for i, f in enumerate(formulas):
+        ids = list(dict.fromkeys(str(x) for x in f.people))
+        require(f.label.strip() and set(ids) <= members.keys() and f.total >= len(ids),
+                "Vérifiez la formule, les personnes et le nombre de répétitions.")
+        if f.unit != "dhikr":
+            limit = {"juz": 30, "hizb": 60, "verse": 6236}[f.unit]
+            require(len(formulas) == 1 and f.first + f.total - 1 <= limit,
+                    "Choisissez une seule plage du Coran, dans les limites du texte Hafs.")
+        q, rem = divmod(f.total, len(ids))
+        tasks.append({"index": i, "label": f.label.strip(), "total": f.total,
+                      "shares": {uid: q + int((j - i) % len(ids) < rem) for j, uid in enumerate(ids)},
+                      "counts": {}})
+        if f.unit != "dhikr":
+            cursor = f.first
+            starts = {}
+            for uid in ids:
+                starts[uid] = cursor
+                cursor += tasks[-1]["shares"][uid]
+            tasks[-1].update(unit=f.unit, starts=starts, label={
+                "juz": "Coran · Juz", "hizb": "Coran · Hizb", "verse": "Coran · Versets"}[f.unit])
+    return tasks
+
+
+def _circle(db, cid, p, join=False, lock=False):
+    _profile(db, p)
+    query = select(Gathering).where(Gathering.id == cid, Gathering.recital.is_(None))
+    g = db.scalar(query.with_for_update() if lock else query)
+    if not g or (not join and str(p.id) not in g.body["members"]):
+        raise not_found("circle")
+    return g
+
+
+def _view(g, p):
+    b = g.body
+    info = {**b, "id": str(g.id), "me": str(p.id), "owner": str(g.owner)}
+    if p.id != g.owner:
+        # Only the organizer sees individual assignments and counters for other members.
+        me = str(p.id)
+        info["tasks"] = [{**t, "shares": {me: t["shares"][me]}, "counts": {me: t["counts"].get(me, 0)}}
+                         for t in b["tasks"] if me in t["shares"]]
+        for task in info["tasks"]:
+            if "starts" in task:
+                task["starts"] = {me: task["starts"][me]}
+        info["done"] = [me] if me in b["done"] else []
+    return info
+
+
+@router.get("/dhikr")
+def circles(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    _profile(db, p)
+    rows = db.scalars(select(Gathering).where(Gathering.recital.is_(None),
+                      Gathering.body["members"].has_key(str(p.id))).order_by(Gathering.created.desc()))
+    return [{"id": str(g.id), "name": g.body["name"], "phase": g.body["phase"]} for g in rows]
+
+
+@router.post("/dhikr")
+def create_circle(data: CircleName, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    profile = _profile(db, p)
+    ratelimit.hit("dhikr", str(p.id), 30, 3600)
+    require(data.name.strip(), "Donnez un nom au groupe.")
+    g = Gathering(owner=p.id, body={"name": data.name.strip(), "phase": "waiting",
+                                   "members": {str(p.id): profile.display_name}, "tasks": [], "done": []})
+    db.add(g)
+    db.commit()
+    return _view(g, p)
+
+
+@router.get("/dhikr/{cid}")
+def read_circle(cid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    return _view(_circle(db, cid, p), p)
+
+
+@router.post("/dhikr/{cid}")
+def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    me, a = str(p.id), data.action
+    g = _circle(db, cid, p, join=a == "join", lock=True)
+    b = dict(g.body)
+    owner = p.id == g.owner
+    if a in ("launch", "close") and not owner:
+        raise forbidden("Action réservée au responsable.")
+    if a == "join":
+        require(b["phase"] == "waiting" and len(b["members"]) < 500, "Les inscriptions sont fermées.")
+        b["members"] = {**b["members"], me: _profile(db, p).display_name}
+    elif a == "launch":
+        require(b["phase"] == "waiting" and data.formulas, "Ajoutez au moins une formule.")
+        if data.roster is not None:
+            require({str(uid) for uid in data.roster} == set(b["members"]),
+                    "La liste des membres a changé. Actualisez et vérifiez les parts avant de valider.")
+        b.update(phase="active", tasks=allocate(data.formulas, b["members"]))
+    elif a == "count":
+        require(b["phase"] == "active" and data.index < len(b["tasks"]), "Formule indisponible.")
+        tasks = list(b["tasks"])
+        t = dict(tasks[data.index])
+        require(me in t["shares"] and data.count <= t["shares"][me], "Hors de votre part.")
+        t["counts"] = {**t["counts"], me: max(t["counts"].get(me, 0), data.count)}
+        tasks[data.index] = t
+        b["tasks"] = tasks
+    elif a == "done":
+        mine = [t for t in b["tasks"] if me in t["shares"]]
+        require(b["phase"] == "active" and mine and all(t["counts"].get(me) == t["shares"][me] for t in mine),
+                "Terminez toutes vos parts.")
+        if me not in b["done"]:
+            b["done"] = sorted(set(b["done"]) | {me})
+            # Group events follow the organizer's reminder preferences.
+            if not owner:
+                complete = all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"])
+                notify(db, g.owner, NotificationKind.REMINDER_EVENT, f"dhikr:{cid.hex}:{p.id.hex}", {
+                    "dhikr_id": str(cid), "title": b["name"], "member": b["members"][me], "complete": complete,
+                })
+    elif a == "close":
+        require(b["phase"] == "active" and all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"]),
+                "Des confirmations manquent.")
+        b.update(phase="closed", message=data.message.strip())
+    g.body = b
+    db.commit()
+    return _view(g, p)
+
+
+@router.put("/dhikr/{cid}/voice")
+async def voice(cid: uuid.UUID, request: Request, p: Principal = Depends(current_principal),
+                db: Session = Depends(get_db)):
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > 960000:
+            raise DomainError(413, "voice_limit", "30 secondes maximum.")
+        pcm.extend(chunk)
+    require(len(pcm) >= 3200 and len(pcm) % 2 == 0, "Message vocal trop court.")
+    g = _circle(db, cid, p, lock=True)
+    if g.owner != p.id or g.body["phase"] != "closed":
+        raise forbidden("Message de clôture réservé au responsable.")
+    g.voice = bytes(pcm)
+    g.body = {**g.body, "voice": True}
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/dhikr/{cid}/voice")
+def playback(cid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    g = _circle(db, cid, p)
+    if not g.voice:
+        raise not_found("voice")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+        w.writeframes(g.voice)
+    return Response(buf.getvalue(), media_type="audio/wav", headers={"Cache-Control": "private, no-store"})

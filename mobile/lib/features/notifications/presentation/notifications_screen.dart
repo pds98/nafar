@@ -8,6 +8,7 @@ import '../../../core/models/notifications.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../connect/data/connect_repository.dart';
+import '../../learn/presentation/dhikr.dart';
 import '../data/notifications_repository.dart';
 
 /// The text of a notification, in the reader's language.
@@ -21,6 +22,9 @@ String notificationText(BuildContext context, AppNotification n) {
         : l10n.notifClipFollowed(n.p('author_name'), title),
     'reminder_recital' =>
       n.params['live'] == true ? l10n.notifReminderRecitalLive(title) : l10n.notifReminderRecital(title),
+    'reminder_event' when n.p('dhikr_id').isNotEmpty => n.params['complete'] == true
+        ? 'Toutes les parts sont terminées. Tu peux clôturer « $title ».'
+        : '${n.p('member')} a terminé sa part dans « $title ».',
     'reminder_event' => l10n.notifReminderEvent(title),
     'invitation' => switch (n.p('invitation')) {
         'surprise' => l10n.notifInvitationSurprise(n.p('host_name'), title),
@@ -46,6 +50,7 @@ String? notificationTarget(AppNotification n) => switch (n.kind) {
 IconData _icon(AppNotification n) => switch (n.kind) {
       'live_followed' => Icons.sensors,
       'clip_followed' => n.p('kind') == 'highlight' ? Icons.bookmark : Icons.play_circle_outline,
+      'reminder_event' when n.p('dhikr_id').isNotEmpty => Icons.task_alt,
       'reminder_recital' || 'reminder_event' => Icons.alarm,
       'invitation' => switch (n.p('invitation')) {
           'surprise' => Icons.auto_awesome,
@@ -115,6 +120,10 @@ class NotificationsScreen extends ConsumerWidget {
                     style: TextStyle(fontWeight: n.read ? FontWeight.w500 : FontWeight.w800, height: 1.35)),
                 subtitle: Text(Fmt.shortDateTime(context, n.createdAt.toLocal())),
                 onTap: () async {
+                  if (n.kind == 'reminder_event' && n.p('dhikr_id').isNotEmpty) {
+                    await openDhikrCircle(context, n.p('dhikr_id'));
+                    return;
+                  }
                   final to = notificationTarget(n);
                   if (to == null) return;
                   final code = n.p('invite_code');
