@@ -574,6 +574,7 @@ class _BeadsState extends State<_Beads> {
   bool syncing = false, failed = false, exiting = false;
   double drag = 0;
   bool advanced = false;
+  double pull = 0;
 
   void tick() {
     if (count >= widget.total || exiting) return;
@@ -647,18 +648,28 @@ class _BeadsState extends State<_Beads> {
               onTap: tick,
               onVerticalDragStart: (_) { drag = 0; advanced = false; },
               onVerticalDragUpdate: (event) {
+                if (advanced || done || exiting) return;
                 drag += event.delta.dy;
-                if (drag.abs() > 22 && !advanced) { advanced = true; tick(); }
+                setState(() => pull = reduced ? 0.0 : (drag.abs() / 32).clamp(0.0, 1.0).toDouble());
+                if (drag.abs() >= 24) { advanced = true; pull = 0; tick(); }
               },
+              onVerticalDragCancel: () => setState(() => pull = 0),
+              onVerticalDragEnd: (_) => setState(() => pull = 0),
               child: SizedBox.square(dimension: math.min(MediaQuery.sizeOf(context).width - 32, 340.0),
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: count.toDouble()),
-                  duration: reduced ? Duration.zero : const Duration(milliseconds: 190),
+                  tween: Tween<double>(begin: 0, end: count + pull),
+                  duration: reduced ? Duration.zero : Duration(milliseconds: pull > 0 ? 36 : 175),
                   curve: Curves.easeOutCubic,
-                  builder: (_, value, child) => CustomPaint(painter: _Rosary(value), child: child),
+                  builder: (_, value, child) => Stack(alignment: Alignment.center, children: <Widget>[
+                    Positioned.fill(child: ClipOval(child: Image.asset('assets/nafar/06-chapelet.webp',fit:BoxFit.cover))),
+                    const Positioned.fill(child: DecoratedBox(decoration: BoxDecoration(
+                      shape: BoxShape.circle,color: Color(0xc5072126)))),
+                    Positioned.fill(child: CustomPaint(painter: _Rosary(value))),
+                    if(child!=null) child,
+                  ]),
                   child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                    Text('$count', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w600, color: _green)),
-                    Text('/ ${widget.total}', style: const TextStyle(color: _green, fontSize: 18)),
+                    Text('$count', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w600, color: Colors.white)),
+                    Text('/ ${widget.total}', style: const TextStyle(color: Colors.white, fontSize: 18)),
                   ])),
                 ),
               ),
@@ -695,10 +706,12 @@ class _Rosary extends CustomPainter {
         ..color = const Color(0x3508221c)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
       final colors = i % 11 == 0
           ? const [Color(0xfffff5c2), _gold, Color(0xff82531b)]
-          : const [Color(0xffb7e9ca), Color(0xff1a7357), Color(0xff042a20)];
+          : const [Color(0xffdcf9cc), Color(0xff31846b), Color(0xff01251f)];
       canvas.drawCircle(point, radius, Paint()..shader = RadialGradient(
           colors: colors, center: const Alignment(-0.42, -0.5), radius: 0.8,
           stops: const [0, 0.34, 1]).createShader(Rect.fromCircle(center: point, radius: radius)));
+      canvas.drawCircle(point + Offset(-radius*.31,-radius*.44),radius*.13,
+          Paint()..color = const Color(0xbaffffff));
     }
   }
   @override

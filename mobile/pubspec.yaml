@@ -55,6 +55,7 @@ flutter:
   generate: true
   # Ambiance pictures for the welcome pages (illustrations, no identifiable person).
   assets:
+    - assets/nafar/
     - assets/images/
     # "Apprendre l'islam" (Higgsfield illustrations, no person).
     - assets/images/learn/

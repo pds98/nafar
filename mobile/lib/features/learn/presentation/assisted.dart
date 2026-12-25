@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/models/mushaf.dart';
@@ -63,6 +64,7 @@ class _AssistedState extends ConsumerState<Assisted> {
   String name=cycles.keys.first,mode='Texte';
   bool practice=false,playing=false;
   int index=-1,epoch=0;
+  String previous = "";
   List<PrayerCue> steps=<PrayerCue>[];
   final texts=<String,String>{};
   Reciter? reader;
@@ -170,6 +172,7 @@ class _AssistedState extends ConsumerState<Assisted> {
     if(next<0||next>=steps.length)return;
     if(playing) await _stop();
     if(!mounted)return;
+    previous = index >= 0 && next == index + 1 ? steps[index].image : "";
     setState((){index=next;warning=null;});
     if(mode!='Texte')await _listen();
   }
@@ -229,7 +232,7 @@ class _AssistedState extends ConsumerState<Assisted> {
             Text('$name · Rak’a ${cue.round} sur $count',textAlign:TextAlign.center),
             LinearProgressIndicator(value:(index+1)/steps.length),
             Container(height:240,color:const Color(0xff0c2331),
-              child:Guide3dFrameView(key:ValueKey<int>(index),frame:Guide3dFrame(cue.image))),
+              child:_Movement(key:ValueKey<int>(index),current:cue.image,previous:previous)),
             Text(cue.title,style:Theme.of(context).textTheme.titleLarge,textAlign:TextAlign.center),
             if(mode!='Voix lente'||warning!=null)
               Text(cue.surah==0?cue.words:texts['${cue.surah}:${cue.verse}']!,
@@ -250,5 +253,73 @@ class _AssistedState extends ConsumerState<Assisted> {
             },child:Text(index>0?'Étape précédente':'Réglages')),
           ],
         ])))));
+  }
+}
+
+class _Movement extends StatefulWidget {
+  const _Movement({super.key, required this.current, required this.previous});
+  final String current, previous;
+  @override
+  State<_Movement> createState() => _MovementState();
+}
+
+class _MovementState extends State<_Movement> {
+  VideoPlayerController? controller;
+  bool started = false;
+  static const frames = <String,String>{
+    's1':'01-ouverture', 's2':'02-debout', 's3':'03-inclinaison',
+    's4':'02-debout', 's5':'04-prosternation', 's6':'05-assise', 's8':'05-assise',
+  };
+  static const clips = <String,String>{
+    's1-s2':'ouverture', 's2-s3':'inclinaison','s3-s4':'redressement',
+    's4-s5':'descente','s5-s6':'assise','s6-s5':'retour','s5-s8':'assise',
+  };
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if(started || MediaQuery.disableAnimationsOf(context)) return;
+    started = true;
+    final name = clips['${widget.previous}-${widget.current}'];
+    if(name!=null) unawaited(start(name));
+  }
+
+  Future<void> start(String name) async {
+    final player = VideoPlayerController.asset('assets/nafar/$name.mp4',
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers:true));
+    controller = player;
+    try {
+      await player.initialize();
+      if(!mounted) return;
+      await player.setVolume(0);
+      if(!mounted) return;
+      await player.play();
+      if(mounted) setState(() {});
+    } on Object {
+      if(mounted) {
+        setState(()=>controller=null);
+        await player.dispose();
+      }
+    }
+  }
+  @override
+  void dispose(){
+    unawaited(controller?.dispose());
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context){
+    final frame = frames[widget.current];
+    final player = controller;
+    final fallback = Guide3dFrameView(frame: Guide3dFrame(widget.current));
+    if(frame==null) return fallback;
+    final photo = Image.asset('assets/nafar/$frame.webp', fit:BoxFit.contain,
+        errorBuilder:(_,error,trace)=>fallback);
+    if(player==null || !player.value.isInitialized || MediaQuery.disableAnimationsOf(context)) return photo;
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable:player,
+      builder:(context,value,child){
+        if(value.hasError || value.isCompleted) return photo;
+        return Center(child:AspectRatio(aspectRatio:value.aspectRatio,child:VideoPlayer(player)));
+      });
   }
 }
