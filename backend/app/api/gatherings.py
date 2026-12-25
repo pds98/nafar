@@ -196,7 +196,7 @@ class Formula(BaseModel):
 
 class EditCircle(BaseModel):
     roster: list[uuid.UUID] | None = Field(default=None, max_length=500)
-    action: Literal["join", "launch", "count", "done", "close"]
+    action: Literal["join", "launch", "count", "done", "close", "rank_in", "rank_out"]
     formulas: list[Formula] = Field(default_factory=list, max_length=40)
     index: int = Field(default=0, ge=0)
     count: int = Field(default=0, ge=0)
@@ -237,9 +237,30 @@ def _circle(db, cid, p, join=False, lock=False):
     return g
 
 
+def challenge(body):
+    """Disclose only voluntary scores to members. Equal percentages share a place."""
+    opted = set(body.get("ranked", []))
+    rows = []
+    for uid, name in body["members"].items():
+        if uid not in opted:
+            continue
+        total = sum(t["shares"].get(uid, 0) for t in body["tasks"])
+        if not total:
+            continue
+        score = sum(t["counts"].get(uid, 0) for t in body["tasks"]) * 100 // total
+        rows.append({"name": name, "score": score})
+    rows.sort(key=lambda r: -r["score"])
+    for i, row in enumerate(rows):
+        same = i and row["score"] == rows[i-1]["score"]
+        row["place"] = rows[i-1]["place"] if same else i+1
+    return rows
+
+
 def _view(g, p):
     b = g.body
     info = {**b, "id": str(g.id), "me": str(p.id), "owner": str(g.owner)}
+    info["participating"] = str(p.id) in info.pop("ranked", [])
+    info["challenge"] = challenge(b)
     if p.id != g.owner:
         # Only the organizer sees individual assignments and counters for other members.
         me = str(p.id)
@@ -295,6 +316,15 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
             require({str(uid) for uid in data.roster} == set(b["members"]),
                     "La liste des membres a changé. Actualisez et vérifiez les parts avant de valider.")
         b.update(phase="active", tasks=allocate(data.formulas, b["members"]))
+    elif a in ("rank_in", "rank_out"):
+        participants = set(b.get("ranked", []))
+        if a == "rank_in":
+            require(b["phase"] == "active" and any(me in t["shares"] for t in b["tasks"]),
+                    "Aucune part active.")
+            participants.add(me)
+        else:
+            participants.discard(me)
+        b["ranked"] = sorted(participants)
     elif a == "count":
         require(b["phase"] == "active" and data.index < len(b["tasks"]), "Formule indisponible.")
         tasks = list(b["tasks"])

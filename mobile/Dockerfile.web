@@ -25,6 +25,7 @@ RUN flutter gen-l10n \
       --dart-define=API_BASE_URL="$API_BASE_URL" \
       --dart-define=TICKET_KEY_ID="$TICKET_KEY_ID"
 
+RUN sh pose.sh
 FROM caddy:2-alpine
 COPY web.Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/build/web /srv

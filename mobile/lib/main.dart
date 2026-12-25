@@ -1,3 +1,4 @@
+import 'features/learn/presentation/parcours.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
         key: ValueKey<String?>(owner),
         overrides: <Override>[
           secureStoreProvider.overrideWithValue(sessions),
+          coachProvider.overrideWith((ref) => owner == null ? Coach() : Coach(prefs, 'nafar.coach.v1.$owner')),
           prefsStoreProvider.overrideWithValue(SharedPrefsStore(prefs, account: owner ?? 'guest')),
           progressStoreProvider.overrideWithValue(
             owner == null ? MemoryProgressStore() : SharedPrefsProgressStore(prefs, account: owner),

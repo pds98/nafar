@@ -1,3 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:url_launcher/url_launcher.dart';
+
+import 'parcours.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -58,11 +63,22 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.learnTitle)),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(NafarSpacing.gutter, NafarSpacing.sm, NafarSpacing.gutter, NafarSpacing.xxxl),
+        padding: const EdgeInsets.fromLTRB(
+          NafarSpacing.gutter,
+          NafarSpacing.sm,
+          NafarSpacing.gutter,
+          NafarSpacing.xxxl,
+        ),
         children: <Widget>[
           const _Hero(),
           const SizedBox(height: NafarSpacing.md),
           const _NextPrayer(),
+          LearnTile(
+            icon: Icons.auto_stories_outlined,
+            title: 'Mon parcours',
+            subtitle: 'Coach coranique · programme quotidien',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Parcours())),
+          ),
           LearnTile(
             key: const Key('learn-qibla'),
             icon: learnIcon('qibla'),
@@ -75,10 +91,23 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           guide(LearnIds.wudu),
           guide(LearnIds.salat),
           LearnTile(
-            icon: Icons.accessibility_new, title: 'Prière assistée',
+            icon: Icons.accessibility_new,
+            title: 'Prière assistée',
             subtitle: 'Observer, écouter et refaire les gestes',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Assisted())),
           ),
+          if (kIsWeb)
+            LearnTile(
+              icon: Icons.videocam_outlined,
+              title: 'Atelier de posture',
+              subtitle: 'Caméra facultative · analyse sur cet appareil',
+              onTap: () async {
+                final ok = await launchUrl(Uri.base.resolve('/posture.html'), webOnlyWindowName: '_blank');
+                if (!ok && context.mounted)
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('Autorise l’ouverture de la page.')));
+              },
+            ),
           guide(LearnIds.duas),
           LearnTile(
             key: const Key('learn-dhikr'),
@@ -87,9 +116,13 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
             subtitle: 'Compter seul ou partager des invocations en groupe',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen())),
           ),
-          LearnTile(icon: Icons.menu_book, title: 'Coran en groupe',
+          LearnTile(
+            icon: Icons.menu_book,
+            title: 'Coran en groupe',
             subtitle: 'Partager une lecture par juz, hizb ou versets',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen(quran: true))),
+            onTap: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen(quran: true))),
           ),
           guide(LearnIds.farata),
           guide(LearnIds.faith),
@@ -127,34 +160,41 @@ class _Hero extends StatelessWidget {
       borderRadius: BorderRadius.circular(NafarRadius.hero),
       child: AspectRatio(
         aspectRatio: 16 / 9,
-        child: Stack(fit: StackFit.expand, children: <Widget>[
-          Image.asset('assets/images/learn/hero.webp',
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.asset(
+              'assets/images/learn/hero.webp',
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const ColoredBox(color: NafarBrand.emerald)),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[Color(0x00073B32), Color(0xE6073B32)],
-                stops: <double>[0.35, 1],
+              errorBuilder: (_, __, ___) => const ColoredBox(color: NafarBrand.emerald),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0x00073B32), Color(0xE6073B32)],
+                  stops: <double>[0.35, 1],
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(NafarSpacing.lg),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(l10n.learnTitle,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: NafarBrand.ivory)),
-                const SizedBox(height: NafarSpacing.xs),
-                Text(l10n.learnSubtitle, style: const TextStyle(color: NafarBrand.ivory)),
-              ],
+            Padding(
+              padding: const EdgeInsets.all(NafarSpacing.lg),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    l10n.learnTitle,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: NafarBrand.ivory),
+                  ),
+                  const SizedBox(height: NafarSpacing.xs),
+                  Text(l10n.learnSubtitle, style: const TextStyle(color: NafarBrand.ivory)),
+                ],
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }

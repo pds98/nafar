@@ -1,3 +1,4 @@
+import '../../learn/presentation/parcours.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -396,6 +397,10 @@ class _Results extends ConsumerWidget {
         if (!incomplete || mistakes > 0)
           Text(perfect ? l10n.lessonPerfect : l10n.lessonResultMistakes(mistakes),
             key: const Key('recite-summary'), style: Theme.of(context).textTheme.headlineSmall),
+        if (toRedo.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.bookmark_add_outlined),label: const Text('Ajouter ces versets au coach'),onPressed:(){
+          ref.read(coachProvider).flag(toRedo.map((v)=>'${meta.number}:${v.number}'),DateTime.now());
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Versets ajoutés dans Mon parcours.')));
+        }),
         if (refine > 0 || (!incomplete && !perfect))
           Padding(
             padding: const EdgeInsets.only(top: NafarSpacing.xs),
