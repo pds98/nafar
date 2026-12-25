@@ -1,0 +1,29 @@
+name: Intégrer Nafar Parcours
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/integration-parcours.yml']
+permissions: {}
+jobs:
+  integration:
+    if: github.event.before == 'a536b8f42a538523e8fa5690d13ea7d7ac56a1b9' && github.repository == 'pds98/nafar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - name: Vérifier le script et les 22 sources puis avancer main sans forcer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = a536b8f42a538523e8fa5690d13ea7d7ac56a1b9
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/integration-parcours.yml
+          test "$(git hash-object deploy/parcours.sh)" = a3e353ed71cebdf2376a9835f5f1da1e571786a1
+          bash deploy/parcours.sh --integrate
+          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+          git diff --check HEAD^ HEAD
+          git diff --name-only HEAD^ HEAD | LC_ALL=C sort | xargs sha256sum | sha256sum | grep -q '^42519d8723295d6c9a8d9f5c1db5b80e350832fdf610571af841adcc0c487fed '
+          git push origin HEAD:refs/heads/main
