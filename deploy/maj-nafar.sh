@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Nafar • Ubuntu staging • utiliser bash, localement sur le VPS ou via ssh ... 'bash -s'
+# Nafar staging : déploiement web uniquement, sans migration ni redémarrage du backend.
 set -Eeuo pipefail
 umask 077
 nafar_install() {
@@ -16,6 +16,7 @@ nafar_install() {
   expected=35d676bf815ab7109f7638467560690580b1b3ca
   git merge-base --is-ancestor "$expected" origin/main || { echo 'Version de main incompatible'; return 1; }
   start=$(git rev-parse origin/main)
+  git merge-base --is-ancestor HEAD "$start" || { echo "Commits locaux à conserver. Arrêt."; return 1; }
   previous=$(git symbolic-ref --short -q HEAD || true)
   old=$(git rev-parse HEAD)
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -28,17 +29,25 @@ nafar_install() {
   echo "5ae2f898fd555317cd9561785d2e1454c47901d186c3f995ff1b36d2db68be94  $dir/gestes.patch" | sha256sum -c -
   cd deploy/staging
   docker compose config -q
-  printf 'services:\n' > "$dir/precedent.yml"
-  for unit in api worker app; do
-    cid=$(docker compose ps -q "$unit")
-    test -n "$cid" || { echo "Service absent : $unit"; return 1; }
-    tag="nafar-precedent-$unit:$stamp"
-    docker tag "$(docker inspect --format '{{.Image}}' "$cid")" "$tag"
-    printf '  %s:\n    image: %s\n' "$unit" "$tag" >> "$dir/precedent.yml"
-  done
-  docker compose exec -T db pg_dump -Fc -U nafar nafar > "$dir/nafar.dump"
-  docker compose exec -T db pg_restore --list < "$dir/nafar.dump" > "$dir/tables"
-  grep -q 'TABLE DATA' "$dir/tables"
+  cid=$(docker compose ps -q app)
+  test -n "$cid" || { echo 'Service app absent'; return 1; }
+  tag="nafar-precedent-app:$stamp"
+  mkdir -p "$dir/web/srv"
+  docker cp "$cid:/srv/." "$dir/web/srv/"
+  docker cp "$cid:/etc/caddy/Caddyfile" "$dir/web/Caddyfile"
+  test -s "$dir/web/srv/index.html"
+  test -s "$dir/web/srv/main.dart.js"
+  test -s "$dir/web/Caddyfile"
+  if ! docker tag "$(docker inspect --format '{{.Image}}' "$cid")" "$tag" 2>/dev/null; then
+    echo "Image absente. Reconstruction du site précédent depuis le conteneur actif."
+    printf '%s\n' 'FROM caddy:2-alpine' 'COPY Caddyfile /etc/caddy/Caddyfile' 'COPY srv/ /srv/' 'RUN chmod -R a+rX /srv && chmod a+r /etc/caddy/Caddyfile' 'EXPOSE 8080' > "$dir/web/Dockerfile"
+    docker build -t "$tag" "$dir/web"
+  fi
+  docker run --rm --network none --entrypoint sh "$tag" -ec 'test -s /srv/main.dart.js && caddy validate --config /etc/caddy/Caddyfile'
+  printf 'services:\n  app:\n    image: %s\n' "$tag" > "$dir/precedent.yml"
+  restore_files=(-f compose.yml)
+  if [ -f compose.override.yml ]; then restore_files+=(-f compose.override.yml); fi
+  restore_files+=(-f "$dir/precedent.yml")
   cd ../..
   live=0
   localbranch=0
@@ -53,8 +62,8 @@ nafar_install() {
     fi
     if [ "$live" = 1 ]; then
       cd deploy/staging || exit "$code"
-      echo "Retour aux images précédentes, sans supprimer les données."
-      docker compose -f compose.yml -f "$dir/precedent.yml" up -d --no-deps --no-build --wait --wait-timeout 200 api worker app || echo 'Vérifier le retour des services avec docker compose ps.'
+      echo "Retour au site précédent, sans supprimer les données."
+      docker compose "${restore_files[@]}" up -d --no-deps --no-build --wait --wait-timeout 200 app || echo 'Vérifier le retour des services avec docker compose ps.'
     fi
     exit "$code"
   }
@@ -71,18 +80,18 @@ nafar_install() {
   echo 'RUN flutter gen-l10n && flutter analyze --no-fatal-infos && flutter test --concurrency=1 test/assisted_reading_test.dart test/gatherings_test.dart' >> "$dir/tests.Dockerfile"
   docker build -f "$dir/tests.Dockerfile" -t nafar-gestes-tests:local mobile
   cd deploy/staging
-  for unit in app api worker; do docker compose build "$unit"; done
-  docker compose run --rm --no-deps -T api python -c 'from app.services.recite import ear; assert ear.available(), "ONNX indisponible"'
+  docker compose build app
   live=1
-  docker compose up -d --no-deps --no-build --wait --wait-timeout 240 api
-  docker compose up -d --no-deps --no-build --wait --wait-timeout 180 worker app
-  curl -fsS --max-time 45 --retry 3 https://api.51-222-6-106.sslip.io/recite/status | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d); assert d["available"] is True'
+  docker compose up -d --no-deps --no-build --wait --wait-timeout 180 app
+  docker compose exec -T app sh -ec 'wget -q -T 10 -O /dev/null http://127.0.0.1:8080/index.html && test -s /srv/main.dart.js'
   docker compose exec -T app sh -ec 'for f in ouverture inclinaison redressement descente assise retour; do test -s "/srv/assets/assets/nafar/$f.mp4"; done; test -s /srv/assets/assets/nafar/06-chapelet.webp'
   trap - ERR
   docker compose ps api worker app
+  curl -fsS --max-time 15 https://api.51-222-6-106.sslip.io/recite/status || echo "Vérifier la récitation séparément"
+  echo
   echo "Nafar installé sur la branche locale $target. Sauvegarde : $dir"
   cd /opt/nafar
-  echo "VPS OK — $(git rev-parse --short HEAD)"
+  echo "VPS OK — interface $(git rev-parse --short HEAD)"
   if [ "${1:-}" != "--sync-main" ]; then echo 'GitHub inchangé.'; return 0; fi
   case "$(git remote get-url --push origin)" in
     https://github.com/pds98/nafar|https://github.com/pds98/nafar.git|git@github.com:pds98/nafar.git|ssh://git@github.com/pds98/nafar.git) ;;
