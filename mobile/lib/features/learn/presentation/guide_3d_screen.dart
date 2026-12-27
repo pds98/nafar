@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../data/guide_3d.dart';
@@ -261,7 +261,7 @@ class _StepPageState extends State<_StepPage> {
                 foregroundColor: NafarBrand.goldLight, padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
             icon: Icon(learnIcon(LearnIds.duas), size: 18),
             label: Text(l10n.learnSeeDuas),
-            onPressed: () => context.push(Routes.learnTopic(LearnIds.duas)),
+            onPressed: () => context.openPage(Routes.learnTopic(LearnIds.duas)),
           ),
       ]),
     );

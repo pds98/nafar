@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../home/presentation/home_shell.dart' show filmThenPost;
@@ -98,7 +99,7 @@ class _TalentStageScreenState extends ConsumerState<TalentStageScreen> {
                   ),
                 ])),
               );
-              if (context.mounted && path != null) context.push(path);
+              if (context.mounted && path != null) await context.openPage(path);
             },
           ),
         ],
