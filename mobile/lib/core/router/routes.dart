@@ -83,6 +83,9 @@ abstract final class Routes {
   /// "Apprendre l'islam": pillars, ablutions, prayer, farata and sunna, Mecca guide, prayer
   /// times, Waxtaan talks and the voice assistant.
   static const learn = '/quran/islam';
+  /// Beads: count alone, or share dhikr in a private group (the link of a group opens its door).
+  static const dhikr = '/quran/islam/dhikr';
+  static String dhikrCircle(String id) => '$dhikr/${Uri.encodeComponent(id)}';
   static const learnTimes = '/quran/islam/times';
   static const learnQibla = '/quran/islam/qibla';
   static const learnWaxtaan = '/quran/islam/waxtaan';

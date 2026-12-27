@@ -15,6 +15,7 @@ import '../../features/academy/presentation/course_screen.dart';
 import '../../features/academy/presentation/enrollment_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
 import '../../features/learn/presentation/assistant_screen.dart';
+import '../../features/learn/presentation/dhikr.dart';
 import '../../features/learn/presentation/guide_3d_screen.dart';
 import '../../features/learn/presentation/learn_screen.dart';
 import '../../features/learn/presentation/learn_topic_screen.dart';
@@ -351,6 +352,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                       GoRoute(path: 'times', builder: (_, __) => const PrayerTimesScreen()),
                       GoRoute(
                           path: 'qibla', parentNavigatorKey: rootKey, builder: (_, __) => const QiblaScreen()),
+                      GoRoute(
+                        path: 'dhikr',
+                        parentNavigatorKey: rootKey, // the beads need the whole screen
+                        builder: (_, __) => const DhikrScreen(),
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: ':circleId',
+                            parentNavigatorKey: rootKey,
+                            builder: (_, state) => DhikrCircleScreen(state.pathParameters['circleId']!),
+                          ),
+                        ],
+                      ),
                       GoRoute(path: 'waxtaan', builder: (_, __) => const WaxtaanScreen()),
                       GoRoute(path: 'ask', builder: (_, __) => const AssistantScreen()),
                       GoRoute(

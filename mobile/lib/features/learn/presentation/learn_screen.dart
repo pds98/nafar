@@ -112,14 +112,14 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           LearnTile(
             key: const Key('learn-dhikr'),
             icon: Icons.radio_button_checked,
-            title: 'Chapelet et dhikr',
-            subtitle: 'Compter seul ou partager des invocations en groupe',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen())),
+            title: l10n.dhikrTitle,
+            subtitle: l10n.dhikrSubtitle,
+            onTap: () => context.push(Routes.dhikr),
           ),
           LearnTile(
             icon: Icons.menu_book,
-            title: 'Coran en groupe',
-            subtitle: 'Partager une lecture par juz, hizb ou versets',
+            title: l10n.dhikrQuranTitle,
+            subtitle: l10n.dhikrQuranSubtitle,
             onTap: () =>
                 Navigator.of(context)
                     .push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen(quran: true))),

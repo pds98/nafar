@@ -40,9 +40,9 @@ def test_circle_progress_private_and_voice(client):
     assert send(a, "done").status_code == 200
     assert send(a, "done").status_code == 200  # retried confirmation
 
-    def alerts(u):
+    def alerts(u):  # confirmations; a member only hears about their own share ("step")
         items = client.get("/notifications", headers=u.h).json()["items"]
-        return [x["params"] for x in items if x["params"].get("dhikr_id") == circle["id"]]
+        return [x["params"] for x in items if x["params"].get("dhikr_id") == circle["id"] and "step" not in x["params"]]
 
     assert alerts(host) == [{"dhikr_id": circle["id"], "title": "Test", "member": "Member test", "complete": False}]
     assert not alerts(other) and not alerts(a)
@@ -89,3 +89,60 @@ def test_contest_without_ending_live(client):
     assert send(host, "winner", candidate=str(b.id)).status_code == 200
     assert client.get(base + "/contest", headers=voter.h).json()["winner"] == str(b.id)
     assert client.get(base, headers=host.h).json()["status"] == "live"
+
+
+def test_invite_by_name_then_tell_everyone(client):
+    host, a, b, other = (member(client, n) for n in ("Host test", "Awa test", "Baba test", "Other test"))
+    cid = client.post("/dhikr", json={"name": "Jeudi"}, headers=host.h).json()["id"]
+    path = "/dhikr/" + cid
+
+    def send(u, action, **data):
+        return client.post(path, headers=u.h, json={"action": action, **data})
+
+    def bell(u):
+        items = client.get("/notifications", headers=u.h).json()["items"]
+        return [x["params"].get("step") or x["params"].get("invitation") for x in reversed(items)
+                if x["params"].get("dhikr_id") == cid]
+
+    ids = [str(a.id), str(b.id), str(host.id)]
+    assert send(host, "invite", ids=ids).json()["invited"] == {str(a.id): "Awa test", str(b.id): "Baba test"}
+    assert send(host, "invite", ids=ids).status_code == 200  # not told twice
+    assert bell(a) == bell(b) == ["dhikr"] and bell(host) == bell(other) == []
+    # the invitation opens a door that shows no member and no share
+    assert client.get(path + "/door", headers=a.h).json() == {"name": "Jeudi", "host": "Host test", "phase": "waiting"}
+    assert client.get(path, headers=a.h).status_code == 404
+    joined = send(a, "join").json()
+    assert "invited" not in joined
+    assert client.get(path, headers=host.h).json()["invited"] == {str(b.id): "Baba test"}
+    assert send(a, "invite", ids=[str(other.id)]).status_code == 403
+
+    send(b, "join")
+    assert send(host, "launch", formulas=[{"label": "A", "total": 100, "people": [str(a.id), str(host.id)]}]
+                ).status_code == 200
+    assert bell(a) == ["dhikr", "launched"] and bell(b) == ["dhikr"] and bell(host) == []
+    assert send(host, "invite", ids=[str(other.id)]).status_code == 409
+
+
+def test_counted_elsewhere_and_close_without_waiting(client):
+    host, a, b = (member(client, n) for n in ("Host test", "Awa test", "Baba test"))
+    path = "/dhikr/" + client.post("/dhikr", json={"name": "Jeudi"}, headers=host.h).json()["id"]
+
+    def send(u, action, **data):
+        return client.post(path, headers=u.h, json={"action": action, **data})
+
+    for u in (a, b):
+        send(u, "join")
+    assert send(a, "done", anyway=True).status_code == 409  # nothing shared yet
+    send(host, "launch", formulas=[{"label": "A", "total": 100, "people": [str(a.id), str(b.id)]}])
+    assert send(host, "done", anyway=True).status_code == 409  # no share
+    assert send(a, "done").status_code == 409
+    done = send(a, "done", anyway=True).json()
+    assert done["tasks"][0]["counts"] == {str(a.id): 50} and done["done"] == [str(a.id)]
+    seen = client.get(path, headers=host.h).json()
+    assert seen["tasks"][0]["counts"] == {str(a.id): 50} and seen["done"] == [str(a.id)]
+    assert send(host, "close", message="Merci").status_code == 409
+    assert send(a, "close", anyway=True).status_code == 403
+    assert send(host, "close", message="Merci", anyway=True).json()["phase"] == "closed"
+    assert client.put(path + "/voice", headers=host.h, content=bytes(4000)).status_code == 200
+    steps = [x["params"].get("step") for x in client.get("/notifications", headers=b.h).json()["items"]]
+    assert sorted(steps) == ["closed", "launched", "voice"]
