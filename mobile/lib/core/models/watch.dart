@@ -372,6 +372,7 @@ class Recital {
     this.isCohost = false,
     this.cohostInvitedMe = false,
     this.myInviteNote = '',
+    this.contestInvite = false,
     this.mySurpriseFrom = '',
   }) : canEnd = canEnd ?? canHost;
 
@@ -422,6 +423,7 @@ class Recital {
       isCohost: j['is_cohost'] == true,
       cohostInvitedMe: j['cohost_invited_me'] == true,
       myInviteNote: jString(j, 'my_invite_note'),
+      contestInvite: j['contest_invite'] == true,
       mySurpriseFrom: jString(j, 'my_surprise_from'),
     );
   }
@@ -439,6 +441,9 @@ class Recital {
 
   /// My invitation to the stage: the host's word, and where I was when it is a Surprise.
   final String myInviteNote;
+
+  /// My invitation to the stage is for a contest (adults only).
+  final bool contestInvite;
   final String mySurpriseFrom;
 
   /// 'phone' (sent from the app, WebRTC) or 'encoder' (OBS, RTMPS/SRT).
@@ -794,7 +799,7 @@ class StageInvitation {
         surpriseFrom: jString(j, 'surprise_from'),
       );
 
-  /// stage, surprise or cohost.
+  /// stage, surprise, contest or cohost.
   final String kind;
   final String recitalId;
   final String recitalTitle;
@@ -908,4 +913,89 @@ class RecitalGuests {
   final List<Person> guests;
   final int limit;
   final int left;
+}
+
+/// The steps of a contest held in a live; the live itself goes on whatever the step.
+enum ContestPhase { idle, inviting, performing, finished, voting, closed, winner, cancelled }
+
+class ContestMember {
+  const ContestMember(this.id, this.name);
+
+  final String id;
+  final String name;
+}
+
+/// A contest in a live. The votes and words reach the moderators only; the members are never sorted
+/// by votes.
+class Contest {
+  const Contest({
+    required this.phase,
+    this.id = '',
+    this.staff = false,
+    this.live = false,
+    this.me = '',
+    this.members = const <ContestMember>[],
+    this.accepted = const <String>{},
+    this.passed = const <String>{},
+    this.turn,
+    this.winner,
+    this.voted = false,
+    this.eligible = false,
+    this.tallies = const <String, ({int votes, double average})>{},
+    this.comments = const <({String memberId, String text})>[],
+  });
+
+  factory Contest.fromJson(Json j) {
+    Set<String> ids(String key) => <String>{for (final x in (j[key] as List<dynamic>? ?? const <dynamic>[])) '$x'};
+    final members = j['members'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    final totals = j['totals'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    return Contest(
+      id: jString(j, 'id'),
+      phase: ContestPhase.values.asNameMap()[jString(j, 'phase')] ?? ContestPhase.idle,
+      staff: j['staff'] == true,
+      live: j['live'] == true,
+      me: jString(j, 'me'),
+      members: <ContestMember>[for (final e in members.entries) ContestMember(e.key, '${e.value}')],
+      accepted: ids('accepted'),
+      passed: ids('passed'),
+      turn: jStringOrNull(j, 'turn'),
+      winner: jStringOrNull(j, 'winner'),
+      voted: j['voted'] == true,
+      eligible: j['eligible'] == true,
+      tallies: <String, ({int votes, double average})>{
+        for (final e in totals.entries)
+          e.key: (
+            votes: ((e.value as Map<String, dynamic>)['votes'] as num).toInt(),
+            average: ((e.value as Map<String, dynamic>)['average'] as num).toDouble(),
+          ),
+      },
+      comments: <({String memberId, String text})>[
+        for (final x in asJsonList(j['comments'] ?? const <dynamic>[]))
+          (memberId: jString(x, 'id'), text: jString(x, 'text')),
+      ],
+    );
+  }
+
+  static const none = Contest(phase: ContestPhase.idle);
+
+  final String id;
+  final ContestPhase phase;
+  final bool staff;
+
+  /// The live is on air: the contest can move forward.
+  final bool live;
+  final String me;
+  final List<ContestMember> members;
+  final Set<String> accepted;
+  final Set<String> passed;
+  final String? turn;
+  final String? winner;
+  final bool voted;
+  final bool eligible;
+  final Map<String, ({int votes, double average})> tallies;
+  final List<({String memberId, String text})> comments;
+
+  bool get myTurn => turn != null && turn == me;
+  bool get canVote => phase == ContestPhase.voting && eligible && !voted;
+  String nameOf(String id) => members.where((m) => m.id == id).firstOrNull?.name ?? '';
 }

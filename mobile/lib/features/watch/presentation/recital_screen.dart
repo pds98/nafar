@@ -408,20 +408,24 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
     return _InviteCard(
       key: const Key('recital-stage-invite'),
       surprise: from.isNotEmpty,
-      title: l10n.stageInviteTitle(r.hostName),
-      body: <String>[if (from.isNotEmpty) l10n.surpriseFrom(from), if (note.isNotEmpty) '« $note »'].join('\n'),
-      hint: l10n.stageInviteChildHint,
+      title: r.contestInvite ? l10n.contestInviteTitle(r.hostName) : l10n.stageInviteTitle(r.hostName),
+      body: <String>[
+        if (from.isNotEmpty) l10n.surpriseFrom(from),
+        if (r.contestInvite) l10n.contestInviteBody else if (note.isNotEmpty) '« $note »',
+      ].join('\n'),
+      hint: r.contestInvite ? null : l10n.stageInviteChildHint,
       actions: <Widget>[
         FilledButton(
             key: const Key('recital-accept-invite'),
             style: _gold,
             onPressed: () => _acceptStage(ctrl),
             child: Text(l10n.recitalAcceptInvite)),
-        OutlinedButton(
-            key: const Key('recital-accept-child'),
-            style: outline,
-            onPressed: () => _acceptStage(ctrl, forMinor: true),
-            child: Text(l10n.stageInviteChild)),
+        if (!r.contestInvite)
+          OutlinedButton(
+              key: const Key('recital-accept-child'),
+              style: outline,
+              onPressed: () => _acceptStage(ctrl, forMinor: true),
+              child: Text(l10n.stageInviteChild)),
         TextButton(
             key: const Key('recital-decline-invite'),
             onPressed: ctrl.stopSpeaking,

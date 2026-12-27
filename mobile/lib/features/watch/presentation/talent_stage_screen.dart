@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -81,24 +83,28 @@ class _TalentStageScreenState extends ConsumerState<TalentStageScreen> {
                 showDragHandle: true,
                 builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
                   ListTile(
+                    key: const Key('talent-new-contest'),
                     leading: const Icon(Icons.emoji_events_outlined),
-                    title: const Text('Créer un concours en direct'),
-                    subtitle: const Text('Démarre ton live, puis ouvre la coupe pour inviter les participants.'),
-                    onTap: () => Navigator.pop(sheet, Routes.watchNewRecital),
+                    title: Text(l10n.contestCreate),
+                    subtitle: Text(l10n.contestCreateHint),
+                    onTap: () => Navigator.pop(sheet, Routes.watchNewContest),
                   ),
                   ListTile(
                     leading: const Icon(Icons.live_tv),
-                    title: const Text('Rejoindre un direct et voter'),
+                    title: Text(l10n.contestJoinLive),
+                    subtitle: Text(l10n.contestJoinLiveHint),
                     onTap: () => Navigator.pop(sheet, Routes.live),
                   ),
                   ListTile(
                     leading: const Icon(Icons.mic_none),
-                    title: const Text('Auditions et jury'),
+                    title: Text(l10n.contestAuditions),
+                    subtitle: Text(l10n.contestAuditionsHint),
                     onTap: () => Navigator.pop(sheet, Routes.talents),
                   ),
                 ])),
               );
-              if (context.mounted && path != null) context.push(path);
+              if (!context.mounted || path == null) return;
+              path == Routes.live ? context.go(path) : unawaited(context.push(path));
             },
           ),
         ],

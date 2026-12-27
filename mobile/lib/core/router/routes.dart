@@ -54,6 +54,7 @@ abstract final class Routes {
   static const live = '/live';
   static const mainStage = '/live/stage';
   static const watchNewRecital = '/live/new';
+  static const watchNewContest = '/live/contest';
   static String watchRecital(String id) => '/live/r/${Uri.encodeComponent(id)}';
   static String watchRegie(String id) => '${watchRecital(id)}/regie';
 

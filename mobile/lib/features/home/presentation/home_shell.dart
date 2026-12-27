@@ -139,6 +139,14 @@ Future<void> showCreateSheet(BuildContext context) => showModalBottomSheet<void>
                 subtitle: l10n.createRecitalHint,
                 onTap: () => open(Routes.watchNewRecital),
               ),
+              const SizedBox(height: NafarSpacing.sm),
+              _CreateChoice(
+                key: const Key('create-contest'),
+                icon: Icons.emoji_events_outlined,
+                title: l10n.contestCreate,
+                subtitle: l10n.contestCreateHint,
+                onTap: () => open(Routes.watchNewContest),
+              ),
             ]),
           ),
         );
