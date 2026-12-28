@@ -50,6 +50,7 @@ import '../../features/talents/presentation/apply_talent_screen.dart';
 import '../../features/talents/data/tus_uploader.dart' show UploadSource;
 import '../../features/talents/presentation/talents_screen.dart';
 import '../../features/watch/presentation/talent_stage_screen.dart';
+import '../../features/watch/presentation/create_contest_screen.dart';
 import '../../features/watch/presentation/create_recital_screen.dart';
 import '../../features/watch/presentation/creator_screen.dart';
 import '../../features/watch/application/watch_controllers.dart';
@@ -228,6 +229,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'new',
                     parentNavigatorKey: rootKey,
                     builder: (_, __) => const CreateRecitalScreen(),
+                  ),
+                  GoRoute(
+                    path: 'contest',
+                    parentNavigatorKey: rootKey,
+                    builder: (_, __) => const CreateContestScreen(),
                   ),
                   GoRoute(
                     path: 'r/:recitalId',

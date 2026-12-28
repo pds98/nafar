@@ -10,6 +10,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/academy.dart';
 import '../../../core/models/mushaf.dart';
 import '../../../core/models/watch.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../mushaf/application/book_controllers.dart';
@@ -192,7 +193,7 @@ class SurahDownloadButton extends ConsumerWidget {
       tooltip: done ? l10n.offlineDownloaded : l10n.offlineDownload,
       icon: Icon(done ? Icons.download_done : Icons.download_outlined),
       onPressed: done
-          ? () => context.push(Routes.offline)
+          ? () => context.openPage(Routes.offline)
           : () async {
               final lang = Localizations.localeOf(context).languageCode;
               final index = reciter.riwaya == 'hafs' ? ref.read(mushafIndexProvider).valueOrNull : null;
@@ -232,7 +233,7 @@ class ClipDownloadButton extends ConsumerWidget {
       onPressed: running != null
           ? null
           : done
-              ? () => context.push(Routes.offline)
+              ? () => context.openPage(Routes.offline)
               : () async {
                   final ok = await ref.read(downloadsProvider.notifier).downloadClip(clip);
                   if (!ok && context.mounted) {

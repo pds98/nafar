@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/formatters.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/notifications.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../connect/data/connect_repository.dart';
@@ -31,6 +32,7 @@ String notificationText(BuildContext context, AppNotification n) {
     'invitation' => switch (n.p('invitation')) {
         'surprise' => l10n.notifInvitationSurprise(n.p('host_name'), title),
         'cohost' => l10n.notifInvitationCohost(n.p('host_name'), title),
+        'contest' => l10n.notifInvitationContest(n.p('host_name'), title),
         'guest' => l10n.notifInvitationGuest(n.p('host_name'), title),
         'dhikr' => l10n.notifInvitationDhikr(n.p('host_name'), title),
         'room' => l10n.notifInvitationRoom(n.p('host_name'), title),
@@ -58,6 +60,7 @@ IconData _icon(AppNotification n) => switch (n.kind) {
       'reminder_recital' || 'reminder_event' => Icons.alarm,
       'invitation' => switch (n.p('invitation')) {
           'surprise' => Icons.auto_awesome,
+          'contest' => Icons.emoji_events_outlined,
           'guest' => Icons.podcasts,
           'room' || 'dhikr' => Icons.groups_outlined,
           _ => Icons.mic_none,
@@ -81,7 +84,7 @@ class NotificationsScreen extends ConsumerWidget {
             key: const Key('notifications-settings'),
             tooltip: l10n.notifSettingsTitle,
             icon: const Icon(Icons.tune),
-            onPressed: () => context.push(Routes.notificationSettings),
+            onPressed: () => context.openPage(Routes.notificationSettings),
           ),
         ],
       ),
@@ -135,7 +138,7 @@ class NotificationsScreen extends ConsumerWidget {
                       // already a member, or the code changed: the room says so
                     }
                   }
-                  if (context.mounted) await context.push(to);
+                  if (context.mounted) await context.openPage(to);
                 },
               ),
           ],

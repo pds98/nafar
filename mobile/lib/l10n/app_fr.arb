@@ -2357,5 +2357,151 @@
   "notifDhikrVoice": "{name} a laissé un vocal dans « {title} ».",
   "@notifDhikrVoice": {"placeholders": {"name": {"type": "String"}, "title": {"type": "String"}}},
   "notifInvitationDhikr": "{name} t’invite à un dhikr en groupe : {title}",
-  "@notifInvitationDhikr": {"placeholders": {"name": {"type": "String"}, "title": {"type": "String"}}}
+  "@notifInvitationDhikr": {"placeholders": {"name": {"type": "String"}, "title": {"type": "String"}}},
+  "contestIdle": "Lancer un concours",
+  "contestInviting": "Concours : invitations en cours",
+  "contestPerforming": "Concours en cours",
+  "contestFinished": "Passages terminés",
+  "contestVoting": "Vote ouvert",
+  "contestClosed": "Vote terminé",
+  "contestCancelled": "Concours annulé",
+  "contestResult": "Résultat du concours",
+  "contestWinnerIs": "Gagnant · {name}",
+  "@contestWinnerIs": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contestVoted": "Vote enregistré",
+  "contestTurnOf": "Au micro · {name}",
+  "@contestTurnOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contestMyTurn": "À vous de réciter ! Vérifiez votre micro",
+  "contestStepInvite": "Invités",
+  "contestStepRecite": "Passages",
+  "contestStepVote": "Vote",
+  "contestStepWinner": "Gagnant",
+  "contestInviteHelp": "Invitez de 2 à 8 adultes. Chacun reçoit une notification et accepte sur son téléphone.",
+  "contestInviteByName": "Inviter par nom",
+  "contestInviteAudience": "Choisir dans le public",
+  "contestInviteChosen": "Inviter ({count})",
+  "@contestInviteChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contestNoAudience": "Personne du public ne peut être invité pour l'instant.",
+  "contestAccepted": "A accepté",
+  "contestPending": "En attente de sa réponse",
+  "contestStart": "Commencer les passages",
+  "contestStartWait": "Il faut au moins 2 personnes qui ont accepté.",
+  "contestStartLive": "Le concours commencera quand vous passerez en direct.",
+  "contestGiveMic": "Donner la parole",
+  "contestHasMic": "Au micro",
+  "contestPassed": "Est passé",
+  "contestNotYet": "Pas encore passé",
+  "contestMicRule": "Un seul micro à la fois : les autres participants sont coupés.",
+  "contestFreeMics": "Rendre le micro à tous",
+  "contestFinish": "Terminer les passages (le live continue)",
+  "contestOpenVote": "Ouvrir le vote",
+  "contestCloseVote": "Clore le vote",
+  "contestCancel": "Annuler le concours",
+  "contestCancelConfirm": "Les invitations et les passages seront perdus. Le live continue.",
+  "contestKeep": "Continuer le concours",
+  "contestVoteTitle": "Qui vous a le plus touché ?",
+  "contestVoteHint": "Un seul vote par personne. Le modérateur ne voit pas qui a voté.",
+  "contestStars": "Votre note",
+  "contestComment": "Un mot pour le modérateur (facultatif)",
+  "contestVoteFor": "Voter pour {name}",
+  "@contestVoteFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contestVoteChoose": "Choisissez une personne",
+  "contestVotes": "{count, plural, =0{Aucun vote} =1{1 vote} other{{count} votes}}",
+  "@contestVotes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contestOnlyYou": "Seule la modération voit les votes et les mots. Le public voit seulement le gagnant annoncé.",
+  "contestWords": "Les mots du public",
+  "contestChoose": "Choisir",
+  "contestAnnounceTitle": "Annoncer {name} ?",
+  "@contestAnnounceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contestAnnounceBody": "Son nom s'affichera en grand chez tout le monde, dans le live.",
+  "contestAnnounce": "Annoncer",
+  "contestWinnerTitle": "Gagnant du concours",
+  "contestWinnerNote": "Choisi par le modérateur après le vote du public. Bravo à tous les participants.",
+  "contestNew": "Nouveau concours",
+  "contestCreate": "Créer un concours",
+  "contestCreateHint": "Invitez de 2 à 8 personnes, elles récitent en direct et le public vote.",
+  "contestJoinLive": "Voir les lives en cours",
+  "contestJoinLiveHint": "Entrez dans un live pour suivre un concours et voter.",
+  "contestAuditions": "Auditions avec jury",
+  "contestAuditionsHint": "Envoyez un enregistrement, le jury l'écoute sans votre nom.",
+  "contestName": "Nom du concours",
+  "contestNameDefault": "Concours de récitation",
+  "contestWhoRecites": "Qui participe ?",
+  "contestAddPeople": "Ajouter des participants",
+  "contestYouModerate": "Vous êtes le modérateur : vous donnez la parole, ouvrez le vote et annoncez le gagnant.",
+  "contestWhen": "Quand ?",
+  "contestNow": "Maintenant",
+  "contestLater": "Plus tard",
+  "contestCreateSend": "Créer et inviter",
+  "contestInviteFailed": "Le concours est créé, mais les invitations ne sont pas parties : {reason}",
+  "@contestInviteFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "contestInviteTitle": "{host} vous invite à un concours",
+  "@contestInviteTitle": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "contestInviteBody": "Vous réciterez en direct à votre tour, puis le public votera.",
+  "notifInvitationContest": "{name} vous invite à un concours : {title}",
+  "@notifInvitationContest": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "contestErrTwo": "Il faut au moins 2 participants.",
+  "contestErrFull": "8 participants au maximum.",
+  "contestErrMember": "Cette personne ne peut pas être invitée : elle anime ce live, ou son compte ne le permet pas.",
+  "contestErrStage": "Cette personne n'est pas sur scène en ce moment.",
+  "contestErrMoved": "Le concours a déjà avancé. Réessayez.",
+  "contestErrLive": "Passez d'abord en direct.",
+  "contestErrAdults": "Les concours sont réservés aux adultes."
 }

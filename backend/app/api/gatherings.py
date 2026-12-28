@@ -21,8 +21,9 @@ from app.models import (
     ConnectProfile,
     ConnectStatus,
     NotificationKind,
+    RecitalAudience,
+    RecitalGuest,
     RecitalStatus,
-    SeatState,
     SpeakRequest,
     SpeakStatus,
     utcnow,
@@ -51,13 +52,13 @@ class Ballot(Base):
     comment: Mapped[str] = mapped_column(String(300))
 
 
-def require(ok, message):
+def require(ok, message, code="invalid_step"):
     if not ok:
-        raise conflict("invalid_step", message)
+        raise conflict(code, message)
 
 
 class ContestAction(BaseModel):
-    action: Literal["invite", "start", "finish", "open", "close", "vote", "winner", "cancel"]
+    action: Literal["invite", "start", "turn", "finish", "open", "close", "vote", "winner", "cancel"]
     ids: list[uuid.UUID] = Field(default_factory=list, max_length=live.MAX_ON_STAGE)
     candidate: uuid.UUID | None = None
     score: int = Field(default=5, ge=1, le=5)
@@ -66,7 +67,8 @@ class ContestAction(BaseModel):
 
 def _contest(db, rid, p, lock=False):
     r = live._load(db, rid, p, lock=lock)
-    if not live._inside(db, r, p) or banned_from_community(db, p):
+    # Someone invited to the contest follows it before they answer.
+    if not (live._inside(db, r, p) or live._open_speak(db, r, p.id)) or banned_from_community(db, p):
         raise forbidden("Rejoignez le direct pour participer.")
     return r, db.scalar(select(Gathering).where(Gathering.recital == rid))
 
@@ -80,11 +82,72 @@ def _accepted(db, r, body):
         if not live._banned(db, r, uid)}
 
 
+def _invite(db, r, p, g, ids):
+    """Invites two to eight adults by name, present or not: each one is told in the app, accepts on
+    their own phone, and needs no place (like a Surprise guest). Until the contest starts, the
+    moderation can invite more people, or invite again someone who declined."""
+    adding = g is not None and g.body["phase"] == "inviting"
+    require(adding or g is None or g.body["phase"] in ("winner", "cancelled"), "Un concours est déjà en cours.")
+    names = dict(g.body["members"]) if adding else {}
+    requests = list(g.body["requests"]) if adding else []
+    require(ids and len(ids | {uuid.UUID(x) for x in names}) >= 2, "Sélectionnez au moins deux adultes.",
+            "contest_needs_two")
+    require(len(ids | {uuid.UUID(x) for x in names}) <= live.MAX_ON_STAGE,
+            f"Au plus {live.MAX_ON_STAGE} participants.", "contest_full")
+    for uid in sorted(ids):
+        profile = db.get(ConnectProfile, uid)
+        require(uid != r.host_id and profile and profile.status == ConnectStatus.ACTIVE
+                and not live._banned(db, r, uid) and not live._is_mod(db, r, uid) and not live._is_cohost(r, uid),
+                "Choisissez des membres adultes qui n'animent pas ce direct.", "contest_member_unavailable")
+        req = db.scalar(select(SpeakRequest).where(SpeakRequest.recital_id == r.id, SpeakRequest.user_id == uid,
+                                                   SpeakRequest.status.in_(live.OPEN_SPEAK)))
+        if req is None:
+            req = SpeakRequest(recital_id=r.id, user_id=uid, status=SpeakStatus.INVITED, decided_by=p.id,
+                               note=live.CONTEST_NOTE)
+            db.add(req)
+            db.flush()
+            live._invited(db, r, uid, "contest", f"stage:{req.id}")
+        else:
+            require(not req.for_minor, "Une demande de parole pour un enfant est ouverte.", "contest_member_unavailable")
+            if req.status == SpeakStatus.PENDING:  # they asked for the stage: the invitation is the answer
+                req.status, req.decided_by, req.decided_at = SpeakStatus.INVITED, p.id, utcnow()
+                live._invited(db, r, uid, "contest", f"stage:{req.id}")
+            if req.status == SpeakStatus.INVITED:
+                req.note = live.CONTEST_NOTE
+        if r.audience != RecitalAudience.PUBLIC and not live._guest(db, r, uid):
+            db.add(RecitalGuest(recital_id=r.id, user_id=uid, invited_by=p.id))  # they can come back in
+        if str(req.id) not in requests:
+            requests.append(str(req.id))
+        names[str(uid)] = profile.display_name
+    if adding:
+        g.body = {**g.body, "members": names, "requests": requests}
+        return
+    if g:
+        db.delete(g)
+        db.flush()
+    db.add(Gathering(owner=p.id, recital=r.id, body={"phase": "inviting", "members": names, "requests": requests}))
+
+
+def _turn(db, r, b, target):
+    """One voice at a time: the others' microphones are muted. None: everyone's are free again."""
+    speaking = db.scalars(select(SpeakRequest).where(
+        SpeakRequest.recital_id == r.id, SpeakRequest.status == SpeakStatus.ON_STAGE,
+        SpeakRequest.user_id.in_([uuid.UUID(x) for x in b["members"]]))).all()
+    if target is not None:
+        require(target in {str(x.user_id) for x in speaking}, "Cette personne n'est pas sur scène.",
+                "contest_not_on_stage")
+    for x in speaking:
+        x.muted = target is not None and str(x.user_id) != target
+    b["turn"] = target
+    if target is not None and target not in b.get("passed", []):
+        b["passed"] = [*b.get("passed", []), target]
+
+
 @router.get("/recitals/{rid}/contest")
 def contest(rid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     r, g = _contest(db, rid, p)
     staff = live._staff(db, r, p)
-    result = {"staff": staff, "phase": "idle", "members": {}}
+    result = {"staff": staff, "me": str(p.id), "live": r.status == RecitalStatus.LIVE, "phase": "idle", "members": {}}
     if not g:
         return result
     b = g.body
@@ -92,8 +155,9 @@ def contest(rid: uuid.UUID, p: Principal = Depends(current_principal), db: Sessi
     if b["phase"] == "inviting":
         result["accepted"] = sorted(_accepted(db, r, b))
     result.update(phase=b["phase"], members=members, winner=b.get("winner"),
-                  voted=db.get(Ballot, (g.id, p.id)) is not None,
-                  eligible=not staff and str(p.id) not in members)
+                  id=str(g.id), voted=db.get(Ballot, (g.id, p.id)) is not None, turn=b.get("turn"),
+                  passed=b.get("passed", []),
+                  eligible=not staff and str(p.id) not in members and live._inside(db, r, p))
     if staff and b["phase"] in ("voting", "closed", "winner"):
         rows = db.execute(select(Ballot.candidate, func.count(), func.avg(Ballot.score))
                           .where(Ballot.session_id == g.id).group_by(Ballot.candidate))
@@ -110,44 +174,22 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
     staff = live._staff(db, r, p)
     if data.action != "vote" and not staff:
         raise forbidden("Action réservée à la modération.")
-    require(r.status == RecitalStatus.LIVE, "Démarrez le direct avant le concours.")
     a = data.action
+    if a in ("invite", "cancel"):  # invitations can go out before the live starts
+        require(r.status in live.OPEN, "Ce direct est terminé.")
+    else:
+        require(r.status == RecitalStatus.LIVE, "Démarrez le direct avant le concours.", "not_live")
     if a == "invite":
-        require(not g or g.body["phase"] in ("winner", "cancelled"), "Un concours est déjà en cours.")
-        ids = set(data.ids)
-        require(len(ids) >= 2, "Sélectionnez au moins deux adultes.")
-        names, requests = {}, []
-        for uid in sorted(ids):
-            seat = live._seat(db, r, uid)
-            profile = db.get(ConnectProfile, uid)
-            require(seat and seat.state == SeatState.SEATED and uid != r.host_id and profile
-                    and profile.status != ConnectStatus.BANNED and not live._banned(db, r, uid)
-                    and not live._is_mod(db, r, uid) and not live._is_cohost(r, uid),
-                    "Choisissez des membres adultes du public présents dans le direct.")
-            req = db.scalar(select(SpeakRequest).where(SpeakRequest.recital_id == rid,
-                            SpeakRequest.user_id == uid, SpeakRequest.status.in_(live.OPEN_SPEAK)))
-            if req:
-                require(req.status == SpeakStatus.ON_STAGE and not req.for_minor,
-                        "Traitez les demandes en attente dans la régie avant de continuer.")
-            else:
-                req = SpeakRequest(recital_id=rid, user_id=uid, status=SpeakStatus.INVITED,
-                                   decided_by=p.id, note="Invitation au concours en direct")
-                db.add(req)
-                db.flush()
-                live._invited(db, r, uid, "stage", f"stage:{req.id}")
-            requests.append(str(req.id))
-            names[str(uid)] = profile.display_name
-        if g:
-            db.delete(g)
-            db.flush()
-        g = Gathering(owner=p.id, recital=rid, body={"phase": "inviting", "members": names, "requests": requests})
-        db.add(g)
+        ratelimit.hit("contest_invite", str(p.id), limit=30, window_s=3600)
+        _invite(db, r, p, g, set(data.ids))
     else:
         require(g is not None, "Aucun concours.")
         b = dict(g.body)
         phase = b["phase"]
         target = str(data.candidate)
         if a == "vote":
+            if not live._inside(db, r, p):
+                raise forbidden("Rejoignez le direct pour voter.")
             require(phase == "voting" and target in b["members"], "Vote indisponible.")
             if staff or str(p.id) in b["members"]:
                 raise forbidden("Vote réservé au public.")
@@ -156,13 +198,17 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
                           score=data.score, comment=data.comment.strip()))
         elif a == "cancel":
             require(phase not in ("winner", "cancelled"), "Concours terminé.")
+            _turn(db, r, b, None)
             b["phase"] = "cancelled"
         elif a == "start":
             require(phase == "inviting", "Les invitations sont fermées.")
             accepted = _accepted(db, r, b)
-            require(len(accepted) >= 2, "Attendez deux acceptations au minimum.")
+            require(len(accepted) >= 2, "Attendez deux acceptations au minimum.", "contest_needs_two")
             b["members"] = {k: v for k, v in b["members"].items() if k in accepted}
             b["phase"] = "performing"
+        elif a == "turn":
+            require(phase == "performing", "Les passages ne sont pas en cours.")
+            _turn(db, r, b, target if data.candidate else None)
         elif a == "winner":
             require(phase == "closed" and target in b["members"] and not live._banned(db, r, data.candidate),
                     "Fermez le vote et choisissez un participant.")
@@ -171,6 +217,8 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
             before, after = {"finish": ("performing", "finished"), "open": ("finished", "voting"),
                              "close": ("voting", "closed")}[a]
             require(phase == before, "Cette étape a déjà changé.")
+            if a == "finish":
+                _turn(db, r, b, None)
             b["phase"] = after
         if phase == "inviting" and a in ("start", "cancel"):
             for req in db.scalars(select(SpeakRequest).where(

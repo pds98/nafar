@@ -19242,6 +19242,7 @@
       "enum": [
        "invite",
        "start",
+       "turn",
        "finish",
        "open",
        "close",
@@ -21274,7 +21275,8 @@
       "enum": [
        "stage",
        "surprise",
-       "cohost"
+       "cohost",
+       "contest"
       ],
       "title": "Kind"
      },
@@ -23869,6 +23871,11 @@
       "type": "string",
       "title": "My Invite Note",
       "default": ""
+     },
+     "contest_invite": {
+      "type": "boolean",
+      "title": "Contest Invite",
+      "default": false
      },
      "my_surprise_from": {
       "type": "string",

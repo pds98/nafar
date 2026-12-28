@@ -676,3 +676,22 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   - App web : `web/nafar_sw.js` garde la dernière version des fichiers du site pour l'ouvrir sans
     réseau (réseau d'abord, copie ensuite). Les récitateurs dont le site refuse le téléchargement
     depuis un navigateur (CORS) restent écoutables en ligne.
+
+## 25. Concours en direct
+
+- **Un concours vit dans un live** (`app/api/gatherings.py`, `gatherings` et `contest_ballots`, migration
+  0026) et n'arrête jamais la diffusion. Étapes : `inviting`, `performing`, `finished`, `voting`,
+  `closed`, `winner` (ou `cancelled`). Tout passe par `GET` et `POST /recitals/{id}/contest`.
+- **Créer** (`/live/contest`, bouton Concours de Talents, ou « + ») : nom, 2 à 8 personnes choisies par
+  leur nom, maintenant ou plus tard. L'app crée le live, envoie les invitations et ouvre la régie. On
+  peut aussi inviter avant le direct, ajouter quelqu'un ou réinviter tant que les passages n'ont pas
+  commencé. L'invité n'a pas besoin de place. Adultes seulement (`contest_adults_only`).
+- **Passages** : l'action `turn` donne la parole à une personne et coupe le micro des autres
+  participants (`speak_requests.muted`) ; sans personne, ou à la fin des passages, plus aucun micro
+  n'est coupé. Chacun rallume le sien.
+- **Vote** : ouvert par la modération, un bulletin par compte présent dans le live, jamais pour les
+  participants ni la modération. Votes, notes et mots ne sont rendus qu'à la modération, sans les noms
+  des votants et sans tri des participants : pas de classement entre récitateurs. Les lumières ne
+  comptent pas.
+- **Gagnant** : choisi par la modération, pas calculé. Son nom s'affiche en grand chez toutes les
+  personnes dans le live (`ContestMoments`), puis reste dans le bandeau.

@@ -371,6 +371,26 @@ class WatchRepository {
   Future<void> addModerator(String id, String userId) =>
       _call(() => _dio.post<Object?>('${_r(id)}/moderators', data: <String, dynamic>{'user_id': userId}));
 
+  // ---- contests
+
+  Future<Contest> contest(String id) => _call(() async {
+        final res = await _dio.get<Object?>('${_r(id)}/contest');
+        return Contest.fromJson(asJson(res.data));
+      });
+
+  Future<void> _contest(String id, Map<String, dynamic> data) =>
+      _call(() => _dio.post<Object?>('${_r(id)}/contest', data: data));
+
+  /// start, turn (nobody: every microphone is free), finish, open, close, winner or cancel.
+  Future<void> contestAction(String id, String action, {String? candidate}) =>
+      _contest(id, <String, dynamic>{'action': action, if (candidate != null) 'candidate': candidate});
+
+  Future<void> inviteToContest(String id, List<String> userIds) =>
+      _contest(id, <String, dynamic>{'action': 'invite', 'ids': userIds});
+
+  Future<void> voteInContest(String id, {required String candidate, required int score, String comment = ''}) =>
+      _contest(id, <String, dynamic>{'action': 'vote', 'candidate': candidate, 'score': score, 'comment': comment});
+
   // ---- main stage: co-host, Surprise, highlights
 
   Future<List<StageInvitation>> invitations() => _call(() async {

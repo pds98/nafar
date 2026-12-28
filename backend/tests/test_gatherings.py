@@ -146,3 +146,70 @@ def test_counted_elsewhere_and_close_without_waiting(client):
     assert client.put(path + "/voice", headers=host.h, content=bytes(4000)).status_code == 200
     steps = [x["params"].get("step") for x in client.get("/notifications", headers=b.h).json()["items"]]
     assert sorted(steps) == ["closed", "launched", "voice"]
+
+
+def test_contest_invites_by_name_before_the_live(client):
+    host, a, b, c, voter = (member(client, name + " test") for name in ("Hosta", "Alia", "Babou", "Cire", "Vie"))
+    rid = recital(client, host, capacity=8, audience="invite")["id"]
+    base = "/recitals/" + rid
+
+    def send(u, action, **data):
+        return client.post(base + "/contest", headers=u.h, json={"action": action, **data})
+
+    def state(u):
+        return client.get(base + "/contest", headers=u.h).json()
+
+    # nobody has a place yet, and the live has not started
+    assert send(host, "invite", ids=[str(a.id)]).json()["detail"]["code"] == "contest_needs_two"
+    assert send(host, "invite", ids=[str(a.id), str(host.id)]).status_code == 409
+    assert send(host, "invite", ids=[str(a.id), str(b.id)]).status_code == 200
+    note = client.get("/notifications", headers=a.h).json()["items"][0]["params"]
+    assert note["invitation"] == "contest" and note["recital_id"] == rid
+    assert client.get("/recitals/invitations", headers=a.h).json()[0]["kind"] == "contest"
+    assert client.get(base, headers=a.h).json()["contest_invite"] is True
+    assert state(a)["phase"] == "inviting" and state(a)["eligible"] is False
+    assert client.get(base + "/contest", headers=voter.h).status_code == 404
+
+    # one declines: someone else is added, then they are invited again
+    assert client.delete(base + "/speak", headers=b.h).status_code == 204
+    assert send(host, "invite", ids=[str(c.id)]).status_code == 200
+    assert send(host, "invite", ids=[str(b.id)]).status_code == 200
+    child = {"for_minor": True, "consent": {"accepted": True, "text_version": "x"}}
+    assert client.post(base + "/speak/accept", headers=a.h, json=child).status_code in (409, 422)
+    for person in (a, b):
+        assert client.post(base + "/speak/accept", headers=person.h).status_code == 200
+    assert send(host, "start").json()["detail"]["code"] == "not_live"
+    assert client.post(base + "/start", headers=host.h).status_code == 200
+    assert send(host, "start").status_code == 200
+    assert set(state(host)["members"]) == {str(a.id), str(b.id)}  # who did not answer is left out
+
+    def muted():
+        return {x["user_id"]: x["muted"] for x in client.get(base + "/speakers", headers=host.h).json()}
+
+    # one voice at a time
+    assert send(a, "turn", candidate=str(a.id)).status_code == 403
+    assert send(host, "turn", candidate=str(c.id)).json()["detail"]["code"] == "contest_not_on_stage"
+    assert send(host, "turn", candidate=str(a.id)).status_code == 200
+    assert state(b)["turn"] == str(a.id) and muted() == {str(a.id): False, str(b.id): True}
+    assert send(host, "turn", candidate=str(b.id)).status_code == 200
+    assert muted() == {str(a.id): True, str(b.id): False} and state(host)["passed"] == [str(a.id), str(b.id)]
+    assert send(host, "finish").status_code == 200
+    assert state(host)["turn"] is None and muted() == {str(a.id): False, str(b.id): False}
+
+    # who left the stage of a private live can come back in to follow the end
+    assert client.delete(base + "/speak", headers=a.h).status_code == 204
+    assert join(client, a, rid).status_code == 200
+    assert send(host, "open").status_code == 200
+    assert send(a, "vote", candidate=str(b.id)).status_code == 403
+
+
+def test_at_most_eight_contestants(client):
+    host, *people = (member(client, f"Person {i} test") for i in range(10))
+    rid = recital(client, host, capacity=8)["id"]
+
+    def invite(ids):
+        return client.post(f"/recitals/{rid}/contest", headers=host.h, json={"action": "invite", "ids": ids})
+
+    ids = [str(x.id) for x in people]
+    assert invite(ids[:8]).status_code == 200
+    assert invite(ids[8:]).json()["detail"]["code"] == "contest_full"
