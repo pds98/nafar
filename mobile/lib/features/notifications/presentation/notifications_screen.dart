@@ -24,6 +24,7 @@ String notificationText(BuildContext context, AppNotification n) {
       n.params['live'] == true ? l10n.notifReminderRecitalLive(title) : l10n.notifReminderRecital(title),
     'reminder_event' when n.p('dhikr_id').isNotEmpty => switch (n.p('step')) {
         'launched' => l10n.notifDhikrLaunched(title),
+        'full' => l10n.notifDhikrFull(title),
         'closed' => l10n.notifDhikrClosed(n.p('host_name'), title),
         'voice' => l10n.notifDhikrVoice(n.p('host_name'), title),
         _ => n.params['complete'] == true ? l10n.notifDhikrAllDone(title) : l10n.notifDhikrDone(n.p('member'), title),

@@ -15,21 +15,23 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/mushaf.dart';
-import '../../../core/models/watch.dart' show Person;
+import '../../../core/models/watch.dart' show Person, initialsOf;
 import '../../../core/router/routes.dart';
+import '../../../core/theme/tokens.dart';
 import '../../mushaf/data/mushaf_repository.dart';
-import '../../watch/presentation/quick_profile.dart';
 import '../../watch/presentation/share_invite.dart';
 import '../application/solo_beads.dart';
 import '../data/learn_models.dart' as learn show Formula;
 
 import 'buzz_stub.dart' if (dart.library.js_interop) 'buzz_web.dart';
 
+part 'dhikr_board.dart';
+part 'dhikr_compose.dart';
+part 'dhikr_look.dart';
 part 'reading.dart';
 
 typedef _Map = Map<String, dynamic>;
 const _green = Color(0xff094934);
-const _gold = Color(0xffe6be72);
 
 String _state(AppLocalizations l, Object? phase) => switch (phase) {
   'waiting' => l.dhikrWaiting,
@@ -37,24 +39,12 @@ String _state(AppLocalizations l, Object? phase) => switch (phase) {
   _ => l.dhikrClosed,
 };
 
-/// The Arabic of the usual invocations (dhikr, not Quranic text: the basmala is left as typed).
-const _arabic = <String, String>{
-  'Astaghfirullah': learn.Formula.istighfar,
-  'Subhanallah': learn.Formula.subhanallah,
-  'Alhamdulillah': learn.Formula.alhamdulillah,
-  'Allahu akbar': learn.Formula.takbir,
-};
-
-bool _needsProfile(Object e) =>
-    e is DioException && const {'connect_profile_required', 'rules_outdated'}.contains(ApiException.from(e).code);
-
 void _notice(BuildContext context, Object e) {
   final message = e is DioException && e.response != null ? ApiException.from(e) : null;
   final l = context.l10n;
   // The server explains a refused step in French only.
   final french = Localizations.localeOf(context).languageCode == 'fr';
   final text = switch (message?.code) {
-    'connect_profile_required' => l.dhikrErrProfile,
     'invalid_step' => french ? message!.message : l.dhikrErrStep,
     _ => l.dhikrErrAction,
   };
@@ -82,6 +72,19 @@ Future<String?> _prompt(BuildContext context, String label, {int limit = 90, Str
       ],
     ),
   );
+}
+
+/// Creates or joins a group. No profile is asked: an account made with a phone may simply have no name
+/// yet, and only then is a first name asked, once. Null when the person gives up.
+Future<_Map?> _named(BuildContext context, Dio dio, String path, _Map data) async {
+  try {
+    return (await dio.post<_Map>(path, data: data)).data;
+  } on DioException catch (e) {
+    if (e.response == null || ApiException.from(e).code != 'name_needed' || !context.mounted) rethrow;
+    final name = await _prompt(context, context.l10n.dhikrFirstName, limit: 80);
+    if (name == null || name.isEmpty) return null;
+    return (await dio.post<_Map>(path, data: <String, dynamic>{...data, 'my_name': name})).data;
+  }
 }
 
 Future<void> openDhikrCircle(BuildContext context, String id) async {
@@ -114,7 +117,7 @@ class DhikrScreen extends ConsumerStatefulWidget {
 class _DhikrScreenState extends ConsumerState<DhikrScreen> {
   List<_Map> groups = <_Map>[];
   bool loading = false;
-  bool noProfile = false, failed = false;
+  bool failed = false;
 
   @override
   void initState() {
@@ -128,19 +131,17 @@ class _DhikrScreenState extends ConsumerState<DhikrScreen> {
       if (mounted)
         setState(() {
           groups = result.data!.cast<_Map>();
-          noProfile = failed = false;
+          failed = false;
         });
-    } on DioException catch (e) {
-      if (mounted)
-        setState(() {
-          noProfile = _needsProfile(e);
-          failed = !noProfile;
-        });
+    } on DioException {
+      if (mounted) setState(() => failed = true);
     }
   }
 
   Future<void> _open(String id) async {
-    await openDhikrCircle(context, id);
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => DhikrCircleScreen(id, quran: widget.quran)));
     if (mounted) await _list();
   }
 
@@ -159,15 +160,15 @@ class _DhikrScreenState extends ConsumerState<DhikrScreen> {
     );
   }
 
-  Future<void> _create(bool join) async {
-    if (noProfile) {
-      // Asked once: the name the others see, and the 18+ declaration.
-      if (!await showQuickProfile(context) || !mounted) return;
-      await _list();
-      if (!mounted) return;
-    }
+  Future<void> _compose() async {
+    final saved = await Navigator.of(context).push(MaterialPageRoute<_Map>(builder: (_) => const _Compose()));
+    if (mounted && saved != null) await _open(saved['id'] as String);
+  }
+
+  /// Joins from a pasted invitation, or makes a group from its name alone (Quran).
+  Future<void> _enter({required bool join}) async {
     final l = context.l10n;
-    final typed = await _prompt(context, join ? l.dhikrCodeAsk : l.dhikrNameAsk);
+    final typed = await _prompt(context, join ? l.dhikrJoinLink : l.dhikrNameAsk, limit: join ? 400 : 90);
     // The whole invitation can be pasted, link included.
     final value = join ? (_code.firstMatch(typed ?? '')?.group(0) ?? typed) : typed;
     if (!mounted || value == null || value.isEmpty) return;
@@ -177,13 +178,13 @@ class _DhikrScreenState extends ConsumerState<DhikrScreen> {
     }
     setState(() => loading = true);
     try {
-      final r = await ref
-          .read(dioProvider)
-          .post<_Map>(
-            join ? '/dhikr/$value' : '/dhikr',
-            data: join ? <String, dynamic>{'action': 'join'} : <String, dynamic>{'name': value},
-          );
-      if (mounted) await _open(r.data!['id'] as String);
+      final r = await _named(
+        context,
+        ref.read(dioProvider),
+        join ? '/dhikr/$value' : '/dhikr',
+        join ? <String, dynamic>{'action': 'join'} : <String, dynamic>{'name': value},
+      );
+      if (mounted && r != null) await _open(r['id'] as String);
     } on DioException catch (e) {
       if (mounted) _notice(context, e);
     } finally {
@@ -191,307 +192,216 @@ class _DhikrScreenState extends ConsumerState<DhikrScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.quran ? context.l10n.dhikrQuranTitle : context.l10n.dhikrTitle)),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: RefreshIndicator(
-          onRefresh: _list,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            children: <Widget>[
-              if (!widget.quran)
-                Card(
-                  color: _green,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.asset(
-                            'assets/nafar/misbaha.webp',
-                            height: 174,
-                            fit: BoxFit.contain,
-                            colorBlendMode: BlendMode.srcOver,
-                          ),
+  Widget _groupTile(_Map g) {
+    final l = context.l10n;
+    final mine = g['mine'] as int? ?? 0, counted = g['counted'] as int? ?? 0, left = mine - counted;
+    final active = g['phase'] == 'active' && mine > 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: NafarColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(g['id'] as String),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: <Widget>[
+                SizedBox.square(
+                  dimension: 46,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: <Widget>[
+                      Positioned.fill(
+                        child: CircularProgressIndicator(
+                          value: active ? counted / mine : (g['phase'] == 'closed' ? 1 : 0),
+                          strokeWidth: 4,
+                          color: NafarBrand.gold,
+                          backgroundColor: NafarBrand.sage,
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          context.l10n.dhikrMyPace,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 18),
-                        if (ref.watch(soloBeadsProvider) case final SoloBeads b when b.count < b.total) ...<Widget>[
-                          FilledButton(
-                            key: const Key('dhikr-resume'),
-                            onPressed: () => _alone(b),
-                            style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _green),
-                            child: Text(
-                              context.l10n.dhikrResume(b.label, b.count, b.total),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        FilledButton(
-                          onPressed: () async {
-                            final f = await _formula(context, const <String, dynamic>{'me': ''}, solo: true);
-                            if (!context.mounted || f == null) return;
-                            await _alone(SoloBeads(f.label, f.total, 0));
-                          },
-                          style: FilledButton.styleFrom(backgroundColor: _gold, foregroundColor: _green),
-                          child: Text(context.l10n.dhikrStartAlone),
-                        ),
-                      ],
-                    ),
+                      ),
+                      Icon(
+                        g['phase'] == 'closed' ? Icons.check : (active ? Icons.touch_app_outlined : Icons.group_outlined),
+                        size: 21,
+                        color: NafarBrand.emerald,
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 24),
-              Text(context.l10n.dhikrGroup, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text(
-                widget.quran
-                    ? context.l10n.dhikrGroupQuranHint
-                    : context.l10n.dhikrGroupHint,
-              ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: loading ? null : () => _create(false),
-                icon: const Icon(Icons.group_add_outlined),
-                label: Text(context.l10n.dhikrCreate),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: loading ? null : () => _create(true),
-                child: Text(context.l10n.dhikrJoinCode),
-              ),
-              if (noProfile)
-                TextButton(
-                  onPressed: () async {
-                    if (await showQuickProfile(context) && mounted) await _list();
-                  },
-                  child: Text(context.l10n.dhikrListProfile, textAlign: TextAlign.center),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        g['name'] as String,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: NafarColors.ink),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        active
+                            ? (left > 0 ? l.dhikrMineLeft(_num(left)) : l.dhikrMineDone)
+                            : l.dhikrMembers(_state(l, g['phase']), g['members'] as int? ?? 1),
+                        style: TextStyle(
+                          color: active && left > 0 ? NafarBrand.emerald : _muted,
+                          fontWeight: active && left > 0 ? FontWeight.w700 : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              if (failed)
-                TextButton(
-                  onPressed: _list,
-                  child: Text(context.l10n.dhikrListError, textAlign: TextAlign.center),
+                const Icon(Icons.chevron_right, color: _muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Counting alone, over the picture of the beads.
+  Widget _hero() {
+    final l = context.l10n;
+    const white = TextStyle(color: Colors.white);
+    final gold = FilledButton.styleFrom(backgroundColor: NafarBrand.goldLight, foregroundColor: NafarBrand.emerald);
+    return _Velvet(
+      dim: .12,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 6, 20, 26),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Navigator.of(context).canPop()
+                    ? const BackButton(color: Colors.white)
+                    : const SizedBox(height: 48),
+              ),
+              const SizedBox(height: 70),
+              Semantics(
+                header: true,
+                child: Text(
+                  l.dhikrTitle,
+                  style: white.copyWith(
+                    fontFamily: NafarTypography.displayFamily,
+                    fontSize: 38,
+                    height: 1.05,
+                    fontWeight: FontWeight.w700,
+                    shadows: const <Shadow>[Shadow(blurRadius: 12)],
+                  ),
                 ),
-              for (final g in groups)
-                ListTile(
-                  title: Text(g['name'] as String),
-                  subtitle: Text(_state(context.l10n, g['phase'])),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(g['id'] as String),
+              ),
+              const SizedBox(height: 6),
+              Text(l.dhikrMyPace, style: white.copyWith(fontSize: 16)),
+              const SizedBox(height: 20),
+              if (ref.watch(soloBeadsProvider) case final SoloBeads b when b.count < b.total) ...<Widget>[
+                FilledButton(
+                  key: const Key('dhikr-resume'),
+                  onPressed: () => _alone(b),
+                  style: gold,
+                  child: Text(l.dhikrResume(b.label, b.count, b.total), textAlign: TextAlign.center),
                 ),
+                const SizedBox(height: 10),
+              ],
+              FilledButton(
+                onPressed: () async {
+                  final f = await _pickAlone(context);
+                  if (mounted && f != null) await _alone(SoloBeads(f.label, f.total, 0));
+                },
+                style: gold,
+                child: Text(l.dhikrStartAlone),
+              ),
             ],
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Scaffold(
+      appBar: widget.quran ? AppBar(title: Text(l.dhikrQuranTitle)) : null,
+      body: RefreshIndicator(
+        onRefresh: _list,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 28),
+          children: <Widget>[
+            if (!widget.quran) _hero(),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      const SizedBox(height: 8),
+                      _Heading(l.dhikrGroup, hint: widget.quran ? l.dhikrGroupQuranHint : l.dhikrGroupPitch),
+                      FilledButton.icon(
+                        key: const Key('dhikr-create'),
+                        onPressed: loading ? null : () => widget.quran ? _enter(join: false) : _compose(),
+                        icon: const Icon(Icons.group_add_outlined),
+                        label: Text(l.dhikrCreate),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: loading ? null : () => _enter(join: true),
+                        child: Text(l.dhikrJoinCode),
+                      ),
+                      const SizedBox(height: 18),
+                      if (failed)
+                        TextButton(
+                          onPressed: _list,
+                          child: Text(l.dhikrListError, textAlign: TextAlign.center),
+                        ),
+                      for (final g in groups) _groupTile(g),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-Map<String, int> dhikrShares(int total, Iterable<String> selected, int row) {
-  final ids = selected.toSet().toList();
-  if (ids.isEmpty || total < ids.length || total > 1000000) return <String, int>{};
-  final base = total ~/ ids.length, extra = total % ids.length;
-  return <String, int>{
-    for (var i = 0; i < ids.length; i++) ids[i]: base + ((i - row) % ids.length < extra ? 1 : 0),
-  };
-}
-
-String _division(AppLocalizations l, int total, int n) {
-  if (n == 0) return l.dhikrPickPeople;
-  if (total < n || total > 1000000)
-    return l.dhikrTooFew;
-  final base = total ~/ n, extra = total % n;
-  return extra == 0
-      ? l.dhikrEven(total, n, base)
-      : '$total ÷ $n · $extra × ${base + 1} + ${n - extra} × $base';
-}
-
+/// A shared reading being prepared (Quran groups made here before they had their own page).
 class _Plan {
-  _Plan(this.label, this.total, this.ids, {this.unit = 'dhikr', this.first = 1, this.everyone = false});
-  final bool everyone;
+  _Plan(this.label, this.total, this.ids, {required this.unit, required this.first});
   final String unit;
   final int first;
   final String label;
   final int total;
   final List<String> ids;
   _Map get json => <String, dynamic>{'label': label, 'total': total, 'people': ids, 'unit': unit, 'first': first};
-  _Plan resolve(_Map people) => everyone ? _Plan(label, total, people.keys.toList(), everyone: true) : this;
-  String preview(AppLocalizations l, _Map people, int row) {
-    if (unit == 'dhikr') {
-      final parts = dhikrShares(total, ids, row);
-      return <String>[
-        _division(l, total, ids.length),
-        for (final e in parts.entries) '${people[e.key]} · ${l.dhikrTimes(e.value)}',
-      ].join('\n');
-    }
-    return List<String>.generate(ids.length, (j) {
-      final n = total ~/ ids.length + ((j - row) % ids.length < total % ids.length ? 1 : 0);
-      final a = (first + j * (total ~/ ids.length) + math.min(j, total % ids.length)).toInt();
-      return '${people[ids[j]]} · ${rangeText(unit, a, n)}';
-    }).join('   /   ');
+  String preview(_Map people) {
+    final base = total ~/ ids.length, extra = total % ids.length;
+    return <String>[
+      for (final (j, id) in ids.indexed)
+        '${people[id]} · ${rangeText(unit, first + j * base + math.min(j, extra), base + (j < extra ? 1 : 0))}',
+    ].join('   /   ');
   }
-}
-
-Future<_Plan?> _formula(BuildContext context, _Map people, {bool solo = false, int row = 0, _Plan? initial}) {
-  final l = context.l10n;
-  const other = '…';
-  final chosen = initial?.ids.toSet() ?? people.keys.toSet();
-  var label = initial?.label ?? 'Astaghfirullah';
-  var total = initial?.total ?? 100;
-  const suggestions = <String>[
-    'Astaghfirullah',
-    'Bismillahir Rahmanir Rahim',
-    'La ilaha illallah',
-    'Subhanallah',
-    'Alhamdulillah',
-    'Allahu akbar',
-  ];
-  final preset = suggestions.contains(label) ? label : other;
-  var custom = preset == other;
-  return showDialog<_Plan>(
-    context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, redraw) {
-        final parts = dhikrShares(total, people.keys.where(chosen.contains), row);
-        return AlertDialog(
-          title: Text(solo ? l.dhikrMine : l.dhikrNewFormula),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              DropdownButtonFormField<String>(
-                initialValue: preset,
-                isExpanded: true,
-                items: <DropdownMenuItem<String>>[
-                  for (final s in [...suggestions, other])
-                    DropdownMenuItem(
-                      value: s,
-                      child: Text(s == other ? l.dhikrOther : s, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (v) => redraw(() {
-                  custom = v == other;
-                  label = custom ? '' : v!;
-                }),
-              ),
-              if (custom)
-                TextFormField(
-                  key: const ValueKey<String>('custom'),
-                  initialValue: label,
-                  maxLength: 140,
-                  decoration: InputDecoration(labelText: l.dhikrInvocation),
-                  onChanged: (v) => redraw(() => label = v.trim()),
-                ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const ValueKey<String>('total'),
-                initialValue: total.toString(),
-                keyboardType: TextInputType.number,
-                inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(labelText: l.dhikrTotal),
-                onChanged: (v) => redraw(() => total = int.tryParse(v) ?? 0),
-              ),
-              if (!solo) ...<Widget>[
-                const SizedBox(height: 12),
-                Text(l.dhikrHowMany),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    IconButton.filledTonal(
-                      key: const Key('dhikr-fewer'),
-                      onPressed: chosen.length < 2 ? null : () => redraw(() => chosen.remove(people.keys.lastWhere(chosen.contains))),
-                      icon: const Icon(Icons.remove),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        '${chosen.length}',
-                        key: const Key('dhikr-people'),
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    IconButton.filledTonal(
-                      key: const Key('dhikr-more'),
-                      onPressed: chosen.length == people.length
-                          ? null
-                          : () => redraw(() => chosen.add(people.keys.firstWhere((k) => !chosen.contains(k)))),
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
-                ),
-                Text(l.dhikrPeopleOf(chosen.length, people.length)),
-                Text(_division(l, total, chosen.length), style: const TextStyle(fontWeight: FontWeight.bold)),
-                if (chosen.length == people.length)
-                  Text(l.dhikrEveryoneHint),
-                TextButton(
-                  onPressed: () => redraw(() {
-                    if (chosen.isEmpty) {
-                      chosen.addAll(people.keys);
-                    } else {
-                      chosen.clear();
-                    }
-                  }),
-                  child: Text(chosen.isEmpty ? l.dhikrAll : l.dhikrNone),
-                ),
-                for (final m in people.entries)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(m.value as String),
-                    subtitle: parts.containsKey(m.key) ? Text(l.dhikrTimes(parts[m.key]!)) : null,
-                    value: chosen.contains(m.key),
-                    onChanged: (v) => redraw(() {
-                      if (v == true) {
-                        chosen.add(m.key);
-                      } else {
-                        chosen.remove(m.key);
-                      }
-                    }),
-                  ),
-              ],
-              if (solo && (total < chosen.length || total > 1000000))
-                Text(l.dhikrLimit),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(onPressed: () => Navigator.pop(c), child: Text(context.l10n.cancel)),
-            FilledButton(
-              onPressed: label.isEmpty || chosen.isEmpty || total < chosen.length || total > 1000000
-                  ? null
-                  : () => Navigator.pop(
-                      c,
-                      _Plan(
-                        label,
-                        total,
-                        people.keys.where(chosen.contains).toList(),
-                        everyone: !solo && chosen.length == people.length,
-                      ),
-                    ),
-              child: Text(solo ? l.dhikrStart : l.dhikrSplit),
-            ),
-          ],
-        );
-      },
-    ),
-  );
 }
 
 /// One group: invitations, shares, confirmations, then the closing words. Someone invited who has not
 /// joined yet sees the door first.
 class DhikrCircleScreen extends ConsumerStatefulWidget {
-  const DhikrCircleScreen(this.id, {super.key});
+  const DhikrCircleScreen(this.id, {super.key, this.quran = false});
   final String id;
+
+  /// Opened from "Coran en groupe": an empty group is there to share a reading.
+  final bool quran;
   @override
   ConsumerState<DhikrCircleScreen> createState() => _DhikrCircleScreenState();
 }
@@ -539,8 +449,8 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
         failed = false;
       });
     } on DioException catch (e) {
-      if (mounted && group == null && (_needsProfile(e) || e.response?.statusCode == 404)) {
-        await _knock(_needsProfile(e));
+      if (mounted && group == null && e.response?.statusCode == 404) {
+        await _knock();
         return;
       }
       if (mounted && revision == stamp) setState(() => failed = true);
@@ -549,19 +459,9 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     }
   }
 
-  bool asked = false;
-
   /// Not a member yet: who invites, to what, and one button to join.
-  Future<void> _knock(bool profile) async {
+  Future<void> _knock() async {
     if (door != null) return;
-    if (profile) {
-      if (asked) return;
-      asked = true;
-      if (!await showQuickProfile(context) || !mounted) {
-        if (mounted) setState(() => failed = true);
-        return;
-      }
-    }
     try {
       final r = await ref.read(dioProvider).get<_Map>('$path/door');
       if (mounted) setState(() => door = r.data);
@@ -570,8 +470,12 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     }
   }
 
+  void _show(_Map saved) => setState(() {
+    group = saved;
+    failed = false;
+  });
+
   Future<void> _retry() async {
-    asked = false;
     setState(() => failed = false);
     await _load();
   }
@@ -603,53 +507,15 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     if (n != null && n > 0) messenger.showSnackBar(SnackBar(content: Text(l.inviteSent(n))));
   }
 
-  Widget _door(_Map d) {
-    final l = context.l10n;
-    final open = d['phase'] == 'waiting';
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Image.asset('assets/nafar/misbaha.webp', height: 170, fit: BoxFit.contain),
-              const SizedBox(height: 20),
-              Text(
-                d['name'] as String,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(l.dhikrDoor(d['host'] as String), textAlign: TextAlign.center),
-              const SizedBox(height: 8),
-              Text(open ? l.dhikrDoorHint : l.dhikrDoorShut, textAlign: TextAlign.center),
-              const SizedBox(height: 24),
-              if (open)
-                FilledButton(
-                  key: const Key('dhikr-join'),
-                  onPressed: pending ? null : () => _edit('join'),
-                  child: Text(l.dhikrJoin),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _edit(String action, [_Map? more]) async {
     if (pending) return;
     revision++;
     setState(() => pending = true);
     try {
-      final result = await ref
-          .read(dioProvider)
-          .post<_Map>(path, data: <String, dynamic>{'action': action, ...?more});
-      if (mounted)
+      final result = await _named(context, ref.read(dioProvider), path, <String, dynamic>{'action': action, ...?more});
+      if (mounted && result != null)
         setState(() {
-          group = result.data;
+          group = result;
           failed = false;
         });
     } on DioException catch (e) {
@@ -659,23 +525,40 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     }
   }
 
-  Future<void> _count(_Map task, int start, int total) async {
-    final dio = ref.read(dioProvider);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _Beads(
-          label: task['label'] as String,
-          total: total,
-          start: start,
-          save: (count) async {
-            await dio.post<Object?>(
-              path,
-              data: <String, dynamic>{'action': 'count', 'index': task['index'], 'count': count},
-            );
-          },
+  /// Opens the beads, then the next dhikr of the share, until all is said or the person goes back.
+  Future<void> _count(_Map task) async {
+    final dio = ref.read(dioProvider), me = group!['me'] as String;
+    int goal(_Map t) => (t['shares'] as _Map)[me] as int? ?? 0;
+    int count(_Map t) => (t['counts'] as _Map)[me] as int? ?? 0;
+    var left = <_Map>[
+      task,
+      for (final t in (group!['tasks'] as List<dynamic>).cast<_Map>())
+        if (t['index'] != task['index'] && count(t) < goal(t)) t,
+    ];
+    while (left.isNotEmpty && mounted) {
+      final t = left.first;
+      left = left.sublist(1);
+      final l = context.l10n;
+      final on = await Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (_) => _Beads(
+            label: t['label'] as String,
+            total: goal(t),
+            start: count(t),
+            then: left.isEmpty ? l.dhikrDone : l.dhikrNext(left.first['label'] as String),
+            save: (n) async {
+              await dio.post<Object?>(path, data: <String, dynamic>{'action': 'count', 'index': t['index'], 'count': n});
+            },
+          ),
         ),
-      ),
-    );
+      );
+      if (!mounted) return;
+      if (on != true) break;
+      if (left.isEmpty) {
+        await _edit('done');
+        return;
+      }
+    }
     if (mounted) await _load();
   }
 
@@ -733,52 +616,36 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final g = group;
-    if (g == null)
-      return Scaffold(
-        appBar: AppBar(),
-        body: door != null
-            ? _door(door!)
-            : Center(
-                child: failed
-                    ? TextButton(onPressed: _retry, child: Text(context.l10n.retry))
-                    : const CircularProgressIndicator(),
-              ),
-      );
-    final l = context.l10n;
-    final invited = g['invited'] as _Map? ?? const <String, dynamic>{};
-    final me = g['me'] as String;
-    final owner = g['owner'] == me;
-    final people = g['members'] as _Map;
-    final resolved = plans.map((p) => p.resolve(people)).toList();
-    final invalid = resolved.any((p) => p.ids.length > p.total);
-    final tasks = (g['tasks'] as List<dynamic>).cast<_Map>();
-    final done = (g['done'] as List<dynamic>).cast<String>();
-    final phase = g['phase'];
-    final assigned = <String>{for (final t in tasks) ...(t['shares'] as _Map).keys};
-    final mine = tasks.where((t) => (t['shares'] as _Map).containsKey(me)).toList();
-    final ready = mine.isNotEmpty && mine.every((t) => (t['counts'] as _Map)[me] == (t['shares'] as _Map)[me]);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(g['name'] as String),
-        actions: <Widget>[IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: l.dhikrRefresh)],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: ListView(
-            padding: const EdgeInsets.all(18),
-            children: <Widget>[
-              Text(l.dhikrMembers(_state(l, phase), people.length), style: Theme.of(context).textTheme.titleLarge),
+  List<Widget> _invitations(_Map g) => <Widget>[
+    FilledButton.icon(
+      key: const Key('dhikr-invite'),
+      icon: const Icon(Icons.person_add_alt),
+      label: Text(context.l10n.dhikrInviteName),
+      onPressed: pending ? null : () => _invite(g['invited'] as _Map? ?? const <String, dynamic>{}),
+    ),
+    const SizedBox(height: 8),
+    OutlinedButton.icon(
+      icon: const Icon(Icons.share_outlined),
+      label: Text(context.l10n.dhikrInviteLink),
+      onPressed: () => shareText(context, <String?>[
+        "NAFAR · ${g['name']}",
+        appLink(Routes.dhikrCircle(widget.id)),
+        context.l10n.dhikrSharePath,
+        widget.id,
+      ]),
+    ),
+  ];
+
+  List<Widget> _challenge(_Map g, bool mine) {
+    final l = context.l10n, phase = g['phase'];
+    return <Widget>[
               if (g['challenge'] != null && (phase == 'active' || phase == 'closed'))
                 Card(
                   child: ExpansionTile(
                     title: Text(l.dhikrChallenge),
                     subtitle: Text(l.dhikrChallengeHint),
                     children: [
-                      if (g['participating'] == true || (phase == 'active' && mine.isNotEmpty))
+                      if (g['participating'] == true || (phase == 'active' && mine))
                         SwitchListTile(
                           title: Text(l.dhikrShareScore),
                           subtitle: Text(l.dhikrShareScoreHint),
@@ -797,6 +664,118 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                     ],
                   ),
                 ),
+    ];
+  }
+
+  List<Widget> _confirmMine(bool ready, bool sent) {
+    final l = context.l10n;
+    return <Widget>[
+                FilledButton(
+                  onPressed: !ready || sent || pending ? null : () => _edit('done'),
+                  child: Text(sent ? l.dhikrDoneSent : l.dhikrDone),
+                ),
+              // Own beads, a printed Quran: no need to count again in the app.
+              if (!ready && !sent)
+                TextButton(
+                  key: const Key('dhikr-elsewhere'),
+                  onPressed: pending
+                      ? null
+                      : () async {
+                          if (await _confirm(context, l.dhikrElsewhereAsk, l.dhikrDone) && mounted) {
+                            await _edit('done', <String, dynamic>{'anyway': true});
+                          }
+                        },
+                  child: Text(l.dhikrElsewhere),
+                ),
+    ];
+  }
+
+  List<Widget> _closing(_Map g, Set<String> assigned, List<String> done) {
+    final l = context.l10n, people = g['members'] as _Map;
+    return <Widget>[
+                if (assigned.every(done.contains))
+                  FilledButton(onPressed: pending ? null : _close, child: Text(l.dhikrClose))
+                else
+                  TextButton(
+                    key: const Key('dhikr-close-anyway'),
+                    onPressed: pending
+                        ? null
+                        : () async {
+                            final missing = assigned.where((u) => !done.contains(u)).map((u) => people[u]).join(', ');
+                            if (await _confirm(context, l.dhikrCloseAnywayAsk(missing), l.dhikrCloseAnyway) && mounted) {
+                              await _close(anyway: true);
+                            }
+                          },
+                    child: Text(l.dhikrCloseAnyway),
+                  ),
+    ];
+  }
+
+  List<Widget> _voiceButtons(_Map g) {
+    final l = context.l10n, owner = g['owner'] == g['me'];
+    return <Widget>[
+                if (g['voice'] == true)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.volume_up),
+                    onPressed: _listen,
+                    label: Text(l.dhikrVoicePlay),
+                  ),
+                if (owner && g['voice'] != true)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.mic_none),
+                    label: Text(l.dhikrVoiceAdd),
+                    onPressed: pending ? null : _voice,
+                  ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = group;
+    if (g == null)
+      return Scaffold(
+        appBar: door != null ? null : AppBar(),
+        body: door != null
+            ? _door(door!)
+            : Center(
+                child: failed
+                    ? TextButton(onPressed: _retry, child: Text(context.l10n.retry))
+                    : const CircularProgressIndicator(),
+              ),
+      );
+    if (g['kind'] != 'quran' &&
+        !(widget.quran && g['phase'] == 'waiting' && (g['plan'] as List<dynamic>? ?? const <dynamic>[]).isEmpty)) {
+      return _board(g);
+    }
+    return _shared(g);
+  }
+
+  /// A shared reading of the Quran.
+  Widget _shared(_Map g) {
+    final l = context.l10n;
+    final invited = g['invited'] as _Map? ?? const <String, dynamic>{};
+    final me = g['me'] as String;
+    final owner = g['owner'] == me;
+    final people = g['members'] as _Map;
+    final tasks = (g['tasks'] as List<dynamic>).cast<_Map>();
+    final done = (g['done'] as List<dynamic>).cast<String>();
+    final phase = g['phase'];
+    final assigned = <String>{for (final t in tasks) ...(t['shares'] as _Map).keys};
+    final mine = tasks.where((t) => (t['shares'] as _Map).containsKey(me)).toList();
+    final ready = mine.isNotEmpty && mine.every((t) => (t['counts'] as _Map)[me] == (t['shares'] as _Map)[me]);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(g['name'] as String),
+        actions: <Widget>[IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: l.dhikrRefresh)],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: ListView(
+            padding: const EdgeInsets.all(18),
+            children: <Widget>[
+              Text(l.dhikrMembers(_state(l, phase), people.length), style: Theme.of(context).textTheme.titleLarge),
+              ..._challenge(g, mine.isNotEmpty),
               if (failed) Text(l.dhikrStale),
               if (pending) const LinearProgressIndicator(),
               if (phase == 'waiting') ...<Widget>[
@@ -808,23 +787,7 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                     Text(l.dhikrInvitedList(invited.values.join(' · '))),
                     const SizedBox(height: 8),
                   ],
-                  FilledButton.icon(
-                    key: const Key('dhikr-invite'),
-                    icon: const Icon(Icons.person_add_alt),
-                    label: Text(l.dhikrInviteName),
-                    onPressed: pending ? null : () => _invite(invited),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.share_outlined),
-                    label: Text(l.dhikrInviteLink),
-                    onPressed: () => shareText(context, <String?>[
-                      "NAFAR · ${g['name']}",
-                      appLink(Routes.dhikrCircle(widget.id)),
-                      l.dhikrSharePath,
-                      widget.id,
-                    ]),
-                  ),
+                  ..._invitations(g),
                   const SizedBox(height: 8),
                   Text(l.dhikrPrivate),
                   SelectableText(widget.id),
@@ -832,24 +795,8 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                   for (var i = 0; i < plans.length; i++)
                     Card(
                       child: ListTile(
-                        title: Text('${resolved[i].label} · ${resolved[i].total}'),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(resolved[i].preview(l, people, i)),
-                            if (resolved[i].unit == 'dhikr')
-                              TextButton.icon(
-                                icon: const Icon(Icons.edit_outlined),
-                                label: Text(l.dhikrEdit),
-                                onPressed: pending
-                                    ? null
-                                    : () async {
-                                        final f = await _formula(context, people, row: i, initial: resolved[i]);
-                                        if (mounted && f != null) setState(() => plans[i] = f);
-                                      },
-                              ),
-                          ],
-                        ),
+                        title: Text('${plans[i].label} · ${plans[i].total}'),
+                        subtitle: Text(plans[i].preview(people)),
                         trailing: IconButton(
                           tooltip: l.dhikrRemove,
                           icon: const Icon(Icons.remove_circle_outline),
@@ -868,24 +815,12 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                               if (mounted && f != null) setState(() => plans.add(f));
                             },
                     ),
-                  if (plans.isEmpty || plans.first.unit == 'dhikr')
-                    OutlinedButton(
-                      onPressed: pending
-                          ? null
-                          : () async {
-                              final f = await _formula(context, people, row: plans.length);
-                              if (f != null && mounted) setState(() => plans.add(f));
-                            },
-                      child: Text(l.dhikrAddFormula),
-                    ),
-                  if (resolved.any((p) => p.everyone))
-                    Text(l.dhikrEveryoneNote),
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: pending || invalid || plans.isEmpty
+                    onPressed: pending || plans.isEmpty
                         ? null
                         : () => _edit('launch', <String, dynamic>{
-                            'formulas': resolved.map((p) => p.json).toList(),
+                            'formulas': plans.map((p) => p.json).toList(),
                             'roster': people.keys.toList(),
                           }),
                     child: Text(l.dhikrLaunch),
@@ -893,25 +828,8 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                 ] else
                   Text(l.dhikrPreparing),
               ],
-              for (final t in tasks) _task(t, owner, people, me, phase == 'active'),
-              if (phase == 'active' && mine.isNotEmpty)
-                FilledButton(
-                  onPressed: !ready || done.contains(me) || pending ? null : () => _edit('done'),
-                  child: Text(done.contains(me) ? l.dhikrDoneSent : l.dhikrDone),
-                ),
-              // Own beads, a printed Quran: no need to count again in the app.
-              if (phase == 'active' && mine.isNotEmpty && !ready && !done.contains(me))
-                TextButton(
-                  key: const Key('dhikr-elsewhere'),
-                  onPressed: pending
-                      ? null
-                      : () async {
-                          if (await _confirm(context, l.dhikrElsewhereAsk, l.dhikrDone) && mounted) {
-                            await _edit('done', <String, dynamic>{'anyway': true});
-                          }
-                        },
-                  child: Text(l.dhikrElsewhere),
-                ),
+              for (final t in tasks) _readingCard(t, owner, people, me, phase == 'active'),
+              if (phase == 'active' && mine.isNotEmpty) ..._confirmMine(ready, done.contains(me)),
               if (phase == 'active' && !owner && mine.isEmpty) Text(l.dhikrNoShare),
               if (owner && phase == 'active') ...<Widget>[
                 Text(l.dhikrConfirmations(done.length, assigned.length)),
@@ -920,37 +838,12 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
                     title: Text(people[uid] as String),
                     leading: Icon(done.contains(uid) ? Icons.check_circle : Icons.hourglass_empty),
                   ),
-                if (assigned.every(done.contains))
-                  FilledButton(onPressed: pending ? null : _close, child: Text(l.dhikrClose))
-                else
-                  TextButton(
-                    key: const Key('dhikr-close-anyway'),
-                    onPressed: pending
-                        ? null
-                        : () async {
-                            final missing = assigned.where((u) => !done.contains(u)).map((u) => people[u]).join(', ');
-                            if (await _confirm(context, l.dhikrCloseAnywayAsk(missing), l.dhikrCloseAnyway) && mounted) {
-                              await _close(anyway: true);
-                            }
-                          },
-                    child: Text(l.dhikrCloseAnyway),
-                  ),
+                ..._closing(g, assigned, done),
               ],
               if (phase == 'closed') ...<Widget>[
                 const SizedBox(height: 18),
                 Text(g['message'] as String, style: Theme.of(context).textTheme.titleLarge),
-                if (g['voice'] == true)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.volume_up),
-                    onPressed: _listen,
-                    label: Text(l.dhikrVoicePlay),
-                  ),
-                if (owner && g['voice'] != true)
-                  FilledButton.icon(
-                    icon: const Icon(Icons.mic_none),
-                    label: Text(l.dhikrVoiceAdd),
-                    onPressed: pending ? null : _voice,
-                  ),
+                ..._voiceButtons(g),
               ],
             ],
           ),
@@ -998,32 +891,6 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     );
   }
 
-  Widget _task(_Map t, bool owner, _Map people, String me, bool active) {
-    final shares = t['shares'] as _Map, counts = t['counts'] as _Map;
-    if (t['starts'] is _Map) return _readingCard(t, owner, people, me, active);
-    final goal = shares[me] as int? ?? 0;
-    final count = counts[me] as int? ?? 0;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Text(t['label'] as String, style: Theme.of(context).textTheme.titleMedium),
-            if (owner)
-              for (final uid in shares.keys) Text('${people[uid]} · ${counts[uid] ?? 0} / ${shares[uid]}'),
-            if (goal > 0) ...<Widget>[
-              Text(context.l10n.dhikrMyShare(goal, t['total'] as int)),
-              Text(context.l10n.dhikrLeft(goal - count)),
-              LinearProgressIndicator(value: count / goal),
-              if (active && count < goal)
-                FilledButton(onPressed: () => _count(t, count, goal), child: Text(context.l10n.dhikrOpenBeads)),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _RecordNote extends StatefulWidget {
@@ -1127,10 +994,13 @@ class _RecordNoteState extends State<_RecordNote> {
 }
 
 class _Beads extends StatefulWidget {
-  const _Beads({required this.label, required this.total, required this.start, this.save, this.keep});
+  const _Beads({required this.label, required this.total, required this.start, this.save, this.keep, this.then});
   final String label;
   final int total, start;
   final Future<void> Function(int)? save;
+
+  /// What comes once the goal is reached; pops with true.
+  final String? then;
 
   /// Told at each bead when counting alone.
   final void Function(int)? keep;
@@ -1224,7 +1094,7 @@ class _BeadsState extends State<_Beads> {
     }
   }
 
-  Future<void> leave() async {
+  Future<void> leave({bool on = false}) async {
     if (exiting || syncing) return;
     exiting = true;
     await sync();
@@ -1246,7 +1116,7 @@ class _BeadsState extends State<_Beads> {
         return;
       }
     }
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(on);
   }
 
   @override
@@ -1255,20 +1125,89 @@ class _BeadsState extends State<_Beads> {
     super.dispose();
   }
 
+  /// How the beads look and feel; none of it changes the count.
+  Future<void> _settings() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (c) => StatefulBuilder(
+      builder: (c, redraw) {
+        final l = c.l10n;
+        void set(VoidCallback change) {
+          setState(change);
+          redraw(() {});
+        }
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(l.dhikrSettings, style: Theme.of(c).textTheme.titleLarge),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final n in const <int>[33, 99, 100])
+                    _Choice(text: l.dhikrBeads(n), selected: beads == n, onSelected: (_) => set(() => beads = n)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.dhikrVibrate),
+                value: vibration,
+                onChanged: (v) => set(() => vibration = v),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l.dhikrCenter),
+                subtitle: Text(l.dhikrTurn),
+                trailing: const Icon(Icons.center_focus_strong_outlined),
+                onTap: () => set(() => yaw = 0),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final done = count == widget.total;
-    final arabic = _arabic[widget.label];
+    final arabic = _usual[widget.label];
     final reduced = MediaQuery.disableAnimationsOf(context);
-    return PopScope<void>(
+    return PopScope<Object?>(
       canPop: widget.save == null || count == confirmed,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) unawaited(leave());
       },
       child: Scaffold(
         backgroundColor: const Color(0xfffaf6eb),
-        appBar: AppBar(title: Text(l.dhikrMine)),
+        bottomNavigationBar: _Footer(
+          children: <Widget>[
+            if (done && widget.then != null)
+              FilledButton(
+                key: const Key('dhikr-then'),
+                onPressed: syncing ? null : () => leave(on: true),
+                child: Text(widget.then!),
+              )
+            else
+              FilledButton(onPressed: leave, child: Text(done ? l.dhikrFinish : l.dhikrBack)),
+          ],
+        ),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: Text(l.dhikrMine),
+          actions: <Widget>[
+            IconButton(tooltip: l.dhikrSettings, onPressed: _settings, icon: const Icon(Icons.tune)),
+          ],
+        ),
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -1288,17 +1227,7 @@ class _BeadsState extends State<_Beads> {
                       textDirection: TextDirection.rtl,
                       style: const TextStyle(fontFamily: 'Amiri Quran', fontSize: 28, height: 1.9, color: _green),
                     ),
-                  const SizedBox(height: 18),
-                  SegmentedButton<int>(
-                    segments: [
-                      ButtonSegment<int>(value: 33, label: Text(l.dhikrBeads(33))),
-                      const ButtonSegment<int>(value: 99, label: Text('99')),
-                      const ButtonSegment<int>(value: 100, label: Text('100')),
-                    ],
-                    selected: {beads},
-                    onSelectionChanged: (v) => setState(() => beads = v.first),
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 26),
                   Semantics(
                     label: l.dhikrBeadsLabel,
                     value: '$count / ${widget.total}',
@@ -1372,29 +1301,28 @@ class _BeadsState extends State<_Beads> {
                       ),
                     ),
                   ),
-                  Text(
-                    done ? l.dhikrReached : l.dhikrPull,
-                    style: const TextStyle(color: _green, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(done ? Icons.check_circle : Icons.swipe_down_outlined, color: _green, size: 22),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          done ? l.dhikrReached : l.dhikrPull,
+                          style: const TextStyle(color: _green, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
                   ),
                   TextButton.icon(
                     onPressed: () => setState(() => zoom = !zoom),
                     icon: Icon(zoom ? Icons.zoom_out : Icons.zoom_in),
                     label: Text(zoom ? l.dhikrZoomOut : l.dhikrZoomIn),
                   ),
-                  if (!zoom) Text(l.dhikrTurn, style: const TextStyle(color: _green)),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(l.dhikrVibrate, style: const TextStyle(color: _green)),
-                      Switch(value: vibration, onChanged: (v) => setState(() => vibration = v)),
-                      TextButton(onPressed: () => setState(() => yaw = 0), child: Text(l.dhikrCenter)),
-                    ],
-                  ),
                   if (failed) TextButton(onPressed: sync, child: Text(l.dhikrOffline)),
                   if (widget.save != null && !failed)
-                    Text(l.dhikrSaved(confirmed), style: const TextStyle(color: _green)),
-                  const SizedBox(height: 14),
-                  FilledButton(onPressed: leave, child: Text(done ? l.dhikrFinish : l.dhikrBack)),
+                    Text(l.dhikrSaved(confirmed), style: const TextStyle(color: _muted, fontSize: 13)),
                 ],
               ),
             ),

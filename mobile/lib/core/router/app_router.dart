@@ -366,7 +366,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                           GoRoute(
                             path: ':circleId',
                             parentNavigatorKey: rootKey,
-                            builder: (_, state) => DhikrCircleScreen(state.pathParameters['circleId']!),
+                            // Keyed: a notification may open another group from this page.
+                            builder: (_, state) => DhikrCircleScreen(
+                              state.pathParameters['circleId']!,
+                              key: ValueKey<String>(state.pathParameters['circleId']!),
+                            ),
                           ),
                         ],
                       ),

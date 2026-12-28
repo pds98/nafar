@@ -14,12 +14,13 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import ratelimit
-from app.api.connect import _profile
+from app.api.connect import banned_from_community
 from app.api.deps import Principal, current_principal
 from app.api.recitals import OPEN, STALE_AFTER
 from app.api.recitals import _out as recital_out
 from app.api.watch import _clips_out, _creator_out
 from app.db import get_db
+from app.errors import DomainError
 from app.models import (
     Clip,
     ClipStatus,
@@ -135,7 +136,8 @@ def search(request: Request, q: str = Query(min_length=1, max_length=120), p: Pr
 def people(q: str = Query(min_length=2, max_length=80), p: Principal = Depends(current_principal),
            db: Session = Depends(get_db)):
     """Members of the community by name, to invite them. Only the name and the city: never a phone."""
-    _profile(db, p)
+    if banned_from_community(db, p):
+        raise DomainError(403, "connect_banned", "Your access to the community is suspended")
     ratelimit.hit("people_search", str(p.id), limit=60, window_s=60)
     terms = [t for t in s.normalize(q).split() if t]
     if not terms:
