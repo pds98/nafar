@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app import ratelimit
 from app.api import recitals as live
-from app.api.connect import _profile, banned_from_community
+from app.api.connect import banned_from_community
 from app.api.deps import Principal, current_principal
 from app.db import Base, get_db
 from app.errors import DomainError, conflict, forbidden, not_found
@@ -26,6 +26,7 @@ from app.models import (
     RecitalStatus,
     SpeakRequest,
     SpeakStatus,
+    User,
     utcnow,
 )
 from app.services.notify import notify, notify_many
@@ -230,8 +231,20 @@ def change(rid: uuid.UUID, data: ContestAction, p: Principal = Depends(current_p
     return {"ok": True}
 
 
+class PlanItem(BaseModel):
+    """One dhikr of the group. `people`: exactly these; else `n` people, picked to even out the work;
+    else everyone, including those who join later."""
+    label: str = Field(min_length=1, max_length=140)
+    total: int = Field(ge=1, le=1000000)
+    n: int | None = Field(default=None, ge=1, le=500)
+    people: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=500)
+
+
 class CircleName(BaseModel):
     name: str = Field(min_length=1, max_length=90)
+    my_name: str = Field(default="", max_length=80)
+    size: int | None = Field(default=None, ge=1, le=500)  # how many people are expected, organizer included
+    plan: list[PlanItem] = Field(default_factory=list, max_length=40)
 
 
 class Formula(BaseModel):
@@ -244,7 +257,9 @@ class Formula(BaseModel):
 
 class EditCircle(BaseModel):
     roster: list[uuid.UUID] | None = Field(default=None, max_length=500)
-    action: Literal["join", "invite", "launch", "count", "done", "close", "rank_in", "rank_out"]
+    action: Literal["join", "invite", "plan", "launch", "count", "done", "close", "rank_in", "rank_out"]
+    size: int | None = Field(default=None, ge=1, le=500)
+    plan: list[PlanItem] = Field(default_factory=list, max_length=40)
     ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     # done: my share was counted elsewhere (own beads, printed Quran). close: despite missing confirmations.
     anyway: bool = False
@@ -252,6 +267,61 @@ class EditCircle(BaseModel):
     index: int = Field(default=0, ge=0)
     count: int = Field(default=0, ge=0)
     message: str = Field(default="", max_length=800)
+    my_name: str = Field(default="", max_length=80)  # join: only when the server answered name_needed
+
+
+def shares_of(total, ids, row=0):
+    """Exact division: the parts add up to the total and differ by one at most. `row` moves the extra
+    repetitions to other people from one dhikr to the next."""
+    q, rem = divmod(total, len(ids))
+    return {uid: q + int((j - row) % len(ids) < rem) for j, uid in enumerate(ids)}
+
+
+def _plan(items):
+    require(all(i.label.strip() for i in items), "Donnez un nom à chaque dhikr.")
+    return [{"label": i.label.strip(), "total": i.total, "n": i.n,
+             "people": [str(u) for u in dict.fromkeys(i.people)] if i.people else None} for i in items]
+
+
+def split(plan, members):
+    """Each dhikr divided on its own between its people: [{label, total, shares}]."""
+    out, load = [], dict.fromkeys(members, 0)
+    for i, item in enumerate(plan):
+        chosen = set(item["people"] or ()) & load.keys()
+        if not chosen:
+            n = min(item["n"] or len(load), len(load), item["total"])
+            chosen = set(sorted(load, key=load.get)[:n])
+        ids = [uid for uid in load if uid in chosen]
+        shares = shares_of(item["total"], ids, i)
+        for uid, share in shares.items():
+            load[uid] += share
+        out.append({"label": item["label"], "total": item["total"], "shares": shares})
+    return out
+
+
+def kind_of(b):
+    """Shared readings of the Quran made here before they had their own page keep their own screen."""
+    return "quran" if any("starts" in t for t in b["tasks"]) else "dhikr"
+
+
+def _allowed(db, p):
+    if banned_from_community(db, p):
+        raise DomainError(403, "connect_banned", "Your access to the community is suspended")
+
+
+def _my_name(db, p, given=""):
+    """The name the group sees: the community name when there is one, else the account's. No community
+    profile is asked. An account made with a phone may hold no real name: never show that, ask for one."""
+    profile = db.get(ConnectProfile, p.id)
+    if profile:
+        return profile.display_name
+    user = db.get(User, p.id)
+    if not any(c.isalpha() for c in user.full_name):
+        given = given.strip()
+        if not any(c.isalpha() for c in given):
+            raise conflict("name_needed", "Tell the group your first name")
+        user.full_name = given
+    return user.full_name
 
 
 def allocate(formulas, members):
@@ -264,10 +334,8 @@ def allocate(formulas, members):
             limit = {"juz": 30, "hizb": 60, "verse": 6236}[f.unit]
             require(len(formulas) == 1 and f.first + f.total - 1 <= limit,
                     "Choisissez une seule plage du Coran, dans les limites du texte Hafs.")
-        q, rem = divmod(f.total, len(ids))
         tasks.append({"index": i, "label": f.label.strip(), "total": f.total,
-                      "shares": {uid: q + int((j - i) % len(ids) < rem) for j, uid in enumerate(ids)},
-                      "counts": {}})
+                      "shares": shares_of(f.total, ids, i), "counts": {}})
         if f.unit != "dhikr":
             cursor = f.first
             starts = {}
@@ -280,7 +348,7 @@ def allocate(formulas, members):
 
 
 def _circle(db, cid, p, join=False, lock=False):
-    _profile(db, p)
+    _allowed(db, p)
     query = select(Gathering).where(Gathering.id == cid, Gathering.recital.is_(None))
     g = db.scalar(query.with_for_update() if lock else query)
     if not g or (not join and str(p.id) not in g.body["members"]):
@@ -307,11 +375,27 @@ def challenge(body):
     return rows
 
 
+def _board(b, owner):
+    """Who does what, for everyone in the group. How far each person is stays with the organizer; the
+    group's total is shown from three people on, when it no longer tells one person's count."""
+    if b["phase"] == "waiting":
+        waiting = [f"?{i}" for i in range(len(b["members"]) + 1, (b.get("size") or 0) + 1)]
+        return {"plan": b.get("plan", []), "split": split(b.get("plan", []), [*b["members"], *waiting])}
+    people = {uid for t in b["tasks"] for uid in t["shares"]}
+    out = {"split": [{k: t[k] for k in ("label", "total", "shares")} for t in b["tasks"]], "taking": len(people)}
+    if owner or len(people) > 2:
+        out.update(said=sum(sum(t["counts"].values()) for t in b["tasks"]), finished=len(b["done"]))
+    return out
+
+
 def _view(g, p):
     b = g.body
     info = {**b, "id": str(g.id), "me": str(p.id), "owner": str(g.owner)}
     info["participating"] = str(p.id) in info.pop("ranked", [])
     info["challenge"] = challenge(b)
+    info["kind"] = kind_of(b)
+    if info["kind"] == "dhikr":
+        info.update(_board(b, p.id == g.owner))
     invited = info.pop("invited", {})
     if p.id == g.owner:
         info["invited"] = invited
@@ -329,19 +413,25 @@ def _view(g, p):
 
 @router.get("/dhikr")
 def circles(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    _profile(db, p)
+    _allowed(db, p)
+    me = str(p.id)
     rows = db.scalars(select(Gathering).where(Gathering.recital.is_(None),
                       Gathering.body["members"].has_key(str(p.id))).order_by(Gathering.created.desc()))
-    return [{"id": str(g.id), "name": g.body["name"], "phase": g.body["phase"]} for g in rows]
+    return [{"id": str(g.id), "name": g.body["name"], "phase": g.body["phase"], "kind": kind_of(g.body),
+             "members": len(g.body["members"]), "mine": sum(t["shares"].get(me, 0) for t in g.body["tasks"]),
+             "counted": sum(t["counts"].get(me, 0) for t in g.body["tasks"])}
+            for g in rows]
 
 
 @router.post("/dhikr")
 def create_circle(data: CircleName, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    profile = _profile(db, p)
+    _allowed(db, p)
+    name = _my_name(db, p, data.my_name)
     ratelimit.hit("dhikr", str(p.id), 30, 3600)
     require(data.name.strip(), "Donnez un nom au groupe.")
     g = Gathering(owner=p.id, body={"name": data.name.strip(), "phase": "waiting",
-                                   "members": {str(p.id): profile.display_name}, "tasks": [], "done": []})
+                                   "size": data.size, "plan": _plan(data.plan),
+                                   "members": {str(p.id): name}, "tasks": [], "done": []})
     db.add(g)
     db.commit()
     return _view(g, p)
@@ -349,9 +439,17 @@ def create_circle(data: CircleName, p: Principal = Depends(current_principal), d
 
 @router.get("/dhikr/{cid}/door")
 def door(cid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """What someone holding the invitation sees before joining: never the members or their shares."""
+    """What someone holding the invitation sees before joining: never the members or their shares, only what
+    they would have to say themselves: `share`, for `size` people."""
     g = _circle(db, cid, p, join=True)
-    return {"name": g.body["name"], "host": g.body["members"].get(str(g.owner), ""), "phase": g.body["phase"]}
+    b, host = g.body, str(g.owner)
+    info = {"name": b["name"], "host": b["members"].get(host, ""), "phase": b["phase"]}
+    if b["phase"] == "waiting" and b.get("plan"):
+        size, me = max(b.get("size") or 0, len(b["members"]) + 1), "?"
+        ids = [*b["members"], me, *(f"?{i}" for i in range(len(b["members"]) + 2, size + 1))]
+        info.update(size=size, share=[{"label": t["label"], "total": t["total"], "people": len(t["shares"]),
+                                       "mine": t["shares"][me]} for t in split(b["plan"], ids) if me in t["shares"]])
+    return info
 
 
 def _tell_members(db, g, b, step, people):
@@ -373,11 +471,15 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
     g = _circle(db, cid, p, join=a == "join", lock=True)
     b = dict(g.body)
     owner = p.id == g.owner
-    if a in ("invite", "launch", "close") and not owner:
+    if a in ("invite", "plan", "launch", "close") and not owner:
         raise forbidden("Action réservée au responsable.")
     if a == "join":
         require(b["phase"] == "waiting" and len(b["members"]) < 500, "Les inscriptions sont fermées.")
-        b["members"] = {**b["members"], me: _profile(db, p).display_name}
+        new = me not in b["members"]
+        b["members"] = {**b["members"], me: _my_name(db, p, data.my_name)}
+        if new and len(b["members"]) == b.get("size"):  # everyone expected is in: the organizer can start
+            notify(db, g.owner, NotificationKind.REMINDER_EVENT, f"dhikr:{cid.hex}:full", {
+                "dhikr_id": str(cid), "title": b["name"], "step": "full"})
         b["invited"] = {uid: name for uid, name in b.get("invited", {}).items() if uid != me}
     elif a == "invite":
         require(b["phase"] == "waiting", "Les inscriptions sont fermées.")
@@ -390,12 +492,20 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
         b["invited"] = {**waiting, **{str(uid): name for uid, name in names.items()}}
         notify_many(db, list(names), NotificationKind.INVITATION, f"dhikr:{cid.hex}", {
             "invitation": "dhikr", "dhikr_id": str(cid), "title": b["name"], "host_name": b["members"][me]})
+    elif a == "plan":
+        require(b["phase"] == "waiting", "La répartition est déjà faite.")
+        require({str(u) for i in data.plan for u in i.people or ()} <= b["members"].keys(),
+                "Choisissez des membres du groupe.")
+        b.update(plan=_plan(data.plan), size=data.size)
     elif a == "launch":
-        require(b["phase"] == "waiting" and data.formulas, "Ajoutez au moins une formule.")
+        plan = b.get("plan", [])
+        require(b["phase"] == "waiting" and (data.formulas or plan), "Ajoutez au moins une formule.")
         if data.roster is not None:
             require({str(uid) for uid in data.roster} == set(b["members"]),
                     "La liste des membres a changé. Actualisez et vérifiez les parts avant de valider.")
-        b.update(phase="active", tasks=allocate(data.formulas, b["members"]), invited={})
+        tasks = allocate(data.formulas, b["members"]) if data.formulas else [
+            {**t, "index": i, "counts": {}} for i, t in enumerate(split(plan, b["members"]))]
+        b.update(phase="active", tasks=tasks, invited={})
         _tell_members(db, g, b, "launched", sorted({uid for t in b["tasks"] for uid in t["shares"]}))
     elif a in ("rank_in", "rank_out"):
         participants = set(b.get("ranked", []))

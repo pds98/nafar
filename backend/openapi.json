@@ -6615,7 +6615,7 @@
      "gatherings"
     ],
     "summary": "Door",
-    "description": "What someone holding the invitation sees before joining: never the members or their shares.",
+    "description": "What someone holding the invitation sees before joining: never the members or their shares, only what\nthey would have to say themselves: `share`, for `size` people.",
     "operationId": "door_dhikr__cid__door_get",
     "security": [
      {
@@ -18405,6 +18405,33 @@
       "maxLength": 90,
       "minLength": 1,
       "title": "Name"
+     },
+     "my_name": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "My Name",
+      "default": ""
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 500.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "plan": {
+      "items": {
+       "$ref": "#/components/schemas/PlanItem"
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Plan"
      }
     },
     "type": "object",
@@ -20701,6 +20728,7 @@
       "enum": [
        "join",
        "invite",
+       "plan",
        "launch",
        "count",
        "done",
@@ -20709,6 +20737,27 @@
        "rank_out"
       ],
       "title": "Action"
+     },
+     "size": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 500.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Size"
+     },
+     "plan": {
+      "items": {
+       "$ref": "#/components/schemas/PlanItem"
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Plan"
      },
      "ids": {
       "items": {
@@ -20748,6 +20797,12 @@
       "type": "string",
       "maxLength": 800,
       "title": "Message",
+      "default": ""
+     },
+     "my_name": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "My Name",
       "default": ""
      }
     },
@@ -23591,6 +23646,59 @@
     ],
     "title": "PersonOut",
     "description": "A member as others see them: name and city, never a phone number."
+   },
+   "PlanItem": {
+    "properties": {
+     "label": {
+      "type": "string",
+      "maxLength": 140,
+      "minLength": 1,
+      "title": "Label"
+     },
+     "total": {
+      "type": "integer",
+      "maximum": 1000000.0,
+      "minimum": 1.0,
+      "title": "Total"
+     },
+     "n": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 500.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N"
+     },
+     "people": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 500,
+        "minItems": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "People"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "total"
+    ],
+    "title": "PlanItem",
+    "description": "One dhikr of the group. `people`: exactly these; else `n` people, picked to even out the work;\nelse everyone, including those who join later."
    },
    "PlaybackIn": {
     "properties": {

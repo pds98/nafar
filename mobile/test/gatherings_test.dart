@@ -111,7 +111,24 @@ void main() {
     String phase = 'active',
     List<String> done = const <String>[],
     Map<String, dynamic>? invited,
+    int size = 3,
   }) => <String, dynamic>{
+    'kind': 'dhikr',
+    'size': size,
+    'plan': <dynamic>[
+      <String, dynamic>{'label': 'Astaghfirullah', 'total': 100, 'n': null, 'people': null},
+    ],
+    'split': <dynamic>[
+      <String, dynamic>{
+        'label': 'Astaghfirullah',
+        'total': 100,
+        'shares': phase == 'waiting'
+            ? dhikrSplit(const <DhikrItem>[DhikrItem('Astaghfirullah', 100)], <String>[
+                'h', 'a', 'b', for (var i = 4; i <= size; i++) '?$i', //
+              ]).single
+            : <String, dynamic>{'a': 50, 'b': 50},
+      },
+    ],
     'id': 'c',
     'me': me,
     'owner': 'h',
@@ -177,7 +194,8 @@ void main() {
     expect(find.textContaining('Pape'), findsOneWidget);
     await tester.tap(find.byKey(const Key('dhikr-join')));
     await tester.pumpAndSettle();
-    expect(find.text('Le responsable prépare la répartition.'), findsOneWidget);
+    expect(find.text('Ta part, si vous êtes 3'), findsOneWidget);
+    expect(find.text('100 ÷ 3 ='), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -191,6 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     final button = find.byKey(const Key('dhikr-elsewhere'));
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Annuler'));
@@ -215,7 +234,8 @@ void main() {
     await tester.pumpWidget(testApp(const DhikrCircleScreen('c'), overrides: [dioProvider.overrideWithValue(dio)]));
     await tester.pumpAndSettle();
     final button = find.byKey(const Key('dhikr-close-anyway'));
-    await tester.scrollUntilVisible(button, 200);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.text('Il manque encore : Baba. Clôturer quand même ?'), findsOneWidget);
@@ -227,23 +247,103 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('how many people: the share follows', (tester) async {
-    final dio = answering((_) => circle(phase: 'waiting', invited: <String, dynamic>{'x': 'Moussa'}));
+  testWidgets('making a group: each dhikr is divided by the people, on one page', (tester) async {
+    Map<String, dynamic>? sent;
+    final dio = answering((r) {
+      if (r.method == 'POST') sent = r.data as Map<String, dynamic>;
+      return circle(phase: 'waiting');
+    });
+    await tester.pumpWidget(testApp(const DhikrScreen(), overrides: [dioProvider.overrideWithValue(dio)]));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('dhikr-create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dhikr-create')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('dhikr-save'))).onPressed, isNull);
+    final page = find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first;
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.scrollUntilVisible(find.text('Astaghfirullah'), 150, scrollable: page);
+    await tap(find.text('Astaghfirullah'));
+    expect(find.text('50 chacun'), findsOneWidget); // two people unless told otherwise
+    await tester.scrollUntilVisible(find.text('La ilaha illallah'), 150, scrollable: page);
+    await tap(find.text('La ilaha illallah'));
+    await tap(find.text('1\u00a0000').last);
+    expect(find.text('500 chacun'), findsOneWidget);
+    expect(find.text('50 Astaghfirullah  +  500 La ilaha illallah'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('dhikr-more')), -150, scrollable: page);
+    await tap(find.byKey(const Key('dhikr-more')));
+    await tap(find.byKey(const Key('dhikr-more')));
+    expect(find.text('25 Astaghfirullah  +  250 La ilaha illallah'), findsOneWidget);
+    await tap(find.byKey(const Key('dhikr-save')));
+    expect(sent!['size'], 4);
+    expect(<Object?>[for (final i in sent!['plan'] as List<dynamic>) (i as Map<String, dynamic>)['total']], <int>[100, 1000]);
+    expect(find.text('Jeudi soir'), findsOneWidget); // the group's page
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('starting with fewer people than expected shows the new division first', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final dio = answering((r) {
+      if (r.method == 'POST') sent.add(r.data as Map<String, dynamic>);
+      return circle(phase: 'waiting', size: 5, invited: <String, dynamic>{'x': 'Moussa'});
+    });
     await tester.pumpWidget(testApp(const DhikrCircleScreen('c'), overrides: [dioProvider.overrideWithValue(dio)]));
     await tester.pumpAndSettle();
-    expect(find.text('Invités, pas encore entrés : Moussa'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Ajouter une formule'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Ajouter une formule'));
+    expect(find.text('3/5'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dhikr-go')));
     await tester.pumpAndSettle();
-    expect(find.text('100 ÷ 3 · 1 × 34 + 2 × 33'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('dhikr-fewer')));
-    await tester.tap(find.byKey(const Key('dhikr-fewer')));
+    expect(find.textContaining('Vous êtes 3 au lieu de 5'), findsOneWidget);
+    expect(find.textContaining('100 ÷ 3 = 1 × 34 et 2 × 33'), findsOneWidget);
+    await tester.tap(find.text('Lancer le dhikr').last);
     await tester.pumpAndSettle();
-    expect(find.text('100 ÷ 2 = 50 par personne'), findsOneWidget);
+    expect(sent.single['action'], 'launch');
+    expect(sent.single['roster'], <String>['h', 'a', 'b']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an account without a name joins after giving only a first name', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (r, h) {
+            Response<Map<String, dynamic>> answer(int code, Map<String, dynamic> data) =>
+                Response<Map<String, dynamic>>(requestOptions: r, statusCode: code, data: data);
+            void refuse(int code, Map<String, dynamic> data) => h.reject(
+              DioException(requestOptions: r, type: DioExceptionType.badResponse, response: answer(code, data)),
+            );
+            if (r.method == 'POST') sent.add(r.data as Map<String, dynamic>);
+            final named = sent.any((d) => d['my_name'] == 'Moussa');
+            if (r.path.endsWith('/door')) {
+              h.resolve(answer(200, <String, dynamic>{'name': 'Jeudi soir', 'host': 'Pape', 'phase': 'waiting'}));
+            } else if (named) {
+              h.resolve(answer(200, circle(me: 'a', phase: 'waiting')));
+            } else if (r.method == 'POST') {
+              refuse(409, <String, dynamic>{
+                'detail': <String, dynamic>{'code': 'name_needed', 'message': 'Tell the group your first name'},
+              });
+            } else {
+              refuse(404, <String, dynamic>{});
+            }
+          },
+        ),
+      );
+    await tester.pumpWidget(testApp(const DhikrCircleScreen('c'), overrides: [dioProvider.overrideWithValue(dio)]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dhikr-join')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ton prénom, pour le groupe'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), 'Moussa');
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    expect(sent.last, <String, dynamic>{'action': 'join', 'my_name': 'Moussa'});
+    expect(find.text('Ta part, si vous êtes 3'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -251,8 +351,13 @@ void main() {
     testWidgets('small phone, large text, $lang', (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final dio = answering((_) => circle(done: const <String>['a']));
-      for (final page in const <Widget>[DhikrScreen(), DhikrCircleScreen('c')]) {
+      for (final (page, phase, me) in const <(Widget, String, String)>[
+        (DhikrScreen(), 'active', 'h'),
+        (DhikrCircleScreen('c'), 'active', 'h'),
+        (DhikrCircleScreen('c'), 'active', 'a'),
+        (DhikrCircleScreen('c'), 'waiting', 'h'),
+      ]) {
+        final dio = answering((_) => circle(phase: phase, me: me, size: 12));
         await tester.pumpWidget(
           testApp(
             MediaQuery(
@@ -265,6 +370,21 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        for (final open in <String>[
+          if (page is DhikrScreen) 'dhikr-create',
+          if (phase == 'waiting') 'dhikr-plan',
+        ]) {
+          final button = find.byKey(Key(open));
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+        for (var i = 0; i < 8; i++) {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+        }
         await tester.pumpWidget(const SizedBox());
       }
     });

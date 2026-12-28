@@ -3,13 +3,32 @@ import 'package:nafar/features/learn/presentation/assisted.dart';
 import 'package:nafar/features/learn/presentation/dhikr.dart';
 
 void main() {
-  test('Part individuelle de chaque invocation', () {
-    const ids = <String>['a','b','c','d','e'];
-    expect(dhikrShares(100,ids,0).values.toList(), <int>[20,20,20,20,20]);
-    expect(dhikrShares(100,ids.skip(1),1).values.toList(), <int>[25,25,25,25]);
-    expect(dhikrShares(100,ids.take(3),2).values.toList(), <int>[33,33,34]);
-    expect(dhikrShares(100,<String>['a','b','a'],0), <String,int>{'a':50,'b':50});
-    expect(dhikrShares(3,ids,0), isEmpty);
+  test('Chaque dhikr est partagé séparément entre les personnes', () {
+    List<List<int>> parts(List<DhikrItem> plan, List<String> who) =>
+        <List<int>>[for (final s in dhikrSplit(plan, who)) s.values.toList()];
+    const four = <String>['a', 'b', 'c', 'd'];
+    expect(parts(const <DhikrItem>[DhikrItem('x', 100), DhikrItem('y', 100)], four.sublist(2)), <List<int>>[
+      <int>[50, 50],
+      <int>[50, 50],
+    ]);
+    expect(parts(const <DhikrItem>[DhikrItem('x', 1000)], four), <List<int>>[
+      <int>[250, 250, 250, 250],
+    ]);
+    // Uneven: the extra one is not always for the same person.
+    expect(parts(const <DhikrItem>[DhikrItem('x', 100), DhikrItem('y', 100)], four.sublist(1)), <List<int>>[
+      <int>[34, 33, 33],
+      <int>[33, 34, 33],
+    ]);
+    // Only some people: those with the least to do; or exactly those chosen.
+    final some = dhikrSplit(const <DhikrItem>[
+      DhikrItem('x', 10, people: <String>['a', 'b']),
+      DhikrItem('y', 10, n: 2),
+      DhikrItem('z', 3),
+    ], four);
+    expect(some[0], <String, int>{'a': 5, 'b': 5});
+    expect(some[1], <String, int>{'c': 5, 'd': 5});
+    expect(some[2].values, everyElement(1));
+    expect(some[2].length, 3); // never an empty share
   });
   test('Les cinq prières et leurs postures', () {
     expect(cycles.values.toList(), <int>[2,4,4,3,4]);

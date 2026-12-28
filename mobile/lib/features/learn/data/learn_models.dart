@@ -102,6 +102,8 @@ abstract final class Formula {
       'وَمِنْ فِتْنَةِ ٱلْمَحْيَا وَٱلْمَمَاتِ، وَمِنْ شَرِّ فِتْنَةِ ٱلْمَسِيحِ ٱلدَّجَّالِ';
 
   static const istighfar = 'أَسْتَغْفِرُ ٱللَّٰهَ';
+  static const tahlil = 'لَا إِلَٰهَ إِلَّا ٱللَّٰهُ';
+  static const salli = 'ٱللَّٰهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ';
   static const subhanallah = 'سُبْحَانَ ٱللَّٰهِ';
   static const alhamdulillah = 'ٱلْحَمْدُ لِلَّٰهِ';
 }
