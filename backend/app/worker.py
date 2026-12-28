@@ -12,6 +12,7 @@ import logging
 import threading
 import time
 
+from app.api.circles import remind_prayers
 from app.db import SessionLocal
 from app.services.clips import process_pending_clips
 from app.services.live import (
@@ -107,6 +108,7 @@ def run_once() -> dict[str, int]:
         try:
             out["notified"] = send_fanouts(db)  # followers of a talent who went live or published
             out["notified"] += send_reminders(db)
+            out["notified"] += remind_prayers(db)  # people meeting to pray, twenty minutes before
         except Exception:
             db.rollback()
             log.exception("notifications failed")

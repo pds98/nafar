@@ -6846,6 +6846,431 @@
     }
    }
   },
+  "/khatm": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Khatms",
+    "operationId": "khatms_khatm_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "New Khatm",
+    "operationId": "new_khatm_khatm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KhatmNew"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/khatm/{cid}/door": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Khatm Door",
+    "description": "What the link shows before joining: never who is inside.",
+    "operationId": "khatm_door_khatm__cid__door_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/khatm/{cid}": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Read Khatm",
+    "operationId": "read_khatm_khatm__cid__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Khatm Step",
+    "operationId": "khatm_step_khatm__cid__post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KhatmStep"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/prayers": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Prayers",
+    "operationId": "prayers_prayers_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "New Prayer",
+    "operationId": "new_prayer_prayers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrayerNew"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/prayers/{cid}/door": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Prayer Door",
+    "operationId": "prayer_door_prayers__cid__door_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/prayers/{cid}": {
+   "get": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Read Prayer",
+    "operationId": "read_prayer_prayers__cid__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "circles"
+    ],
+    "summary": "Prayer Step",
+    "operationId": "prayer_step_prayers__cid__post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrayerStep"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/connect/profile": {
    "get": {
     "tags": [
@@ -21534,6 +21959,102 @@
     "title": "JuryAssignmentOut",
     "description": "Everything a juror receives: no name, no region, no age, no account, no file metadata."
    },
+   "KhatmNew": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 90,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "me": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Me",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "KhatmNew"
+   },
+   "KhatmStep": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "join",
+       "leave",
+       "remove",
+       "read",
+       "give",
+       "invite",
+       "close",
+       "again"
+      ],
+      "title": "Action"
+     },
+     "me": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Me",
+      "default": ""
+     },
+     "juz": {
+      "type": "integer",
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Juz",
+      "default": 1
+     },
+     "pages": {
+      "type": "integer",
+      "maximum": 40.0,
+      "minimum": 0.0,
+      "title": "Pages",
+      "default": 0
+     },
+     "done": {
+      "type": "boolean",
+      "title": "Done",
+      "default": false
+     },
+     "to": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To"
+     },
+     "ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Ids"
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 800,
+      "title": "Message",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "KhatmStep"
+   },
    "LearnerIn": {
     "properties": {
      "is_self": {
@@ -23317,6 +23838,150 @@
      "new_starts_at"
     ],
     "title": "PostponeIn"
+   },
+   "PrayerNew": {
+    "properties": {
+     "prayer": {
+      "type": "string",
+      "enum": [
+       "fajr",
+       "dhuhr",
+       "asr",
+       "maghrib",
+       "isha",
+       "jumua",
+       "tarawih",
+       "eid"
+      ],
+      "title": "Prayer"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "At"
+     },
+     "place": {
+      "type": "string",
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Place"
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Note",
+      "default": ""
+     },
+     "side": {
+      "type": "string",
+      "enum": [
+       "men",
+       "women"
+      ],
+      "title": "Side"
+     },
+     "me": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Me",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "prayer",
+     "at",
+     "place",
+     "side"
+    ],
+    "title": "PrayerNew"
+   },
+   "PrayerStep": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "join",
+       "leave",
+       "imam",
+       "edit",
+       "cancel",
+       "invite"
+      ],
+      "title": "Action"
+     },
+     "side": {
+      "type": "string",
+      "enum": [
+       "men",
+       "women"
+      ],
+      "title": "Side",
+      "default": "men"
+     },
+     "me": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Me",
+      "default": ""
+     },
+     "to": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To"
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "place": {
+      "type": "string",
+      "maxLength": 160,
+      "title": "Place",
+      "default": ""
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Note"
+     },
+     "ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Ids"
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "PrayerStep"
    },
    "PublicConfigOut": {
     "properties": {

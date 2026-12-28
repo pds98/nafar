@@ -57,6 +57,8 @@ flutter:
   assets:
     - assets/nafar/
     - assets/images/
+    # Juz volumes: 3D renders (leather and library from Higgsfield, no lettering).
+    - assets/images/juz/
     # "Apprendre l'islam" (Higgsfield illustrations, no person).
     - assets/images/learn/
     - assets/images/learn/3d/

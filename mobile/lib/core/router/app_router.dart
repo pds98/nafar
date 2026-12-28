@@ -14,6 +14,8 @@ import '../../features/academy/presentation/academy_screen.dart';
 import '../../features/academy/presentation/course_screen.dart';
 import '../../features/academy/presentation/enrollment_screen.dart';
 import '../../features/auth/application/auth_controller.dart';
+import '../../features/group_prayer/prayer_screens.dart';
+import '../../features/khatm/khatm_screens.dart';
 import '../../features/learn/presentation/assistant_screen.dart';
 import '../../features/learn/presentation/dhikr.dart';
 import '../../features/learn/presentation/guide_3d_screen.dart';
@@ -65,6 +67,7 @@ import '../prefs/app_prefs.dart';
 import '../../features/onboarding/interests_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/onboarding/welcome_screen.dart';
+import 'invitation.dart';
 import 'routes.dart';
 
 export 'routes.dart';
@@ -110,12 +113,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: Routes.home,
     refreshListenable: refresh,
     debugLogDiagnostics: false,
-    redirect: (context, state) => authRedirect(
-      auth: ref.read(authControllerProvider),
-      location: state.matchedLocation,
-      welcomeSeen: ref.read(appPrefsProvider).welcomeSeen,
-      interestsDone: ref.read(appPrefsProvider).interestsDone,
-    ),
+    redirect: (context, state) {
+      final at = state.matchedLocation;
+      final to = authRedirect(
+        auth: ref.read(authControllerProvider),
+        location: at,
+        welcomeSeen: ref.read(appPrefsProvider).welcomeSeen,
+        interestsDone: ref.read(appPrefsProvider).interestsDone,
+      );
+      return withInvitation(at: at, to: to);
+    },
     routes: <RouteBase>[
       GoRoute(
         path: Routes.splash,
@@ -367,6 +374,30 @@ final routerProvider = Provider<GoRouter>((ref) {
                             path: ':circleId',
                             parentNavigatorKey: rootKey,
                             builder: (_, state) => DhikrCircleScreen(state.pathParameters['circleId']!),
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'khatm',
+                        parentNavigatorKey: rootKey,
+                        builder: (_, __) => const KhatmHome(),
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: ':groupId',
+                            parentNavigatorKey: rootKey,
+                            builder: (_, state) => KhatmScreen(state.pathParameters['groupId']!),
+                          ),
+                        ],
+                      ),
+                      GoRoute(
+                        path: 'prayers',
+                        parentNavigatorKey: rootKey,
+                        builder: (_, __) => const PrayersHome(),
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: ':meetingId',
+                            parentNavigatorKey: rootKey,
+                            builder: (_, state) => PrayerMeetingScreen(state.pathParameters['meetingId']!),
                           ),
                         ],
                       ),
