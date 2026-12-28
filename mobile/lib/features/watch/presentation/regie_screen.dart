@@ -116,6 +116,11 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                         onEnd: () => _confirmEnd(ctrl),
                         onRecitation: ctrl.setRecitation,
                       ),
+                      if (r.open)
+                        Padding(
+                          padding: const EdgeInsets.only(top: NafarSpacing.md),
+                          child: ContestBanner(widget.recitalId, staff: r.canModerate),
+                        ),
                       // The host sees the guests here too (their sound goes on everywhere).
                       if (r.onAir && s.onStage.any((x) => !x.isMe)) ...<Widget>[
                         const SizedBox(height: NafarSpacing.md),
@@ -183,7 +188,6 @@ class _RegieScreenState extends ConsumerState<RegieScreen> {
                               ),
                             ],
                           ),
-                      if (r.onAir) ContestBanner(widget.recitalId, staff: r.canModerate),
                       _Section(title: l10n.regieAudience, count: s.audience.length),
                       if (s.audience.isEmpty)
                         _Empty(l10n.regieAudienceEmpty)

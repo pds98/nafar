@@ -230,12 +230,21 @@ class _InvitationTile extends StatelessWidget {
         border: Border.all(color: NafarBrand.gold.withValues(alpha: surprise ? 0.9 : 0.45), width: 1.5),
       ),
       child: Row(children: <Widget>[
-        Icon(surprise ? Icons.auto_awesome : (i.kind == 'cohost' ? Icons.handshake_outlined : Icons.mic_none),
+        Icon(surprise ? Icons.auto_awesome : switch (i.kind) {
+          'cohost' => Icons.handshake_outlined,
+          'contest' => Icons.emoji_events_outlined,
+          _ => Icons.mic_none,
+        },
             color: NafarBrand.gold),
         const SizedBox(width: NafarSpacing.md),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-            Text(i.kind == 'cohost' ? l10n.invitationCohost(i.hostName) : l10n.stageInviteTitle(i.hostName),
+            Text(
+                switch (i.kind) {
+                  'cohost' => l10n.invitationCohost(i.hostName),
+                  'contest' => l10n.contestInviteTitle(i.hostName),
+                  _ => l10n.stageInviteTitle(i.hostName),
+                },
                 style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
             Text(<String>[i.recitalTitle, if (surprise) l10n.surpriseFrom(i.surpriseFrom)].join(' · '),
                 style: const TextStyle(color: NafarColors.onStageMuted, fontSize: 12.5)),

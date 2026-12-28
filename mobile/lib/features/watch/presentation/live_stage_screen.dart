@@ -585,6 +585,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               if (r != null && r.onAir && r.mySpeakStatus == SpeakStatus.invited)
                 _StageInvite(
                   host: r.hostName,
+                  contest: r.contestInvite,
                   onAccept: _accept,
                   onAcceptChild: () => _accept(forMinor: true),
                   onDecline: _ctrl.stopSpeaking,
@@ -602,6 +603,10 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
               if (air.error != null && air.recitalId == id) WatchErrorText(air.error!, onDark: true),
             ]),
           ),
+          if (r != null && r.onAir && (r.inside || r.canModerate))
+            Positioned.fill(
+              child: ContestMoments(id, onWinner: () => _lights.currentState?.burst(40)),
+            ),
         ]),
       ),
     );
@@ -612,12 +617,14 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
 class _StageInvite extends StatelessWidget {
   const _StageInvite({
     required this.host,
+    required this.contest,
     required this.onAccept,
     required this.onAcceptChild,
     required this.onDecline,
   });
 
   final String host;
+  final bool contest;
   final VoidCallback onAccept;
   final VoidCallback onAcceptChild;
   final VoidCallback onDecline;
@@ -636,7 +643,7 @@ class _StageInvite extends StatelessWidget {
         border: Border.all(color: NafarBrand.gold),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: <Widget>[
-        Text(l10n.stageInviteTitle(host),
+        Text(contest ? l10n.contestInviteTitle(host) : l10n.stageInviteTitle(host),
             style: const TextStyle(color: NafarBrand.ivory, fontWeight: FontWeight.w800)),
         const SizedBox(height: NafarSpacing.sm),
         Wrap(spacing: NafarSpacing.sm, children: <Widget>[
@@ -646,12 +653,13 @@ class _StageInvite extends StatelessWidget {
             onPressed: onAccept,
             child: Text(l10n.recitalAcceptInvite),
           ),
-          TextButton(
-            key: const Key('live-stage-accept-child'),
-            style: TextButton.styleFrom(foregroundColor: NafarBrand.ivory),
-            onPressed: onAcceptChild,
-            child: Text(l10n.stageInviteChild),
-          ),
+          if (!contest)
+            TextButton(
+              key: const Key('live-stage-accept-child'),
+              style: TextButton.styleFrom(foregroundColor: NafarBrand.ivory),
+              onPressed: onAcceptChild,
+              child: Text(l10n.stageInviteChild),
+            ),
           TextButton(
             key: const Key('live-stage-decline'),
             style: TextButton.styleFrom(foregroundColor: NafarColors.onStageMuted),

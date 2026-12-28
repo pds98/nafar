@@ -30,6 +30,7 @@ String notificationText(BuildContext context, AppNotification n) {
     'invitation' => switch (n.p('invitation')) {
         'surprise' => l10n.notifInvitationSurprise(n.p('host_name'), title),
         'cohost' => l10n.notifInvitationCohost(n.p('host_name'), title),
+        'contest' => l10n.notifInvitationContest(n.p('host_name'), title),
         'guest' => l10n.notifInvitationGuest(n.p('host_name'), title),
         'room' => l10n.notifInvitationRoom(n.p('host_name'), title),
         _ => l10n.notifInvitationStage(n.p('host_name'), title),
@@ -55,6 +56,7 @@ IconData _icon(AppNotification n) => switch (n.kind) {
       'reminder_recital' || 'reminder_event' => Icons.alarm,
       'invitation' => switch (n.p('invitation')) {
           'surprise' => Icons.auto_awesome,
+          'contest' => Icons.emoji_events_outlined,
           'guest' => Icons.podcasts,
           'room' => Icons.groups_outlined,
           _ => Icons.mic_none,

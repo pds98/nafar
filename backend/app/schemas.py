@@ -1653,6 +1653,7 @@ class RecitalOut(BaseModel):
     is_cohost: bool = False  # I am the accepted co-host
     cohost_invited_me: bool = False  # the host asked me to co-host, waiting for my answer
     my_invite_note: str = ""  # the host's word with my invitation to the stage
+    contest_invite: bool = False  # the invitation to the stage is for a contest
     my_surprise_from: str = ""  # my invitation (or my place on stage) is a Surprise from there
 
 
@@ -1731,7 +1732,7 @@ class SurpriseIn(BaseModel):
 class InvitationOut(BaseModel):
     """An invitation waiting for my answer: to the stage (Surprise or not) or to co-host."""
 
-    kind: Literal["stage", "surprise", "cohost"]
+    kind: Literal["stage", "surprise", "cohost", "contest"]
     recital_id: uuid.UUID
     recital_title: str
     host_name: str

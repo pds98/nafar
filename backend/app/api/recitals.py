@@ -126,6 +126,7 @@ MAX_OPEN_RECITALS = 3  # scheduled or live, per host
 MAX_ON_STAGE = 8
 STALE_AFTER = timedelta(hours=12)  # a scheduled recital never started leaves the listings
 OPEN = (RecitalStatus.SCHEDULED, RecitalStatus.LIVE)
+CONTEST_NOTE = "Invitation au concours en direct"  # marks the stage invitations sent by a contest
 MAX_GUESTS = 5  # people a host invites by name, per recital
 
 
@@ -241,6 +242,7 @@ def _out(db: Session, r: Recital, p: Principal) -> RecitalOut:
         cohost_name=_names(db, {r.cohost_id}).get(r.cohost_id, "") if show_cohost else "",
         cohost_accepted=r.cohost_accepted, is_cohost=_is_cohost(r, p.id),
         cohost_invited_me=r.cohost_id == p.id and not r.cohost_accepted and r.status in OPEN,
+        contest_invite=mine is not None and speak == SpeakStatus.INVITED and mine.note == CONTEST_NOTE,
         my_invite_note=mine.note if mine and speak == SpeakStatus.INVITED else "",
         my_surprise_from=mine.surprise_from if mine else "")
 
@@ -330,7 +332,8 @@ def my_invitations(p: Principal = Depends(current_principal), db: Session = Depe
         Recital.status.in_(OPEN))).all()
     hosts = _names(db, {r.host_id for _, r in reqs})
     for req, r in reqs:
-        out.append(InvitationOut(kind="surprise" if req.surprise_from else "stage", recital_id=r.id,
+        out.append(InvitationOut(kind="surprise" if req.surprise_from
+                                 else "contest" if req.note == CONTEST_NOTE else "stage", recital_id=r.id,
                                  recital_title=r.title, host_name=hosts.get(r.host_id, ""), status=r.status,
                                  note=req.note, surprise_from=req.surprise_from, created_at=req.created_at))
     co = db.scalars(select(Recital).where(Recital.cohost_id == p.id, Recital.cohost_accepted.is_(False),
@@ -747,6 +750,8 @@ def accept_invitation(recital_id: uuid.UUID, data: SpeakIn | None = None, p: Pri
     if req is None:
         raise not_found("invitation")
     if data and data.for_minor:
+        if req.note == CONTEST_NOTE:
+            raise conflict("contest_adults_only", "Contests are for adults only")
         req.for_minor, req.consent_text_version = True, _consent(data.consent)
         audit(db, p.id, "consent.granted", "speak_request", req.id, text_version=req.consent_text_version)
     _stage_room(db, r)
