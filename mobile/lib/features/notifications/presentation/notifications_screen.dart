@@ -9,6 +9,7 @@ import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../connect/data/connect_repository.dart';
+import '../../group_prayer/prayer_screens.dart' show groupPrayerName, prayerMoment;
 import '../data/notifications_repository.dart';
 
 /// The text of a notification, in the reader's language.
@@ -22,6 +23,14 @@ String notificationText(BuildContext context, AppNotification n) {
         : l10n.notifClipFollowed(n.p('author_name'), title),
     'reminder_recital' =>
       n.params['live'] == true ? l10n.notifReminderRecitalLive(title) : l10n.notifReminderRecital(title),
+    _ when n.p('khatm_id').isNotEmpty => switch (n.p('step')) {
+        'invited' => l10n.notifKhatmInvited(n.p('host_name'), title),
+        'given' => l10n.notifKhatmGiven(n.p('host_name'), int.tryParse(n.p('juz')) ?? 1, title),
+        'complete' => l10n.notifKhatmComplete(title),
+        'again' => l10n.notifKhatmAgain(title),
+        _ => l10n.notifKhatmClosed(n.p('host_name'), title),
+      },
+    _ when n.p('prayer_id').isNotEmpty => _prayerText(context, n),
     'reminder_event' when n.p('dhikr_id').isNotEmpty => switch (n.p('step')) {
         'launched' => l10n.notifDhikrLaunched(title),
         'full' => l10n.notifDhikrFull(title),
@@ -43,8 +52,23 @@ String notificationText(BuildContext context, AppNotification n) {
   };
 }
 
+String _prayerText(BuildContext context, AppNotification n) {
+  final l10n = context.l10n;
+  final prayer = groupPrayerName(context, n.p('title'));
+  final when = prayerMoment(context, DateTime.tryParse(n.p('starts_at'))?.toLocal() ?? n.createdAt);
+  return switch (n.p('step')) {
+    'invited' => l10n.notifPrayerInvited(n.p('host_name'), prayer),
+    'imam' => l10n.notifPrayerImam(n.p('host_name'), prayer),
+    'moved' => l10n.notifPrayerMoved(prayer, when, n.p('place')),
+    'soon' => l10n.notifPrayerSoon(prayer, when, n.p('place')),
+    _ => l10n.notifPrayerCancelled(prayer),
+  };
+}
+
 /// Where a notification leads, or null.
 String? notificationTarget(AppNotification n) => switch (n.kind) {
+      _ when n.p('khatm_id').isNotEmpty => Routes.khatmGroup(n.p('khatm_id')),
+      _ when n.p('prayer_id').isNotEmpty => Routes.prayerMeeting(n.p('prayer_id')),
       'invitation' || 'reminder_event' when n.p('dhikr_id').isNotEmpty => Routes.dhikrCircle(n.p('dhikr_id')),
       'invitation' when n.p('room_id').isNotEmpty => Routes.connectRoom(n.p('room_id')),
       'live_followed' || 'reminder_recital' || 'invitation' when n.p('recital_id').isNotEmpty =>
@@ -55,6 +79,8 @@ String? notificationTarget(AppNotification n) => switch (n.kind) {
     };
 
 IconData _icon(AppNotification n) => switch (n.kind) {
+      _ when n.p('khatm_id').isNotEmpty => Icons.menu_book,
+      _ when n.p('prayer_id').isNotEmpty => Icons.mosque_outlined,
       'live_followed' => Icons.sensors,
       'clip_followed' => n.p('kind') == 'highlight' ? Icons.bookmark : Icons.play_circle_outline,
       'reminder_event' when n.p('dhikr_id').isNotEmpty => Icons.task_alt,
