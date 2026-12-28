@@ -8,7 +8,7 @@ import 'routes.dart';
 String? pendingInvitation;
 
 bool isGroupInvitation(String location) =>
-    <String>[Routes.khatm, Routes.prayers].any((r) => location.startsWith('$r/') && location.length > r.length + 1);
+    <String>[Routes.khatm, Routes.prayers, Routes.dhikr].any((r) => location.startsWith('$r/') && location.length > r.length + 1);
 
 /// Where to go instead of [to], the destination chosen by the sign-in rules (null: stay [at]).
 String? withInvitation({required String at, required String? to}) {

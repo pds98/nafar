@@ -16,6 +16,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/mushaf.dart';
 import '../../../core/models/watch.dart' show Person, initialsOf;
+import '../../../core/router/invitation.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../mushaf/data/mushaf_repository.dart';
@@ -444,6 +445,7 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
             .showSnackBar(SnackBar(content: Text(context.l10n.dhikrNewDone(done))));
       }
       confirmations = done;
+      pendingInvitation = null; // shown: signing in need not bring back here
       setState(() {
         group = data;
         failed = false;
@@ -464,8 +466,12 @@ class _DhikrCircleScreenState extends ConsumerState<DhikrCircleScreen> {
     if (door != null) return;
     try {
       final r = await ref.read(dioProvider).get<_Map>('$path/door');
-      if (mounted) setState(() => door = r.data);
-    } on DioException {
+      if (!mounted) return;
+      pendingInvitation = null;
+      setState(() => door = r.data);
+    } on DioException catch (e) {
+      // A dead link must not keep taking the person back here instead of Home.
+      if (const <int>{404, 422}.contains(e.response?.statusCode)) pendingInvitation = null;
       if (mounted) setState(() => failed = true);
     }
   }

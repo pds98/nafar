@@ -80,6 +80,8 @@ void main() {
     expect(withInvitation(at: Routes.login, to: Routes.interests), link);
     expect(withInvitation(at: link, to: null), isNull);
     expect(isGroupInvitation(Routes.khatm), isFalse);
+    expect(isGroupInvitation(Routes.dhikrCircle('c')), isTrue);
+    expect(isGroupInvitation(Routes.dhikr), isFalse);
   });
 
   testWidgets('group Quran: a first name at most, then my share, clearly written', (tester) async {
