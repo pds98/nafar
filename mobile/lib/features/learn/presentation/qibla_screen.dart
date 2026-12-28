@@ -5,9 +5,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/guide_look.dart';
@@ -203,7 +203,7 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with TickerProviderSt
               TextButton.icon(
                 key: const Key('qibla-city'),
                 style: TextButton.styleFrom(foregroundColor: NafarBrand.goldLight),
-                onPressed: () => context.push(Routes.learnTimes),
+                onPressed: () => context.openPage(Routes.learnTimes),
                 icon: const Icon(Icons.place_outlined, size: 18),
                 label: Text(_here != null ? l10n.qiblaFromHere : '${l10n.qiblaFrom(city.name)} · ${l10n.qiblaChangeCity}'),
               ),
