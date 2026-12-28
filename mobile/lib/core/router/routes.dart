@@ -87,6 +87,14 @@ abstract final class Routes {
   /// Beads: count alone, or share dhikr in a private group (the link of a group opens its door).
   static const dhikr = '/quran/islam/dhikr';
   static String dhikrCircle(String id) => '$dhikr/${Uri.encodeComponent(id)}';
+
+  /// Group Quran: the 30 juz shared out between those who hold the link.
+  static const khatm = '/quran/islam/khatm';
+  static String khatmGroup(String id) => '$khatm/${Uri.encodeComponent(id)}';
+
+  /// Group prayer: a meeting in one place.
+  static const prayers = '/quran/islam/prayers';
+  static String prayerMeeting(String id) => '$prayers/${Uri.encodeComponent(id)}';
   static const learnTimes = '/quran/islam/times';
   static const learnQibla = '/quran/islam/qibla';
   static const learnWaxtaan = '/quran/islam/waxtaan';

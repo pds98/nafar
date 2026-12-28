@@ -26,8 +26,25 @@ const _night = NafarBrand.navy;
 /// like paper, and a touched verse lights up with its meaning in French, English or Wolof, a human
 /// reciter, and a "repeat" to learn it by heart. Verified text only, never generated; no Warsh
 /// text exists yet, so the book is Hafs and Warsh is listened to from the surah list.
+/// A part of the book to read (a juz shared in a group): its pages, and what to do as they turn.
+class BookPassage {
+  const BookPassage({required this.title, required this.first, required this.last, this.onPage, this.footer});
+  final String title;
+  final int first;
+  final int last;
+
+  /// Told when a page of the passage opens.
+  final ValueChanged<int>? onPage;
+
+  /// Shown under the last page.
+  final WidgetBuilder? footer;
+}
+
 class QuranBookScreen extends ConsumerStatefulWidget {
-  const QuranBookScreen({super.key, this.initialPage});
+  const QuranBookScreen({super.key, this.initialPage, this.passage});
+
+  /// Only these pages, already open (the volume was opened before).
+  final BookPassage? passage;
 
   /// The page to open on (default: the page last read).
   final int? initialPage;
@@ -37,8 +54,8 @@ class QuranBookScreen extends ConsumerStatefulWidget {
 }
 
 class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerProviderStateMixin {
-  late final AnimationController _open =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1700));
+  late final AnimationController _open = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1700), value: widget.passage == null ? 0 : 1);
   late final AnimationController _float = AnimationController(vsync: this, duration: const Duration(seconds: 4));
   late final AnimationController _flip = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
 
@@ -53,8 +70,11 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
   int _startPage() {
     final int last = ref.read(lastBookPageProvider);
     final int? asked = widget.initialPage;
-    return (asked ?? last).clamp(1, 604);
+    return (asked ?? last).clamp(_first, _last);
   }
+
+  int get _first => widget.passage?.first ?? 1;
+  int get _last => widget.passage?.last ?? ref.read(mushafIndexProvider).valueOrNull?.pages ?? 604;
 
   @override
   void didChangeDependencies() {
@@ -86,8 +106,7 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
   /// Turns to [page]: the current page lifts from its outer edge and swings over the spine (on
   /// the right, as in every mushaf), or the previous one comes back down over it.
   Future<void> _goTo(int page, {double from = 0}) async {
-    final pages = ref.read(mushafIndexProvider).valueOrNull?.pages ?? 604;
-    page = page.clamp(1, pages);
+    page = page.clamp(_first, _last);
     if (page == _page || !_opened) return;
     if (_target != page) setState(() => _target = page);
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -101,8 +120,10 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
       _target = null;
       _flip.value = 0;
     });
-    ref.read(lastBookPageProvider.notifier).state = page;
+    // A shared juz does not move the bookmark of the person's own reading.
+    if (widget.passage == null) ref.read(lastBookPageProvider.notifier).state = page;
     _recordPage(page);
+    widget.passage?.onPage?.call(page);
   }
 
   /// Counts the page for today's goal and keeps it as the place to resume.
@@ -118,7 +139,7 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
     _dragged += d.delta.dx;
     // Arabic books turn from left to right: dragging right goes forward.
     final next = _dragged > 0 ? _page + 1 : _page - 1;
-    if (next < 1 || next > (ref.read(mushafIndexProvider).valueOrNull?.pages ?? 604)) return;
+    if (next < _first || next > _last) return;
     if (_target != next) setState(() => _target = next);
     _flip.value = (_dragged.abs() / width).clamp(0.0, 1.0);
   }
@@ -188,7 +209,7 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
       if (p != _page && _target == null) _goTo(p);
     });
     for (final p in <int>[_page - 1, _page + 1]) {
-      if (_opened && p >= 1 && p <= 604) ref.watch(mushafPageProvider(p)); // ready before the page turns
+      if (_opened && p >= _first && p <= _last) ref.watch(mushafPageProvider(p)); // ready before the page turns
     }
     return Scaffold(
       backgroundColor: _night,
@@ -200,6 +221,7 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
               page: _page,
               pages: index.valueOrNull?.pages ?? 604,
               opened: _opened,
+              passage: widget.passage,
               onContents: () => _contents(context),
             ),
             Expanded(
@@ -264,7 +286,8 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
                       : _PageControls(
                           key: const Key('book-controls'),
                           page: _page,
-                          pages: index.valueOrNull?.pages ?? 604,
+                          first: _first,
+                          pages: _last,
                           onPage: _goTo,
                           onListen: () {
                             final p = ref.read(mushafPageProvider(_page)).valueOrNull;
@@ -274,6 +297,8 @@ class _QuranBookScreenState extends ConsumerState<QuranBookScreen> with TickerPr
                           },
                         ),
             ),
+            if (widget.passage?.footer case final WidgetBuilder footer when _page == _last && _selected == null)
+              footer(context),
           ]),
         ),
       ]),
@@ -779,7 +804,10 @@ class _PageNumber extends StatelessWidget {
 
 // ------------------------------------------------------------------ around the book
 class _TopBar extends ConsumerWidget {
-  const _TopBar({required this.page, required this.pages, required this.opened, required this.onContents});
+  const _TopBar(
+      {required this.page, required this.pages, required this.opened, required this.onContents, this.passage});
+
+  final BookPassage? passage;
 
   final int page;
   final int pages;
@@ -799,8 +827,13 @@ class _TopBar extends ConsumerWidget {
         const BackButton(color: ivory),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-            Text(l10n.bookTitle, style: const TextStyle(color: ivory, fontWeight: FontWeight.w700, fontSize: 16)),
-            Text(opened ? l10n.bookPage(page, pages) : l10n.bookSubtitle,
+            Text(passage?.title ?? l10n.bookTitle, style: const TextStyle(color: ivory, fontWeight: FontWeight.w700, fontSize: 16)),
+            Text(
+                passage != null
+                    ? l10n.khatmPassage(page - passage!.first + 1, passage!.last - passage!.first + 1)
+                    : opened
+                        ? l10n.bookPage(page, pages)
+                        : l10n.bookSubtitle,
                 key: const Key('book-page-label'),
                 style: TextStyle(color: ivory.withValues(alpha: 0.7), fontSize: 12)),
           ]),
@@ -816,19 +849,23 @@ class _TopBar extends ConsumerWidget {
                 CheckedPopupMenuItem<Reciter>(value: r, checked: r.id == reciter?.id, child: Text(r.name)),
             ],
           ),
-        IconButton(
-          key: const Key('book-contents'),
-          tooltip: l10n.bookContents,
-          icon: const Icon(Icons.format_list_bulleted, color: ivory),
-          onPressed: opened ? onContents : null,
-        ),
+        if (passage == null)
+          IconButton(
+            key: const Key('book-contents'),
+            tooltip: l10n.bookContents,
+            icon: const Icon(Icons.format_list_bulleted, color: ivory),
+            onPressed: opened ? onContents : null,
+          ),
       ]),
     );
   }
 }
 
 class _PageControls extends ConsumerWidget {
-  const _PageControls({super.key, required this.page, required this.pages, required this.onPage, required this.onListen});
+  const _PageControls(
+      {super.key, this.first = 1, required this.page, required this.pages, required this.onPage, required this.onListen});
+
+  final int first;
 
   final int page;
   final int pages;
@@ -862,12 +899,12 @@ class _PageControls extends ConsumerWidget {
               child: Slider(
                 key: const Key('book-slider'),
                 value: page.toDouble(),
-                min: 1,
+                min: first.toDouble(),
                 max: pages.toDouble(),
                 activeColor: NafarBrand.gold,
                 inactiveColor: NafarBrand.ivory.withValues(alpha: 0.2),
                 label: '$page',
-                divisions: pages - 1,
+                divisions: math.max(1, pages - first),
                 onChanged: (_) {},
                 onChangeEnd: (v) => onPage(v.round()),
               ),

@@ -15,7 +15,6 @@ import '../../../core/theme/tokens.dart';
 import '../application/learn_controllers.dart';
 import '../data/learn_content.dart';
 import 'assisted.dart';
-import 'dhikr.dart';
 import 'learn_widgets.dart';
 
 /// "Apprendre l'islam": one clean menu. A picture, the next prayer, then the guides, then
@@ -117,12 +116,18 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
             onTap: () => context.push(Routes.dhikr),
           ),
           LearnTile(
+            key: const Key('learn-khatm'),
             icon: Icons.menu_book,
-            title: l10n.dhikrQuranTitle,
-            subtitle: l10n.dhikrQuranSubtitle,
-            onTap: () =>
-                Navigator.of(context)
-                    .push(MaterialPageRoute<void>(builder: (_) => const DhikrScreen(quran: true))),
+            title: l10n.khatmTitle,
+            subtitle: l10n.khatmSubtitle,
+            onTap: () => context.push(Routes.khatm),
+          ),
+          LearnTile(
+            key: const Key('learn-prayers'),
+            icon: Icons.groups_outlined,
+            title: l10n.pgTitle,
+            subtitle: l10n.pgSubtitle,
+            onTap: () => context.push(Routes.prayers),
           ),
           guide(LearnIds.farata),
           guide(LearnIds.faith),
