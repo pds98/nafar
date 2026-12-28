@@ -29,36 +29,37 @@ int? _parse(String s) {
 
 Future<_Plan?> _reading(BuildContext context, _Map people) {
   final chosen = people.keys.toSet();
+  final l = context.l10n;
   var unit = 'juz', first = '1:1', last = '114:6';
   return showDialog<_Plan>(context:context, builder:(c) => StatefulBuilder(builder:(c,update) {
     final a = unit == 'verse' ? _parse(first) : 1;
     final b = unit == 'verse' ? _parse(last) : (unit == 'juz' ? 30 : 60);
     final count = a == null || b == null ? 0 : b-a+1;
     final ok = chosen.isNotEmpty && count >= chosen.length;
-    return AlertDialog(title:const Text('Lecture partagée · Hafs'),
+    return AlertDialog(title:Text(l.dhikrReadingTitle),
       content:SingleChildScrollView(child:Column(mainAxisSize: MainAxisSize.min,children:<Widget>[
         Wrap(spacing:6,children:<Widget>[
-          for (final e in const <String,String>{'juz':'30 juz','hizb':'60 hizb','verse':'Versets'}.entries)
+          for (final e in <String,String>{'juz':'30 juz','hizb':'60 hizb','verse':l.dhikrVerses}.entries)
             ChoiceChip(label:Text(e.value),selected:unit==e.key,onSelected:(_)=>update(()=>unit=e.key)),
         ]),
         if(unit=='verse') ...<Widget>[
-          TextFormField(initialValue:first,decoration:const InputDecoration(labelText:'Début · sourate:verset'),
+          TextFormField(initialValue:first,decoration:InputDecoration(labelText:l.dhikrFrom),
             onChanged:(v)=>update(()=>first=v)),
-          TextFormField(initialValue:last,decoration:const InputDecoration(labelText:'Fin comprise · sourate:verset'),
+          TextFormField(initialValue:last,decoration:InputDecoration(labelText:l.dhikrTo),
             onChanged:(v)=>update(()=>last=v)),
         ],
-        Text('${chosen.length} lecteurs · ${math.max(0,count)} unités'),
+        Text(l.dhikrReaders(chosen.length,math.max(0,count))),
         for(final e in people.entries) CheckboxListTile(title:Text(e.value as String),
           value:chosen.contains(e.key),onChanged:(v)=>update((){
             if(v==true){chosen.add(e.key);}else{chosen.remove(e.key);}
           })),
-        if (!ok) const Text('Vérifie les références et sélectionne au moins un lecteur, avec une unité minimum par personne.'),
+        if (!ok) Text(l.dhikrRangeBad),
       ])),
       actions:<Widget>[
-        TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Annuler')),
+        TextButton(onPressed:()=>Navigator.pop(c),child:Text(l.cancel)),
         FilledButton(onPressed:!ok ? null : ()=>Navigator.pop(c,_Plan(
-          'Coran · ${unit=='verse' ? 'versets' : unit}',count,chosen.toList(),unit:unit,first:a!)),
-          child:const Text('Aperçu')),
+          l.dhikrQuranLabel(unit=='verse' ? l.dhikrVerses : unit),count,chosen.toList(),unit:unit,first:a!)),
+          child:Text(l.dhikrPreview)),
       ]);
   }));
 }
@@ -94,22 +95,22 @@ class _ReaderState extends ConsumerState<_Reader> {
     appBar:AppBar(title:Text(rangeText(widget.unit,widget.start,widget.n))),
     body:SafeArea(child:FutureBuilder<MushafPage>(future:page,builder:(c,s){
       if(s.connectionState!=ConnectionState.done) return const Center(child:CircularProgressIndicator());
-      if(s.hasError) return Center(child:OutlinedButton(onPressed:()=>_move(0),child:const Text('Réessayer')));
+      if(s.hasError) return Center(child:OutlinedButton(onPressed:()=>_move(0),child:Text(context.l10n.retry)));
       final lines=s.requireData.verses.where((v){
         final i=_parse('${v.surah}:${v.number}')!;
         return i>=first && i<=last;
       }).toList();
-      if(lines.isEmpty) return const Center(child:Text('Passage indisponible'));
+      if(lines.isEmpty) return Center(child:Text(context.l10n.dhikrNoPassage));
       return ListView(key:ValueKey<int>(current),padding:const EdgeInsets.all(20),children:<Widget>[
-        Text('Hafs · Page $current / $end · Complexe du Roi Fahd via quranenc.com'),
+        Text(context.l10n.dhikrPage(current,end)),
         for(final v in lines) ...<Widget>[
           Text('${v.surah}:${v.number}'),
           Text(v.text,textDirection:TextDirection.rtl,style:const TextStyle(fontFamily:'Amiri Quran',fontSize:30,height:2)),
           const Divider(),
         ],
-        if(current!=end) FilledButton(onPressed:()=>_move(1),child:const Text('Page suivante'))
-        else FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('J’ai lu ce passage')),
-        if(current>initialPage) TextButton(onPressed:()=>_move(-1),child:const Text('Page précédente')),
+        if(current!=end) FilledButton(onPressed:()=>_move(1),child:Text(context.l10n.dhikrNextPage))
+        else FilledButton(onPressed:()=>Navigator.pop(context,true),child:Text(context.l10n.dhikrPassageRead)),
+        if(current>initialPage) TextButton(onPressed:()=>_move(-1),child:Text(context.l10n.dhikrPrevPage)),
       ]);
     })));
 }

@@ -6443,6 +6443,409 @@
     }
    }
   },
+  "/recitals/{rid}/contest": {
+   "get": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Contest",
+    "operationId": "contest_recitals__rid__contest_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "rid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Rid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Change",
+    "operationId": "change_recitals__rid__contest_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "rid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Rid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ContestAction"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dhikr": {
+   "get": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Circles",
+    "operationId": "circles_dhikr_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   },
+   "post": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Create Circle",
+    "operationId": "create_circle_dhikr_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CircleName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/dhikr/{cid}/door": {
+   "get": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Door",
+    "description": "What someone holding the invitation sees before joining: never the members or their shares.",
+    "operationId": "door_dhikr__cid__door_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dhikr/{cid}": {
+   "get": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Read Circle",
+    "operationId": "read_circle_dhikr__cid__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Change Circle",
+    "operationId": "change_circle_dhikr__cid__post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EditCircle"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dhikr/{cid}/voice": {
+   "put": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Voice",
+    "operationId": "voice_dhikr__cid__voice_put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "gatherings"
+    ],
+    "summary": "Playback",
+    "operationId": "playback_dhikr__cid__voice_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Cid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/connect/profile": {
    "get": {
     "tags": [
@@ -17570,6 +17973,21 @@
     ],
     "title": "ChecklistItemOut"
    },
+   "CircleName": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 90,
+      "minLength": 1,
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "CircleName"
+   },
    "ClipCreatedOut": {
     "properties": {
      "clip": {
@@ -18817,6 +19235,64 @@
     "title": "ConsentIn",
     "description": "The parent or guardian ticks the consent text of this version (shown in the app)."
    },
+   "ContestAction": {
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "invite",
+       "start",
+       "turn",
+       "finish",
+       "open",
+       "close",
+       "vote",
+       "winner",
+       "cancel"
+      ],
+      "title": "Action"
+     },
+     "ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 8,
+      "title": "Ids"
+     },
+     "candidate": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidate"
+     },
+     "score": {
+      "type": "integer",
+      "maximum": 5.0,
+      "minimum": 1.0,
+      "title": "Score",
+      "default": 5
+     },
+     "comment": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Comment",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "ContestAction"
+   },
    "CountOut": {
     "properties": {
      "active": {
@@ -19777,6 +20253,85 @@
     ],
     "title": "DuplicateReviewIn"
    },
+   "EditCircle": {
+    "properties": {
+     "roster": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string",
+         "format": "uuid"
+        },
+        "type": "array",
+        "maxItems": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Roster"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "join",
+       "invite",
+       "launch",
+       "count",
+       "done",
+       "close",
+       "rank_in",
+       "rank_out"
+      ],
+      "title": "Action"
+     },
+     "ids": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 50,
+      "title": "Ids"
+     },
+     "anyway": {
+      "type": "boolean",
+      "title": "Anyway",
+      "default": false
+     },
+     "formulas": {
+      "items": {
+       "$ref": "#/components/schemas/Formula"
+      },
+      "type": "array",
+      "maxItems": 40,
+      "title": "Formulas"
+     },
+     "index": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Index",
+      "default": 0
+     },
+     "count": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Count",
+      "default": 0
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 800,
+      "title": "Message",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "action"
+    ],
+    "title": "EditCircle"
+   },
    "EnrollIn": {
     "properties": {
      "learner_id": {
@@ -20407,6 +20962,57 @@
     ],
     "title": "ForgotPasswordOut"
    },
+   "Formula": {
+    "properties": {
+     "unit": {
+      "type": "string",
+      "enum": [
+       "dhikr",
+       "juz",
+       "hizb",
+       "verse"
+      ],
+      "title": "Unit",
+      "default": "dhikr"
+     },
+     "first": {
+      "type": "integer",
+      "maximum": 6236.0,
+      "minimum": 1.0,
+      "title": "First",
+      "default": 1
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 140,
+      "minLength": 1,
+      "title": "Label"
+     },
+     "total": {
+      "type": "integer",
+      "maximum": 1000000.0,
+      "minimum": 1.0,
+      "title": "Total"
+     },
+     "people": {
+      "items": {
+       "type": "string",
+       "format": "uuid"
+      },
+      "type": "array",
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "People"
+     }
+    },
+    "type": "object",
+    "required": [
+     "label",
+     "total",
+     "people"
+    ],
+    "title": "Formula"
+   },
    "GateOut": {
     "properties": {
      "event_venue_id": {
@@ -20669,7 +21275,8 @@
       "enum": [
        "stage",
        "surprise",
-       "cohost"
+       "cohost",
+       "contest"
       ],
       "title": "Kind"
      },
@@ -23264,6 +23871,11 @@
       "type": "string",
       "title": "My Invite Note",
       "default": ""
+     },
+     "contest_invite": {
+      "type": "boolean",
+      "title": "Contest Invite",
+      "default": false
      },
      "my_surprise_from": {
       "type": "string",

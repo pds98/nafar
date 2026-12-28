@@ -65,6 +65,11 @@ def notify(db: Session, user_id: uuid.UUID, kind: NotificationKind, ref: str, pa
     _insert(db, [user_id], kind, ref, params)
 
 
+def notify_many(db: Session, user_ids: list[uuid.UUID], kind: NotificationKind, ref: str, params: dict) -> None:
+    """The same line for a small, known list of people, in the caller's transaction."""
+    _insert(db, user_ids, kind, ref, params)
+
+
 def fanout(db: Session, followers_of: uuid.UUID, kind: NotificationKind, ref: str, params: dict) -> None:
     """Queue 'tell my followers' (in the caller's transaction); the worker sends it."""
     db.add(NotificationFanout(followers_of=followers_of, kind=kind, ref=ref[:80], params=params))

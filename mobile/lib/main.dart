@@ -1,3 +1,4 @@
+import 'features/learn/application/solo_beads.dart';
 import 'features/learn/presentation/parcours.dart';
 import 'dart:convert';
 
@@ -42,6 +43,7 @@ Future<void> main() async {
         overrides: <Override>[
           secureStoreProvider.overrideWithValue(sessions),
           coachProvider.overrideWith((ref) => owner == null ? Coach() : Coach(prefs, 'nafar.coach.v1.$owner')),
+          soloBeadsProvider.overrideWith((ref) => SoloBeadsKeeper(prefs, owner ?? 'guest')),
           prefsStoreProvider.overrideWithValue(SharedPrefsStore(prefs, account: owner ?? 'guest')),
           progressStoreProvider.overrideWithValue(
             owner == null ? MemoryProgressStore() : SharedPrefsProgressStore(prefs, account: owner),

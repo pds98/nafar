@@ -28,7 +28,7 @@ from app.models import (
     SpeakStatus,
     utcnow,
 )
-from app.services.notify import notify
+from app.services.notify import notify, notify_many
 
 router = APIRouter(tags=["gatherings"])
 
@@ -244,7 +244,10 @@ class Formula(BaseModel):
 
 class EditCircle(BaseModel):
     roster: list[uuid.UUID] | None = Field(default=None, max_length=500)
-    action: Literal["join", "launch", "count", "done", "close", "rank_in", "rank_out"]
+    action: Literal["join", "invite", "launch", "count", "done", "close", "rank_in", "rank_out"]
+    ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
+    # done: my share was counted elsewhere (own beads, printed Quran). close: despite missing confirmations.
+    anyway: bool = False
     formulas: list[Formula] = Field(default_factory=list, max_length=40)
     index: int = Field(default=0, ge=0)
     count: int = Field(default=0, ge=0)
@@ -309,7 +312,10 @@ def _view(g, p):
     info = {**b, "id": str(g.id), "me": str(p.id), "owner": str(g.owner)}
     info["participating"] = str(p.id) in info.pop("ranked", [])
     info["challenge"] = challenge(b)
-    if p.id != g.owner:
+    invited = info.pop("invited", {})
+    if p.id == g.owner:
+        info["invited"] = invited
+    else:
         # Only the organizer sees individual assignments and counters for other members.
         me = str(p.id)
         info["tasks"] = [{**t, "shares": {me: t["shares"][me]}, "counts": {me: t["counts"].get(me, 0)}}
@@ -341,6 +347,20 @@ def create_circle(data: CircleName, p: Principal = Depends(current_principal), d
     return _view(g, p)
 
 
+@router.get("/dhikr/{cid}/door")
+def door(cid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """What someone holding the invitation sees before joining: never the members or their shares."""
+    g = _circle(db, cid, p, join=True)
+    return {"name": g.body["name"], "host": g.body["members"].get(str(g.owner), ""), "phase": g.body["phase"]}
+
+
+def _tell_members(db, g, b, step, people):
+    """The bell of the members (not the organizer). Follows their reminder preferences."""
+    ids = [uuid.UUID(uid) for uid in people if uid != str(g.owner)]
+    notify_many(db, ids, NotificationKind.REMINDER_EVENT, f"dhikr:{g.id.hex}:{step}", {
+        "dhikr_id": str(g.id), "title": b["name"], "host_name": b["members"].get(str(g.owner), ""), "step": step})
+
+
 @router.get("/dhikr/{cid}")
 def read_circle(cid: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     return _view(_circle(db, cid, p), p)
@@ -353,17 +373,30 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
     g = _circle(db, cid, p, join=a == "join", lock=True)
     b = dict(g.body)
     owner = p.id == g.owner
-    if a in ("launch", "close") and not owner:
+    if a in ("invite", "launch", "close") and not owner:
         raise forbidden("Action réservée au responsable.")
     if a == "join":
         require(b["phase"] == "waiting" and len(b["members"]) < 500, "Les inscriptions sont fermées.")
         b["members"] = {**b["members"], me: _profile(db, p).display_name}
+        b["invited"] = {uid: name for uid, name in b.get("invited", {}).items() if uid != me}
+    elif a == "invite":
+        require(b["phase"] == "waiting", "Les inscriptions sont fermées.")
+        ratelimit.hit("dhikr_invite", me, limit=60, window_s=3600)
+        waiting = b.get("invited", {})
+        fresh = [uid for uid in dict.fromkeys(data.ids) if str(uid) not in b["members"] and str(uid) not in waiting]
+        names = dict(db.execute(select(ConnectProfile.user_id, ConnectProfile.display_name).where(
+            ConnectProfile.user_id.in_(fresh), ConnectProfile.status == ConnectStatus.ACTIVE)).all())
+        require(len(b["members"]) + len(waiting) + len(names) <= 500, "500 personnes au maximum.")
+        b["invited"] = {**waiting, **{str(uid): name for uid, name in names.items()}}
+        notify_many(db, list(names), NotificationKind.INVITATION, f"dhikr:{cid.hex}", {
+            "invitation": "dhikr", "dhikr_id": str(cid), "title": b["name"], "host_name": b["members"][me]})
     elif a == "launch":
         require(b["phase"] == "waiting" and data.formulas, "Ajoutez au moins une formule.")
         if data.roster is not None:
             require({str(uid) for uid in data.roster} == set(b["members"]),
                     "La liste des membres a changé. Actualisez et vérifiez les parts avant de valider.")
-        b.update(phase="active", tasks=allocate(data.formulas, b["members"]))
+        b.update(phase="active", tasks=allocate(data.formulas, b["members"]), invited={})
+        _tell_members(db, g, b, "launched", sorted({uid for t in b["tasks"] for uid in t["shares"]}))
     elif a in ("rank_in", "rank_out"):
         participants = set(b.get("ranked", []))
         if a == "rank_in":
@@ -382,6 +415,9 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
         tasks[data.index] = t
         b["tasks"] = tasks
     elif a == "done":
+        if data.anyway and b["phase"] == "active":
+            b["tasks"] = [{**t, "counts": {**t["counts"], me: t["shares"][me]}} if me in t["shares"] else t
+                          for t in b["tasks"]]
         mine = [t for t in b["tasks"] if me in t["shares"]]
         require(b["phase"] == "active" and mine and all(t["counts"].get(me) == t["shares"][me] for t in mine),
                 "Terminez toutes vos parts.")
@@ -394,9 +430,10 @@ def change_circle(cid: uuid.UUID, data: EditCircle, p: Principal = Depends(curre
                     "dhikr_id": str(cid), "title": b["name"], "member": b["members"][me], "complete": complete,
                 })
     elif a == "close":
-        require(b["phase"] == "active" and all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"]),
-                "Des confirmations manquent.")
+        everyone = all(t["shares"].keys() <= set(b["done"]) for t in b["tasks"])
+        require(b["phase"] == "active" and (everyone or data.anyway), "Des confirmations manquent.")
         b.update(phase="closed", message=data.message.strip())
+        _tell_members(db, g, b, "closed", b["members"])
     g.body = b
     db.commit()
     return _view(g, p)
@@ -416,6 +453,7 @@ async def voice(cid: uuid.UUID, request: Request, p: Principal = Depends(current
         raise forbidden("Message de clôture réservé au responsable.")
     g.voice = bytes(pcm)
     g.body = {**g.body, "voice": True}
+    _tell_members(db, g, g.body, "voice", g.body["members"])
     db.commit()
     return {"ok": True}
 
