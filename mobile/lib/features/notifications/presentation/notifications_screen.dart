@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/formatters.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/notifications.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../connect/data/connect_repository.dart';
@@ -79,7 +80,7 @@ class NotificationsScreen extends ConsumerWidget {
             key: const Key('notifications-settings'),
             tooltip: l10n.notifSettingsTitle,
             icon: const Icon(Icons.tune),
-            onPressed: () => context.push(Routes.notificationSettings),
+            onPressed: () => context.openPage(Routes.notificationSettings),
           ),
         ],
       ),
@@ -137,7 +138,7 @@ class NotificationsScreen extends ConsumerWidget {
                       // already a member, or the code changed: the room says so
                     }
                   }
-                  if (context.mounted) await context.push(to);
+                  if (context.mounted) await context.openPage(to);
                 },
               ),
           ],

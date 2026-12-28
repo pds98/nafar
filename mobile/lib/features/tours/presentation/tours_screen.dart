@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/tours.dart';
+import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../watch/presentation/watch_widgets.dart';
@@ -179,7 +180,7 @@ class _StopCard extends StatelessWidget {
             const SizedBox(height: NafarSpacing.sm),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: NafarBrand.gold, foregroundColor: NafarBrand.navy),
-              onPressed: () => context.push(Routes.event(s.eventId!)),
+              onPressed: () => context.openPage(Routes.event(s.eventId!)),
               child: Text(l10n.tourStopEvent),
             ),
           ],
