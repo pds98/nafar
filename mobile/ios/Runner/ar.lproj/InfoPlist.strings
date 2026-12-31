@@ -1,0 +1,7 @@
+/* Shown by the iPhone when the app asks for a permission. */
+"NSCameraUsageDescription" = "يستخدم NAFAR الكاميرا عند البث المباشر أو المشاركة في مسابقة أو تصوير فيديو.";
+"NSMicrophoneUsageDescription" = "يستخدم NAFAR الميكروفون للبث المباشر ومقاطع الفيديو، وللاستماع إلى تلاوتك عند المراجعة، وللمساعد الصوتي.";
+"NSSpeechRecognitionUsageDescription" = "يحوّل NAFAR سؤالك إلى نص عندما تتحدث إلى المساعد.";
+"NSLocationWhenInUseUsageDescription" = "يستخدم NAFAR موقعك التقريبي ليدلّك على اتجاه مكة المكرمة. ويبقى الموقع على هاتفك.";
+"NSMotionUsageDescription" = "يستخدم NAFAR البوصلة وحركة الهاتف ليدلّك على اتجاه مكة المكرمة.";
+"NSPhotoLibraryUsageDescription" = "يفتح NAFAR مقاطع الفيديو لتختار ما تريد نشره.";

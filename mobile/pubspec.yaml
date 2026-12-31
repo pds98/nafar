@@ -44,6 +44,7 @@ dependencies:
   image_picker: ^1.2.4
   # Microphone as raw sound (16 kHz), to follow a recitation phrase by phrase. Nothing is saved to a file.
   record: ^7.2.0
+  geolocator: ^14.0.2
 
 dev_dependencies:
   flutter_test:

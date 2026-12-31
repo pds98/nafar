@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app always uses its light colours, so there is no night version of these themes. -->
+<resources>
+    <!-- While the process starts, until Flutter draws its first frame. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">@color/nafar_emerald</item>
+        <item name="android:navigationBarColor">@color/nafar_emerald</item>
+    </style>
+    <!-- Behind the Flutter screens. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/nafar_ivory</item>
+    </style>
+</resources>

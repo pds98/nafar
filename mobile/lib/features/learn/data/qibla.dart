@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import 'qibla_web_sensors_stub.dart' if (dart.library.js_interop) 'qibla_web_sensors.dart' as web_sensors;
@@ -69,6 +70,9 @@ abstract class PhoneSensors {
   /// Headings, or null values when the phone has no compass.
   Stream<double?> headings();
 
+  /// True when [headings] count from magnetic north: the screen then adds the local declination.
+  bool get magneticNorth;
+
   /// Tilt left/right and forward/back, roughly -1..1.
   Stream<(double, double)> tilt();
 
@@ -90,8 +94,18 @@ class DevicePhoneSensors implements PhoneSensors {
     if (kIsWeb) return web_sensors.webHeadings();
     final events = FlutterCompass.events;
     if (events == null) return Stream<double?>.value(null);
-    return events.map((e) => e.heading == null ? null : norm360(e.heading!));
+    // The iPhone answers -1 while it has no right to the position: that is not a direction.
+    return events.map((e) {
+      final h = e.heading;
+      return h == null || (_iPhone && h < 0) ? null : norm360(h);
+    });
   }
+
+  static bool get _iPhone => defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// The iPhone app gives true north. Browsers and Android give what the magnet shows.
+  @override
+  bool get magneticNorth => kIsWeb || !_iPhone;
 
   @override
   Stream<(double, double)> tilt() => accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval)
@@ -99,7 +113,22 @@ class DevicePhoneSensors implements PhoneSensors {
       .handleError((Object _) {});
 
   @override
-  Future<({double lat, double lng})?> position() => kIsWeb ? web_sensors.webPosition() : Future.value();
+  Future<({double lat, double lng})?> position() async {
+    if (kIsWeb) return web_sensors.webPosition();
+    try {
+      var allowed = await Geolocator.checkPermission();
+      if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
+      if (allowed != LocationPermission.whileInUse && allowed != LocationPermission.always) return null;
+      // A few kilometres change nothing to the direction: a recent position is enough.
+      final p = await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+              locationSettings:
+                  const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 15)));
+      return (lat: p.latitude, lng: p.longitude);
+    } on Object {
+      return null; // position switched off, no signal: the prayer-times city is used
+    }
+  }
 
   @override
   bool get needsCompassTap => kIsWeb && web_sensors.webNeedsCompassTap();

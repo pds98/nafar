@@ -19,13 +19,10 @@ emplacements réservés à un contenu fourni par une source validée.
 
 ## Premier lancement
 
-Les dossiers plateformes (`android/`, `ios/`) ne sont pas versionnés ici (seul `web/` l'est,
-pour le nom, les couleurs et les icônes de l'écran d'accueil) ;
-générez-les une fois :
+Les projets `android/` et `ios/` sont versionnés : ne pas relancer `flutter create`.
 
 ```bash
 cd mobile
-flutter create . --org sn.nafar --project-name nafar --platforms android,ios
 flutter pub get
 flutter gen-l10n            # génère lib/l10n/app_localizations*.dart
 ```
@@ -49,16 +46,35 @@ Version web (même code, servie en production par `Dockerfile.web`, voir `../dep
 flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://api.<domaine>
 ```
 
-Notes plateforme :
-- Filmer une vidéo : ajouter `NSCameraUsageDescription` + `NSMicrophoneUsageDescription` (iOS, Info.plist) ;
-  rien à ajouter sur Android.
-- Assistant vocal (« Apprendre l'islam ») : après `flutter create`, ajouter `RECORD_AUDIO` (Android) et
-  `NSMicrophoneUsageDescription` + `NSSpeechRecognitionUsageDescription` (iOS, Info.plist).
-- « Tiens-moi ma leçon » (récitation vérifiée) : le même `RECORD_AUDIO` et `NSMicrophoneUsageDescription`.
-- Android en HTTP clair (dev) : ajouter `android:usesCleartextTraffic="true"`
-  dans `android/app/src/debug/AndroidManifest.xml`. En production : HTTPS uniquement.
-- `flutter_secure_storage` requiert `minSdkVersion 18` (Android) et le
-  partage de trousseau par défaut sur iOS.
+### Fichier Android à installer (APK)
+
+```bash
+flutter build apk --release --target-platform android-arm,android-arm64 \
+  --dart-define=API_BASE_URL=https://api.<domaine> --dart-define=PUBLIC_APP_URL=https://app.<domaine>
+# -> build/app/outputs/flutter-apk/app-release.apk
+```
+
+La signature vient de `android/key.properties` (jamais versionné, comme les `.jks`) :
+`storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Sans ce fichier, l'APK est signé avec la clé de
+débogage de la machine. Une mise à jour ne s'installe par-dessus l'ancienne que si la clé est la même et si
+le numéro après `+` dans `version:` (`pubspec.yaml`) augmente. Ajouter `TICKET_KEY_ID` pour le contrôle d'entrée.
+
+### iPhone (TestFlight)
+
+Il faut un Mac avec Xcode et un compte Apple Developer payant. Ouvrir `ios/Runner.xcworkspace`, cible Runner,
+« Signing & Capabilities » : choisir l'équipe. Puis `flutter build ipa` avec les mêmes `--dart-define`, et
+envoyer `build/ios/ipa/*.ipa` avec Transporter. À l'envoi, Apple pose une question sur le chiffrement : l'app
+embarque WebRTC (chiffrement standard, hors iOS), la réponse n'est donc pas « aucun ».
+
+### Notes plateforme
+
+- Identifiant sur les deux systèmes : `sn.nafar.app` (définitif une fois sur un magasin).
+- Icône et écran de démarrage : `python tool/make_icons.py` redessine toutes les tailles.
+- Textes des autorisations iPhone : `ios/Runner/{fr,en,ar}.lproj/InfoPlist.strings` (le wolof n'est pas une
+  langue système d'iOS : le français s'affiche). Données déclarées à Apple : `ios/Runner/PrivacyInfo.xcprivacy`.
+- HTTP en clair : autorisé seulement dans la version de débogage Android.
+- Qibla : la boussole d'Android et des navigateurs montre le nord magnétique ; `declination.dart` corrige
+  (modèle WMM2025, valable jusqu'à fin 2029).
 - Si votre version de Flutter refuse l'option `synthetic-package` de
   `l10n.yaml`, supprimez simplement la ligne (le comportement voulu — fichiers
   générés dans `lib/l10n/` — est le défaut des versions récentes).
