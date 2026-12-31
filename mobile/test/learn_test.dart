@@ -476,7 +476,6 @@ void main() {
     });
 
     testWidgets('a compass that shows magnetic north is corrected for the place', (tester) async {
-      await _tall(tester);
       final sensors = _FakeSensors()
         ..here = (lat: 45.5019, lng: -73.5674) // Montreal: magnetic north is about 14 degrees west
         ..magneticNorth = true;
