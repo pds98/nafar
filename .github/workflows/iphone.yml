@@ -1,9 +1,10 @@
 name: iPhone app
 # Checks that the iPhone app still compiles, without signing it. Mac minutes count ten times on a
-# private repository: this runs only when the iPhone project itself changes, or by hand.
+# private repository: this runs when a change to the iPhone project reaches main, or by hand.
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [main]
     paths: ["mobile/ios/**", ".github/workflows/iphone.yml"]
 
 permissions:
