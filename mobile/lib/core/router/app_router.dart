@@ -67,6 +67,9 @@ import '../prefs/app_prefs.dart';
 import '../../features/onboarding/interests_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/onboarding/welcome_screen.dart';
+import '../../features/settings/presentation/account_screen.dart';
+import '../../features/settings/presentation/privacy_screen.dart';
+import '../widgets/page_missing.dart';
 import 'invitation.dart';
 import 'routes.dart';
 
@@ -90,6 +93,7 @@ String? authRedirect({
   bool welcomeSeen = true,
   bool interestsDone = true,
 }) {
+  if (location == Routes.privacy) return null; // open to everyone, signed in or not
   final isPublic = Routes.public.contains(location);
   if (auth.isLoading && !auth.hasValue) {
     return location == Routes.splash ? null : Routes.splash;
@@ -123,7 +127,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       );
       return withInvitation(at: at, to: to);
     },
+    errorBuilder: (_, __) => const PageMissingScreen(),
     routes: <RouteBase>[
+      GoRoute(
+        path: Routes.privacy,
+        builder: (_, __) => const PrivacyScreen(),
+      ),
       GoRoute(
         path: Routes.splash,
         builder: (_, __) => const SplashScreen(),
@@ -460,6 +469,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'settings',
                     builder: (_, __) => const SettingsScreen(),
                     routes: <RouteBase>[
+                      GoRoute(
+                        path: 'account',
+                        builder: (_, __) => const AccountScreen(),
+                        routes: <RouteBase>[
+                          GoRoute(path: 'blocked', builder: (_, __) => const BlockedScreen()),
+                        ],
+                      ),
                       GoRoute(
                         path: 'notifications',
                         builder: (_, __) => const NotificationSettingsScreen(),

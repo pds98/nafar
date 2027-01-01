@@ -1,0 +1,83 @@
+// Words of the posture page, in the four languages of the app (the app opens it with ?lang=).
+const TEXT = {
+  fr: {
+    title: 'Atelier de posture', back: '‹ Retour à Nafar',
+    intro: 'Entraînement de profil, corps entier dans le cadre. Ces repères visuels approximatifs ne jugent pas ta prière. Reste dans une position confortable.',
+    gesture: 'Geste', stand: 'Position debout', bow: 'Inclinaison', seat: 'Assise',
+    off: 'Caméra éteinte',
+    consent: 'J’autorise la caméra pour cet exercice. Les images sont analysées sur cet appareil, sans envoi ni enregistrement.',
+    start: 'Activer la caméra', stop: 'Arrêter',
+    model: 'Modèle local MediaPipe · le premier chargement nécessite une connexion.',
+    preparing: 'Préparation du modèle…', searching: 'Recherche de la silhouette…',
+    interrupted: 'Analyse interrompue. Réessaie.', refused: 'Autorisation refusée.',
+    unavailable: 'Caméra ou modèle indisponible. Vérifie ton navigateur et la connexion.',
+    farther: 'Recule légèrement pour montrer épaules, hanches, genoux et chevilles.',
+    closer: 'Place-toi de profil et rapproche-toi un peu.', turn: 'Tourne-toi de profil.',
+    seated: 'Assise repérée.', sit: 'Assieds-toi de profil, buste droit si possible.',
+    legs: 'Vérifie la position des jambes et le cadrage.',
+    bowHigh: 'Le buste paraît encore relevé.', bowLow: 'Le buste semble trop bas.', bowOk: 'Inclinaison repérée.',
+    leaning: 'Le buste semble penché.', standOk: 'Position debout repérée.',
+  },
+  en: {
+    title: 'Posture workshop', back: '‹ Back to Nafar',
+    intro: 'Practise side-on, with your whole body in the frame. These rough visual cues do not judge your prayer. Stay in a comfortable position.',
+    gesture: 'Movement', stand: 'Standing', bow: 'Bowing', seat: 'Sitting',
+    off: 'Camera off',
+    consent: 'I allow the camera for this exercise. The images are analysed on this device; nothing is sent or recorded.',
+    start: 'Turn the camera on', stop: 'Stop',
+    model: 'Local MediaPipe model · the first load needs a connection.',
+    preparing: 'Preparing the model…', searching: 'Looking for your outline…',
+    interrupted: 'Analysis interrupted. Try again.', refused: 'Permission refused.',
+    unavailable: 'Camera or model unavailable. Check your browser and the connection.',
+    farther: 'Step back a little to show your shoulders, hips, knees and ankles.',
+    closer: 'Stand side-on and come a little closer.', turn: 'Turn side-on.',
+    seated: 'Sitting position found.', sit: 'Sit side-on, with your back straight if you can.',
+    legs: 'Check the position of your legs and the framing.',
+    bowHigh: 'Your back still looks raised.', bowLow: 'Your back looks too low.', bowOk: 'Bowing position found.',
+    leaning: 'Your back looks tilted.', standOk: 'Standing position found.',
+  },
+  ar: {
+    title: 'ورشة الوضعيات', back: '‹ العودة إلى نفر',
+    intro: 'تدرّب وأنت على جانبك والجسم كله داخل الإطار. هذه علامات بصرية تقريبية لا تحكم على صلاتك. ابقَ في وضع مريح.',
+    gesture: 'الحركة', stand: 'الوقوف', bow: 'الركوع', seat: 'الجلوس',
+    off: 'الكاميرا مغلقة',
+    consent: 'أسمح باستعمال الكاميرا لهذا التمرين. تُحلَّل الصور على هذا الجهاز دون إرسال أو تسجيل.',
+    start: 'تشغيل الكاميرا', stop: 'إيقاف',
+    model: 'نموذج MediaPipe محلي · يحتاج التحميل الأول إلى اتصال.',
+    preparing: 'جارٍ تجهيز النموذج…', searching: 'جارٍ البحث عن هيئتك…',
+    interrupted: 'انقطع التحليل. أعد المحاولة.', refused: 'رُفض الإذن.',
+    unavailable: 'الكاميرا أو النموذج غير متاح. تحقق من المتصفح والاتصال.',
+    farther: 'تراجع قليلًا لتظهر الكتفان والوركان والركبتان والكاحلان.',
+    closer: 'قف على جانبك واقترب قليلًا.', turn: 'استدر على جانبك.',
+    seated: 'تم التعرف على الجلوس.', sit: 'اجلس على جانبك وظهرك مستقيم إن أمكن.',
+    legs: 'تحقق من وضع الساقين ومن الإطار.',
+    bowHigh: 'يبدو الظهر ما زال مرتفعًا.', bowLow: 'يبدو الظهر منخفضًا أكثر من اللازم.', bowOk: 'تم التعرف على الركوع.',
+    leaning: 'يبدو الظهر مائلًا.', standOk: 'تم التعرف على الوقوف.',
+  },
+  wo: {
+    title: 'Jàngum taxawaay', back: '‹ Dellu ci Nafar',
+    intro: 'Taxawal ci sa wet, sa yaram wépp feeñ ci nataal bi. Màndarga yii xayma rekk lañu, duñu àtte sa julli. Nekkal ci taxawaay bu la neex.',
+    gesture: 'Jëf', stand: 'Taxaw', bow: 'Rukkóo', seat: 'Toog',
+    off: 'Kamera bi tëju na',
+    consent: 'Nangu naa kamera bi ngir jàng mii. Nataal yi ci aparey bii lañu leen di xool, duñu leen yónnee te duñu leen denc.',
+    start: 'Ubbi kamera bi', stop: 'Taxawal',
+    model: 'Modelu MediaPipe ci aparey bi · yebal bu njëkk bi dafay laaj internet.',
+    preparing: 'Maa ngi waajal model bi…', searching: 'Maa ngi lay wut…',
+    interrupted: 'Xool bi dog na. Jéemaatal.', refused: 'Nanguwuloo kamera bi.',
+    unavailable: 'Kamera bi walla model bi feeñul. Seetal sa navigateur ak connexion bi.',
+    farther: 'Dellul gannaaw tuuti ngir say mbagg, say pooj, say óom ak say wëq feeñ.',
+    closer: 'Taxawal ci sa wet te jegesi tuuti.', turn: 'Walbatikul ci sa wet.',
+    seated: 'Toogaay bi feeñ na.', sit: 'Toogal ci sa wet, sa ndigg jub su la neexee.',
+    legs: 'Seetal say tànk ak kaadar bi.',
+    bowHigh: 'Sa ndigg kawe na ba tey.', bowLow: 'Sa ndigg suufe na lool.', bowOk: 'Rukkóo bi feeñ na.',
+    leaning: 'Sa ndigg jengu na.', standOk: 'Taxawaay bi feeñ na.',
+  },
+};
+const asked = new URLSearchParams(location.search).get('lang') || navigator.language.slice(0, 2);
+export const lang = TEXT[asked] ? asked : 'fr';
+export const t = key => TEXT[lang][key];
+document.documentElement.lang = lang;
+document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+document.title = `Nafar · ${t('title')}`;
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+document.getElementById('mode').setAttribute('aria-label', t('gesture'));

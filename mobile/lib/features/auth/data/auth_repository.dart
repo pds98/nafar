@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/auth/token_storage.dart';
 import '../../../core/models/json.dart';
 import '../../../core/models/user.dart';
 
@@ -256,7 +257,49 @@ class AuthRepository {
       throw ApiException.from(e);
     }
   }
+
+  Future<T> _call<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on DioException catch (e) {
+      throw ApiException.from(e);
+    }
+  }
+
+  /// Changes my name or my language (what the server writes to me in).
+  Future<void> updateMe({String? fullName, String? language}) => _call(() => _dio.patch<Object?>('/me', data: <String, dynamic>{
+        if (fullName != null) 'full_name': fullName,
+        if (language != null) 'preferred_language': language,
+      }));
+
+  /// Ends every other session; answers the token of this one. `wrong_password` (403).
+  Future<String> changePassword(String current, String next) => _call(() async {
+        final res = await _dio.post<Object?>('/me/password',
+            data: <String, dynamic>{'current_password': current, 'new_password': next});
+        return jString(asJson(res.data), 'access_token');
+      });
+
+  /// Immediate and final. `wrong_password` (403).
+  Future<void> deleteAccount(String password) =>
+      _call(() => _dio.post<Object?>('/me/delete', data: <String, dynamic>{'password': password}));
+
+  Future<List<BlockedPerson>> blocked() => _call(() async {
+        final res = await _dio.get<Object?>('/me/blocks');
+        return asJsonList(res.data)
+            .map((j) => (userId: jString(j, 'user_id'), name: jString(j, 'display_name')))
+            .toList();
+      });
+
+  Future<void> block(String userId, {required bool on}) => _call(() {
+        final path = '/me/blocks/${Uri.encodeComponent(userId)}';
+        return on ? _dio.put<Object?>(path) : _dio.delete<Object?>(path);
+      });
 }
+
+typedef BlockedPerson = ({String userId, String name});
+
+final blockedProvider =
+    FutureProvider.autoDispose<List<BlockedPerson>>((ref) => ref.watch(authRepositoryProvider).blocked());
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(ref.watch(dioProvider)),
@@ -266,22 +309,30 @@ final meProvider = FutureProvider.autoDispose<Me>(
   (ref) => ref.watch(authRepositoryProvider).me(),
 );
 
+/// My user id, read from the token kept on the phone: enough to know what is mine on screen.
+final myIdProvider = FutureProvider<String?>((ref) => ref.watch(secureStoreProvider).currentSubject());
+
 /// Public server settings (`GET /config/public`).
 class PublicConfig {
   const PublicConfig({
     required this.captchaRequired,
     this.streamingSimulated = true,
+    this.contactEmail = '',
   });
 
   factory PublicConfig.fromJson(Map<String, dynamic> j) {
     final sim = j['simulated'];
     return PublicConfig(
       captchaRequired: j['captcha_required'] == true,
+      contactEmail: j['contact_email'] is String ? j['contact_email'] as String : '',
       streamingSimulated: sim is Map ? sim['streaming'] != false : true,
     );
   }
 
   final bool captchaRequired;
+
+  /// Where to write to the team; empty until the server is told.
+  final String contactEmail;
 
   /// False once a real live provider is connected: the apps then stop
   /// labelling the live as a simulation.

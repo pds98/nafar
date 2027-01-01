@@ -397,9 +397,9 @@ class _Results extends ConsumerWidget {
         if (!incomplete || mistakes > 0)
           Text(perfect ? l10n.lessonPerfect : l10n.lessonResultMistakes(mistakes),
             key: const Key('recite-summary'), style: Theme.of(context).textTheme.headlineSmall),
-        if (toRedo.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.bookmark_add_outlined),label: const Text('Ajouter ces versets au coach'),onPressed:(){
+        if (toRedo.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.bookmark_add_outlined),label: Text(l10n.pathAddVerses),onPressed:(){
           ref.read(coachProvider).flag(toRedo.map((v)=>'${meta.number}:${v.number}'),DateTime.now());
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Versets ajoutés dans Mon parcours.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.pathAdded)));
         }),
         if (refine > 0 || (!incomplete && !perfect))
           Padding(

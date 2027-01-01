@@ -5,11 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/models/academy.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
+import '../../learn/data/learn_content.dart';
+import '../../learn/presentation/learn_widgets.dart';
+import '../../mushaf/application/mushaf_controllers.dart';
 import 'explore_screen.dart';
 import 'live_hub_screen.dart';
 import 'watch_widgets.dart';
@@ -72,6 +76,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           controller: _field,
           autofocus: widget.initial.isEmpty,
           textInputAction: TextInputAction.search,
+          textAlignVertical: TextAlignVertical.center,
           onChanged: _changed,
           onSubmitted: _set,
           decoration: InputDecoration(
@@ -123,6 +128,19 @@ class _Ideas extends StatelessWidget {
   }
 }
 
+/// The surahs whose name (Latin or Arabic letters) or number matches what was typed.
+List<Surah> matchSurahs(List<Surah> all, String query) {
+  String letters(String s) => normalizeQuery(s).replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+  final q = letters(query);
+  final n = int.tryParse(q);
+  if (n != null) return <Surah>[for (final s in all) if (s.number == n) s];
+  if (q.length < 3) return const <Surah>[];
+  return <Surah>[
+    for (final s in all)
+      if (letters(s.nameTranslit).contains(q) || letters(s.nameAr).contains(q)) s,
+  ].take(4).toList();
+}
+
 class _Results extends ConsumerWidget {
   const _Results({required this.query});
 
@@ -133,11 +151,16 @@ class _Results extends ConsumerWidget {
     final l10n = context.l10n;
     final async = ref.watch(searchProvider(query));
     final text = Theme.of(context).textTheme;
+    final guides = <(String, ({String label, void Function(BuildContext) open}))>[
+      for (final id in matchLearnPlaces(query))
+        if (learnPlace(context, id) case final place?) (id, place),
+    ];
+    final surahs = matchSurahs(ref.watch(mushafSurahsProvider('hafs')).valueOrNull ?? const <Surah>[], query);
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: WatchErrorText(e)),
       data: (r) {
-        if (r.isEmpty) {
+        if (r.isEmpty && guides.isEmpty && surahs.isEmpty) {
           return Padding(
             padding: const EdgeInsets.all(NafarSpacing.xl),
             child: Text(l10n.searchNothing(query),
@@ -147,6 +170,35 @@ class _Results extends ConsumerWidget {
           );
         }
         return CustomScrollView(slivers: <Widget>[
+          if (surahs.isNotEmpty) ...<Widget>[
+            _heading(context, l10n.searchSurahs),
+            SliverList.list(children: <Widget>[
+              for (final s in surahs)
+                ListTile(
+                  key: Key('search-surah-${s.number}'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: NafarSpacing.gutter),
+                  leading: const Icon(Icons.auto_stories_outlined, color: NafarColors.primary),
+                  title: Text('${s.number}. ${s.nameTranslit}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: Text(s.nameAr,
+                      textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'Amiri Quran', fontSize: 20)),
+                  onTap: () => context.push(Routes.mushafSurah(s.number, 'hafs')),
+                ),
+            ]),
+          ],
+          if (guides.isNotEmpty) ...<Widget>[
+            _heading(context, l10n.searchGuides),
+            SliverList.list(children: <Widget>[
+              for (final (id, place) in guides)
+                ListTile(
+                  key: Key('search-guide-$id'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: NafarSpacing.gutter),
+                  leading: Icon(learnIcon(id), color: NafarColors.primary),
+                  title: Text(place.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => place.open(context),
+                ),
+            ]),
+          ],
           if (r.creators.isNotEmpty) ...<Widget>[
             _heading(context, l10n.searchTalents),
             SliverList.builder(

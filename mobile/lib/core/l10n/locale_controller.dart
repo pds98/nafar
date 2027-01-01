@@ -34,12 +34,20 @@ TextDirection textDirectionFor(Locale locale) =>
 String intlLocaleFor(Locale locale) =>
     locale.languageCode == 'wo' ? 'fr' : locale.languageCode;
 
-/// Current UI locale (French by default), persisted in secure storage.
+/// The first language of the phone that the app speaks; French otherwise.
+Locale phoneLocale(Iterable<Locale> phone) {
+  for (final l in phone) {
+    if (nafarLocaleNames.containsKey(l.languageCode)) return Locale(l.languageCode);
+  }
+  return const Locale('fr');
+}
+
+/// Current UI locale: the phone's until one is chosen, then the choice, kept in secure storage.
 class LocaleController extends Notifier<Locale> {
   @override
   Locale build() {
     unawaited(_restore());
-    return const Locale('fr');
+    return phoneLocale(WidgetsBinding.instance.platformDispatcher.locales);
   }
 
   Future<void> _restore() async {

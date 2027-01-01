@@ -40,12 +40,12 @@ class WaxtaanScreen extends StatelessWidget {
             ),
           LearnHeading(l10n.learnWaxtaanThemes),
           Wrap(spacing: NafarSpacing.sm, runSpacing: NafarSpacing.sm, children: <Widget>[
-            for (final (label, query) in waxtaanThemes)
+            for (final t in waxtaanThemes)
               ActionChip(
-                key: Key('waxtaan-theme-$query'),
+                key: Key('waxtaan-theme-${t.query}'),
                 avatar: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: Text(label),
-                onPressed: () => open(youtubeSearch(query)),
+                label: Text(waxtaanThemeLabel(t, learnLang(context))),
+                onPressed: () => open(youtubeSearch(t.query)),
               ),
           ]),
           const SizedBox(height: NafarSpacing.xl),

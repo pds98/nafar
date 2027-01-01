@@ -11,11 +11,14 @@ import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/l10n/l10n.dart';
 import '../../../core/models/mushaf.dart';
 import '../../mushaf/data/mushaf_repository.dart';
 import '../data/guide_3d.dart';
 import '../data/learn_content.dart';
+import '../data/prayer_times.dart';
 import 'guide_3d_overlay.dart';
+import 'learn_widgets.dart';
 
 const cycles = <String, int>{
   'Subh · Fajr': 2,
@@ -25,38 +28,74 @@ const cycles = <String, int>{
   'Icha · Gée': 4,
 };
 
-class PrayerCue {
-  const PrayerCue(this.round, this.image, this.title, this.words, {this.surah = 0, this.verse = 0});
-  final int round, surah, verse;
-  final String image, title, words;
+/// The prayer's name: both French and Wolof names where they are used, else the language's own.
+String cycleLabel(BuildContext context, String name) => switch (learnLang(context)) {
+      'fr' || 'wo' => name,
+      _ => prayerName(context, Prayer.values[cycles.keys.toList().indexOf(name)]),
+    };
+
+/// What a step is. Its words on screen come from the app's language.
+enum CueStep {
+  opening, stand, recite, bow, rise, prostrate1, sit, prostrate2, sitMiddle, sitLast, tashahhud, salawat,
+  salamRight, salamLeft, warmup;
+
+  String label(AppLocalizations l) => switch (this) {
+        opening => l.cueOpening,
+        stand => l.cueStand,
+        recite => '',
+        bow => l.cueBow,
+        rise => l.cueRise,
+        prostrate1 => l.cueProstrate1,
+        sit => l.cueSit,
+        prostrate2 => l.cueProstrate2,
+        sitMiddle => l.cueSitMiddle,
+        sitLast => l.cueSitLast,
+        tashahhud => l.cueTashahhud,
+        salawat => l.cueSalawat,
+        salamRight => l.cueSalamRight,
+        salamLeft => l.cueSalamLeft,
+        warmup => l.cueWarmup,
+      };
 }
+
+class PrayerCue {
+  const PrayerCue(this.round, this.image, this.step, this.words, {this.surah = 0, this.verse = 0});
+  final int round, surah, verse;
+  final String image, words;
+  final CueStep step;
+
+  String title(AppLocalizations l) =>
+      surah == 0 ? step.label(l) : '${surah == 1 ? 'Al-Fatiha' : 'Al-Ikhlas'} · $verse / ${surah == 1 ? 7 : 4}';
+}
+
+enum GuideMode { text, voice, both }
 
 List<PrayerCue> lesson(int rounds) {
   const k = Formula.takbir;
-  final out = <PrayerCue>[const PrayerCue(1, 's1', 'Takbir d’ouverture', k)];
+  final out = <PrayerCue>[const PrayerCue(1, 's1', CueStep.opening, k)];
   for (var i = 1; i <= rounds; i++) {
-    void add(String image, String title, String words) => out.add(PrayerCue(i, image, title, words));
-    if (i > 1) add('s4', 'Se relever pour la suite', k);
+    void add(String image, CueStep step, String words) => out.add(PrayerCue(i, image, step, words));
+    if (i > 1) add('s4', CueStep.stand, k);
     for (final s in <int>[1, if (i <= 2) 112]) {
       final n = s == 1 ? 7 : 4;
       for (var v = 1; v <= n; v++) {
-        out.add(PrayerCue(i, 's2', '${s == 1 ? 'Al-Fatiha' : 'Al-Ikhlas'} · $v / $n', '', surah: s, verse: v));
+        out.add(PrayerCue(i, 's2', CueStep.recite, '', surah: s, verse: v));
       }
     }
-    add('s3', 'S’incliner', '$k، ${Formula.ruku}');
-    add('s4', 'Se redresser', Formula.rise);
-    add('s5', 'Première prosternation', '$k، ${Formula.sujud}');
-    add('s6', 'S’asseoir entre les deux prosternations', k);
-    add('s5', 'Deuxième prosternation', '$k، ${Formula.sujud}');
+    add('s3', CueStep.bow, '$k، ${Formula.ruku}');
+    add('s4', CueStep.rise, Formula.rise);
+    add('s5', CueStep.prostrate1, '$k، ${Formula.sujud}');
+    add('s6', CueStep.sit, k);
+    add('s5', CueStep.prostrate2, '$k، ${Formula.sujud}');
     if (i == 2 || i == rounds) {
-      add('s8', i == rounds ? 'Assise finale' : 'Assise intermédiaire', k);
-      add('s8', 'Tashahhud', Formula.tashahhud);
+      add('s8', i == rounds ? CueStep.sitLast : CueStep.sitMiddle, k);
+      add('s8', CueStep.tashahhud, Formula.tashahhud);
     }
   }
   out.addAll(<PrayerCue>[
-    PrayerCue(rounds, 's8', 'Prière sur le Prophète ﷺ', Formula.salawat),
-    PrayerCue(rounds, 's9', 'Salut à droite', Formula.salam),
-    PrayerCue(rounds, 's9b', 'Salut à gauche', Formula.salam),
+    PrayerCue(rounds, 's8', CueStep.salawat, Formula.salawat),
+    PrayerCue(rounds, 's9', CueStep.salamRight, Formula.salam),
+    PrayerCue(rounds, 's9b', CueStep.salamLeft, Formula.salam),
   ]);
   return out;
 }
@@ -77,7 +116,8 @@ class Assisted extends ConsumerStatefulWidget {
 }
 
 class _AssistedState extends ConsumerState<Assisted> {
-  String name = cycles.keys.first, mode = 'Les deux';
+  String name = cycles.keys.first;
+  GuideMode mode = GuideMode.both;
   bool practice = false, playing = false;
   int index = -1, epoch = 0;
   String previous = "";
@@ -88,6 +128,8 @@ class _AssistedState extends ConsumerState<Assisted> {
   FlutterTts? voice;
   String? warning;
   bool loading = false;
+
+  AppLocalizations get l10n => context.l10n;
 
   Future<void> _load() async {
     if (loading) return;
@@ -133,14 +175,14 @@ class _AssistedState extends ConsumerState<Assisted> {
             texts.addAll(saved);
             if (mounted)
               setState(() {
-                mode = 'Texte';
-                warning = 'Hors connexion · texte enregistré sur cet appareil.';
+                mode = GuideMode.text;
+                warning = l10n.guidedOffline;
               });
             return;
           }
         }
       } catch (_) {}
-      if (mounted) setState(() => warning = 'Versets indisponibles. Vérifie la connexion puis réessaie.');
+      if (mounted) setState(() => warning = l10n.guidedNoVerses);
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -175,18 +217,19 @@ class _AssistedState extends ConsumerState<Assisted> {
       return;
     }
     final id = ++epoch;
+    final lang = learnLang(context);
+    final intro = '${learnTopic(lang, LearnIds.salat)!.intro} ${l10n.guidedIntention(cycleLabel(context, name))}';
     setState(() => playing = true);
     try {
       final t = voice ??= FlutterTts();
-      await t.setLanguage('fr-FR');
+      // Phones have no Wolof voice: the French one reads it.
+      await t.setLanguage(switch (lang) { 'en' => 'en-US', 'ar' => 'ar-SA', _ => 'fr-FR' });
       await t.setSpeechRate(0.38);
       await t.awaitSpeakCompletion(true);
       if (!mounted || epoch != id) return;
-      await t.speak(
-        '${learnTopic('fr', LearnIds.salat)!.intro} Prépare dans ton cœur l’intention de la prière de $name.',
-      );
+      await t.speak(intro);
     } on Object {
-      if (mounted && epoch == id) setState(() => warning = 'Voix française indisponible.');
+      if (mounted && epoch == id) setState(() => warning = l10n.guidedNoVoice);
     } finally {
       if (mounted && epoch == id) setState(() => playing = false);
     }
@@ -229,7 +272,7 @@ class _AssistedState extends ConsumerState<Assisted> {
     } on Object {
       if (mounted && epoch == id)
         setState(
-          () => warning = 'Audio indisponible. Vérifie la connexion ou la voix arabe. Le texte reste visible.',
+          () => warning = l10n.guidedNoAudio,
         );
     } finally {
       if (mounted && epoch == id) setState(() => playing = false);
@@ -273,7 +316,7 @@ class _AssistedState extends ConsumerState<Assisted> {
       final secs = (words.split(RegExp(r'\s+')).length * .54 + 2).clamp(4.0, 45.0);
       final minTime = _MovementState.clips.containsKey('$previous-${cue.image}') ? 5900 : 2000;
       final timer = Stopwatch()..start();
-      final sound = mode != 'Texte';
+      final sound = mode != GuideMode.text;
       if (sound) {
         try {
           await _listen().timeout(const Duration(seconds: 80));
@@ -281,7 +324,7 @@ class _AssistedState extends ConsumerState<Assisted> {
           if (!mounted || serial != ticket) return;
           await _stop();
           if (!mounted || serial != ticket) return;
-          setState(() => warning = 'Lecture suspendue, suite en texte.');
+          setState(() => warning = l10n.guidedTextOnly);
         }
       }
       if (!mounted || serial != ticket) return;
@@ -307,7 +350,7 @@ class _AssistedState extends ConsumerState<Assisted> {
       return;
     }
     if (warmup)
-      steps.insert(0, const PrayerCue(0, 's8', 'Répétition hors prière · Tachahhoud', Formula.tashahhud));
+      steps.insert(0, const PrayerCue(0, 's8', CueStep.warmup, Formula.tashahhud));
     unawaited(_run(0));
   }
 
@@ -340,25 +383,26 @@ class _AssistedState extends ConsumerState<Assisted> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Réglages',
+                      tooltip: l10n.guidedSettings,
                       color: white,
                       onPressed: _exitScene,
                       icon: const Icon(Icons.close),
                     ),
                     Expanded(
                       child: Text(
-                        '${name.split(" · ").first}   ·   ${cue.round == 0 ? "Préparation" : "Rak’a ${cue.round} / $count"}',
+                        '${cycleLabel(context, name).split(" · ").first}   ·   '
+                        '${cue.round == 0 ? l10n.guidedPrep : l10n.guidedRound(cue.round, count)}',
                         style: const TextStyle(color: white, fontWeight: FontWeight.w600, fontSize: 16),
                       ),
                     ),
                     IconButton(
-                      tooltip: mode == 'Texte' ? 'Activer la voix' : 'Couper la voix',
+                      tooltip: mode == GuideMode.text ? l10n.guidedSoundOn : l10n.guidedSoundOff,
                       color: white,
                       onPressed: () {
-                        mode = mode == 'Texte' ? 'Les deux' : 'Texte';
+                        mode = mode == GuideMode.text ? GuideMode.both : GuideMode.text;
                         unawaited(_run(index));
                       },
-                      icon: Icon(mode == 'Texte' ? Icons.volume_off : Icons.volume_up),
+                      icon: Icon(mode == GuideMode.text ? Icons.volume_off : Icons.volume_up),
                     ),
                   ],
                 ),
@@ -384,11 +428,11 @@ class _AssistedState extends ConsumerState<Assisted> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            finished ? 'Séance terminée' : cue.title,
+                            finished ? l10n.guidedDone : cue.title(l10n),
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: gold, fontSize: 19, fontWeight: FontWeight.w600),
                           ),
-                          if (!finished && (mode != 'Voix lente' || warning != null))
+                          if (!finished && (mode != GuideMode.voice || warning != null))
                             Text(
                               caption,
                               textAlign: TextAlign.center,
@@ -401,7 +445,7 @@ class _AssistedState extends ConsumerState<Assisted> {
                               ),
                             ),
                           if (warning != null) Text(warning!, style: const TextStyle(color: gold)),
-                          if (verse && reader != null && mode != 'Texte')
+                          if (verse && reader != null && mode != GuideMode.text)
                             Text(
                               '${reader!.name} · EveryAyah',
                               style: const TextStyle(color: Colors.white70, fontSize: 11),
@@ -414,22 +458,22 @@ class _AssistedState extends ConsumerState<Assisted> {
                 if (verse && !finished)
                   TextButton(
                     onPressed: () => _run(afterSurah(steps, index)),
-                    child: const Text('Passer la sourate', style: TextStyle(color: gold)),
+                    child: Text(l10n.guidedSkipSurah, style: const TextStyle(color: gold)),
                   ),
                 if (finished)
-                  FilledButton(onPressed: _exitScene, child: const Text('Terminer'))
+                  FilledButton(onPressed: _exitScene, child: Text(l10n.guidedFinish))
                 else
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       IconButton(
-                        tooltip: 'Précédent',
+                        tooltip: l10n.guidedPrevious,
                         color: white,
                         onPressed: index == 0 ? null : () => _run(index - 1),
                         icon: const Icon(Icons.skip_previous),
                       ),
                       IconButton(
-                        tooltip: 'Rejouer',
+                        tooltip: l10n.guidedReplay,
                         color: white,
                         onPressed: () => _run(index),
                         icon: const Icon(Icons.replay),
@@ -437,12 +481,12 @@ class _AssistedState extends ConsumerState<Assisted> {
                       IconButton.filled(
                         style: IconButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.black),
                         iconSize: 34,
-                        tooltip: paused ? 'Reprendre cette étape' : 'Pause',
+                        tooltip: paused ? l10n.guidedResume : l10n.guidedPause,
                         onPressed: () => paused ? _run(index) : _pause(),
                         icon: Icon(paused ? Icons.play_arrow : Icons.pause),
                       ),
                       IconButton(
-                        tooltip: 'Suivant',
+                        tooltip: l10n.guidedNext,
                         color: white,
                         onPressed: () => _run(index + 1),
                         icon: const Icon(Icons.skip_next),
@@ -498,26 +542,26 @@ class _AssistedState extends ConsumerState<Assisted> {
       index = next;
       warning = null;
     });
-    if (mode != 'Texte') await _listen();
+    if (mode != GuideMode.text) await _listen();
   }
 
-  Future<void> _choose(String choice) async {
+  Future<void> _choose(CueStep choice) async {
     final next = steps[index + 1];
-    if (choice == next.title) {
+    if (choice == next.step) {
       await _move(index + 1);
       return;
     }
     final fix = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Reprenons le mouvement'),
+        title: Text(l10n.guidedFixTitle),
         content: Text(
-          'Tu as choisi « $choice ». Après « ${steps[index].title} », la prochaine étape de cet exercice est « ${next.title} ». '
-          '${next.title == 'Assise finale' ? 'Les ${cycles[name]} unités sont terminées. Se relever ici ajouterait une unité.' : ''}',
+          '${l10n.guidedFixBody(steps[index].title(l10n), choice.label(l10n), next.title(l10n))}'
+          '${next.step == CueStep.sitLast ? ' ${l10n.guidedFixLast(cycles[name]!)}' : ''}',
         ),
         actions: <Widget>[
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Réessayer')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Réparer')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(l10n.retry)),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(l10n.guidedFix)),
         ],
       ),
     );
@@ -525,32 +569,32 @@ class _AssistedState extends ConsumerState<Assisted> {
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(next.title),
+        title: Text(next.title(l10n)),
         content: SizedBox(height: 220, width: 230, child: Guide3dFrameView(frame: Guide3dFrame(next.image))),
-        actions: <Widget>[FilledButton(onPressed: () => Navigator.pop(c), child: const Text('À moi de refaire'))],
+        actions: <Widget>[FilledButton(onPressed: () => Navigator.pop(c), child: Text(l10n.guidedMyTurn))],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final topic = learnTopic('fr', LearnIds.salat)!;
+    final topic = learnTopic(learnLang(context), LearnIds.salat)!;
     final count = cycles[name]!;
     final cue = index < 0 ? null : steps[index];
     if (cue != null && !practice) return _scene(cue, count);
     final last = index == steps.length - 1;
     final quiz = cue != null && practice && !last && steps[index + 1].image != cue.image;
     final options = quiz
-        ? (<String>{
-            steps[index + 1].title,
-            'Se relever pour la suite',
-            'S’incliner',
-            'Assise finale',
-            'Deuxième prosternation',
-          }.take(3).toList()..sort())
-        : <String>[];
+        ? (<CueStep>{
+            steps[index + 1].step,
+            CueStep.stand,
+            CueStep.bow,
+            CueStep.sitLast,
+            CueStep.prostrate2,
+          }.take(3).toList()..sort((a, b) => a.label(l10n).compareTo(b.label(l10n))))
+        : <CueStep>[];
     return Scaffold(
-      appBar: AppBar(title: const Text('Prière assistée')),
+      appBar: AppBar(title: Text(l10n.guidedTitle)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -561,7 +605,7 @@ class _AssistedState extends ConsumerState<Assisted> {
               children: <Widget>[
                 if (cue == null) ...<Widget>[
                   Text(
-                    practice ? 'Quelle prière apprendre ?' : 'Touche une prière pour démarrer',
+                    practice ? l10n.guidedWhich : l10n.guidedTouch,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   Wrap(
@@ -569,7 +613,7 @@ class _AssistedState extends ConsumerState<Assisted> {
                     children: <Widget>[
                       for (final e in cycles.entries)
                         ChoiceChip(
-                          label: Text('${e.key} · ${e.value}'),
+                          label: Text('${cycleLabel(context, e.key)} · ${e.value}'),
                           selected: name == e.key,
                           onSelected: (_) {
                             if (!loading && texts.length == 11 && !practice) {
@@ -586,9 +630,13 @@ class _AssistedState extends ConsumerState<Assisted> {
                   Wrap(
                     spacing: 6,
                     children: <Widget>[
-                      for (final m in <String>['Texte', 'Voix lente', 'Les deux'])
+                      for (final (m, label) in <(GuideMode, String)>[
+                        (GuideMode.text, l10n.guidedText),
+                        (GuideMode.voice, l10n.guidedVoice),
+                        (GuideMode.both, l10n.guidedBoth),
+                      ])
                         ChoiceChip(
-                          label: Text(m),
+                          label: Text(label),
                           selected: mode == m,
                           onSelected: (_) => setState(() => mode = m),
                         ),
@@ -596,8 +644,8 @@ class _AssistedState extends ConsumerState<Assisted> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Exercice pratique'),
-                    subtitle: const Text('Choisis le prochain geste à l’écran.'),
+                    title: Text(l10n.guidedPractice),
+                    subtitle: Text(l10n.guidedPracticeHint),
                     value: practice,
                     onChanged: (v) => setState(() => practice = v),
                   ),
@@ -605,43 +653,37 @@ class _AssistedState extends ConsumerState<Assisted> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       value: warmup,
-                      title: const Text('Réviser le tachahhoud avant la séance'),
-                      subtitle: const Text(
-                        'Répétition facultative hors prière. Dans le déroulé, le tachahhoud se récite assis.',
-                      ),
+                      title: Text(l10n.guidedWarmup),
+                      subtitle: Text(l10n.guidedWarmupHint),
                       onChanged: (v) => setState(() => warmup = v),
                     ),
                   Text(topic.intro),
-                  Text('Prépare dans ton cœur l’intention de la prière de $name.'),
-                  if (mode != 'Texte')
+                  Text(l10n.guidedIntention(cycleLabel(context, name))),
+                  if (mode != GuideMode.text)
                     OutlinedButton(
                       onPressed: _prepare,
-                      child: Text(playing ? 'Arrêter' : 'Écouter la préparation'),
+                      child: Text(playing ? l10n.guidedStop : l10n.guidedHearIntro),
                     ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Entraînement hors prière. Les usages peuvent varier selon l’école. Pour une erreur en prière réelle, demande conseil à ton imam.',
-                  ),
-                  const Text(
-                    'Versets Hafs · Complexe du Roi Fahd via quranenc.com. Voix humaine pour les versets, synthèse vocale pour les autres formules.',
-                  ),
+                  Text(l10n.guidedNote),
+                  Text(l10n.guidedSources),
                   if (warning != null) Text(warning!),
                   if (loading)
                     const LinearProgressIndicator()
                   else if (texts.length != 11)
-                    OutlinedButton(onPressed: _load, child: const Text('Réessayer'))
+                    OutlinedButton(onPressed: _load, child: Text(l10n.retry))
                   else
-                    FilledButton(onPressed: () => begin(name), child: const Text('Commencer')),
+                    FilledButton(onPressed: () => begin(name), child: Text(l10n.guidedStart)),
                 ] else ...<Widget>[
-                  Text('$name · Rak’a ${cue.round} sur $count', textAlign: TextAlign.center),
+                  Text('${cycleLabel(context, name)} · ${l10n.guidedRound(cue.round, count)}', textAlign: TextAlign.center),
                   LinearProgressIndicator(value: (index + 1) / steps.length),
                   Container(
                     height: 240,
                     color: const Color(0xff0c2331),
                     child: _Movement(key: ValueKey<int>(index), current: cue.image, previous: previous),
                   ),
-                  Text(cue.title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
-                  if (mode != 'Voix lente' || warning != null)
+                  Text(cue.title(l10n), style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+                  if (mode != GuideMode.voice || warning != null)
                     Text(
                       cue.surah == 0 ? cue.words : texts['${cue.surah}:${cue.verse}']!,
                       textDirection: TextDirection.rtl,
@@ -649,9 +691,9 @@ class _AssistedState extends ConsumerState<Assisted> {
                       style: const TextStyle(fontFamily: 'Amiri Quran', fontSize: 27, height: 1.9),
                     ),
                   if (warning != null) Text(warning!),
-                  if (cue.surah != 0 && reader != null && mode != 'Texte') Text('${reader!.name} · EveryAyah.com'),
-                  if (mode != 'Texte')
-                    OutlinedButton(onPressed: _listen, child: Text(playing ? 'Arrêter' : 'Réécouter')),
+                  if (cue.surah != 0 && reader != null && mode != GuideMode.text) Text('${reader!.name} · EveryAyah.com'),
+                  if (mode != GuideMode.text)
+                    OutlinedButton(onPressed: _listen, child: Text(playing ? l10n.guidedStop : l10n.guidedReplayAudio)),
                   if (last)
                     FilledButton(
                       onPressed: () async {
@@ -662,16 +704,16 @@ class _AssistedState extends ConsumerState<Assisted> {
                             warning = null;
                           });
                       },
-                      child: const Text('Terminer l’exercice'),
+                      child: Text(l10n.guidedEnd),
                     )
                   else if (quiz) ...<Widget>[
-                    const Text('Quel geste vient ensuite ?'),
+                    Text(l10n.guidedQuiz),
                     for (final option in options)
-                      OutlinedButton(onPressed: playing ? null : () => _choose(option), child: Text(option)),
+                      OutlinedButton(onPressed: playing ? null : () => _choose(option), child: Text(option.label(l10n))),
                   ] else
                     FilledButton(
                       onPressed: playing ? null : () => _move(index + 1),
-                      child: const Text('J’ai répété · Continuer'),
+                      child: Text(l10n.guidedContinue),
                     ),
                   TextButton(
                     onPressed: () async {
@@ -682,7 +724,7 @@ class _AssistedState extends ConsumerState<Assisted> {
                         if (mounted) setState(() => index = -1);
                       }
                     },
-                    child: Text(index > 0 ? 'Étape précédente' : 'Réglages'),
+                    child: Text(index > 0 ? l10n.guidedStepBack : l10n.guidedSettings),
                   ),
                 ],
               ],

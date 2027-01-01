@@ -74,8 +74,8 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           const _NextPrayer(),
           LearnTile(
             icon: Icons.auto_stories_outlined,
-            title: 'Mon parcours',
-            subtitle: 'Coach coranique · programme quotidien',
+            title: l10n.pathTitle,
+            subtitle: l10n.pathSubtitle,
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Parcours())),
           ),
           LearnTile(
@@ -91,20 +91,20 @@ class _LearnScreenState extends ConsumerState<LearnScreen> {
           guide(LearnIds.salat),
           LearnTile(
             icon: Icons.accessibility_new,
-            title: 'Prière assistée',
-            subtitle: 'Observer, écouter et refaire les gestes',
+            title: l10n.guidedTitle,
+            subtitle: l10n.guidedSubtitle,
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Assisted())),
           ),
           if (kIsWeb)
             LearnTile(
               icon: Icons.videocam_outlined,
-              title: 'Atelier de posture',
-              subtitle: 'Caméra facultative · analyse sur cet appareil',
+              title: l10n.postureTitle,
+              subtitle: l10n.postureSubtitle,
               onTap: () async {
-                final ok = await launchUrl(Uri.base.resolve('/posture.html'), webOnlyWindowName: '_blank');
+                final ok = await launchUrl(Uri.base.resolve('/posture.html?lang=${learnLang(context)}'), webOnlyWindowName: '_blank');
                 if (!ok && context.mounted)
                   ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('Autorise l’ouverture de la page.')));
+                      .showSnackBar(SnackBar(content: Text(l10n.postureBlocked)));
               },
             ),
           guide(LearnIds.duas),

@@ -167,6 +167,10 @@ abstract final class AppTheme {
           minimumSize: const Size(NafarTouch.minTarget, NafarTouch.minTarget),
         ),
       ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: p.accent,
+        foregroundColor: p.onAccent,
+      ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
           minimumSize: const Size(NafarTouch.minTarget, NafarTouch.minTarget),

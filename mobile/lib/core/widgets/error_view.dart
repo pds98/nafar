@@ -4,8 +4,8 @@ import '../api/api_exception.dart';
 import '../l10n/l10n.dart';
 import '../theme/tokens.dart';
 
-/// User-facing message: backend error `code`s are translated; the English
-/// backend `message` is only used as a last resort.
+/// User-facing message, always in the app's language: the backend `message` is for developers and is
+/// never shown.
 String errorMessage(BuildContext context, Object error) {
   final l10n = context.l10n;
   final e = ApiException.from(error);
@@ -36,10 +36,24 @@ String errorMessage(BuildContext context, Object error) {
     'account_disabled' => l10n.errorAccountDisabled,
     'account_needs_staff_review' => l10n.errorStaffReview,
     ApiException.validationErrorCode => l10n.errorValidation,
+    'wrong_password' => l10n.errorWrongPassword,
+    'last_admin' => l10n.errorLastAdmin,
+    'holder_inside' => l10n.errorInside,
+    'adult_only' || 'adult_required' => l10n.errorAdultsOnly,
+    'already_cancelled' ||
+    'already_registered' ||
+    'already_published' ||
+    'already_validated' ||
+    'already_decided' =>
+      l10n.errorAlreadyDone,
+    final c? when c.endsWith('_not_found') => l10n.errorNotFound,
     _ => null,
   };
   if (byCode != null) return byCode;
-  if (e.statusCode != null && e.message.isNotEmpty) return e.message;
+  final status = e.statusCode ?? 0;
+  if (status == 404) return l10n.errorNotFound;
+  if (status >= 500) return l10n.errorServer;
+  if (status >= 400) return l10n.errorNotPossible;
   return l10n.errorGeneric;
 }
 

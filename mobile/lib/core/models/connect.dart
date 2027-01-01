@@ -123,6 +123,7 @@ class Room {
 class Post {
   const Post({
     required this.id,
+    this.authorId = '',
     required this.authorName,
     required this.body,
     required this.createdAt,
@@ -134,6 +135,7 @@ class Post {
 
   factory Post.fromJson(Json j) => Post(
         id: jString(j, 'id'),
+        authorId: jString(j, 'author_id'),
         authorName: jString(j, 'author_name'),
         body: jString(j, 'body'),
         createdAt: jDate(j, 'created_at') ?? DateTime.now(),
@@ -144,6 +146,7 @@ class Post {
       );
 
   final String id;
+  final String authorId;
   final String authorName;
   final String body;
   final DateTime createdAt;
