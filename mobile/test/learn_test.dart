@@ -475,6 +475,22 @@ void main() {
       await sensors.close();
     });
 
+    testWidgets('a compass that shows magnetic north is corrected for the place', (tester) async {
+      final sensors = _FakeSensors()
+        ..here = (lat: 45.5019, lng: -73.5674) // Montreal: magnetic north is about 14 degrees west
+        ..magneticNorth = true;
+      await tester.pumpWidget(testApp(const QiblaScreen(), overrides: [
+        phoneSensorsProvider.overrideWithValue(sensors),
+      ]));
+      await tester.pump(const Duration(milliseconds: 100));
+      final bearing = qiblaBearing(45.5019, -73.5674);
+      sensors.heading.add(norm360(bearing + 13.6)); // what the magnet shows when facing the Kaaba
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Tu es face à la Qibla'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await sensors.close();
+    });
+
     testWidgets('automatic: the phone position is used, and one tap turns on an iPhone compass', (tester) async {
       final sensors = _FakeSensors()
         ..here = (lat: 48.8566, lng: 2.3522) // Paris
@@ -529,6 +545,9 @@ class _FakeSensors implements PhoneSensors {
 
   ({double lat, double lng})? here;
   bool tapFirst = false;
+
+  @override
+  bool magneticNorth = false;
 
   @override
   Future<({double lat, double lng})?> position() async => here;

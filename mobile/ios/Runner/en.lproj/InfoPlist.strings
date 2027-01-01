@@ -1,0 +1,7 @@
+/* Shown by the iPhone when the app asks for a permission. */
+"NSCameraUsageDescription" = "NAFAR uses the camera when you go live, take part in a contest or film a video.";
+"NSMicrophoneUsageDescription" = "NAFAR uses the microphone for your lives and videos, to listen to your recitation when you revise, and for the voice assistant.";
+"NSSpeechRecognitionUsageDescription" = "NAFAR turns your question into text when you speak to the assistant.";
+"NSLocationWhenInUseUsageDescription" = "NAFAR uses your approximate location to show you the direction of Mecca. It stays on your phone.";
+"NSMotionUsageDescription" = "NAFAR uses the compass and the phone's motion to show you the direction of Mecca.";
+"NSPhotoLibraryUsageDescription" = "NAFAR opens your videos so that you can choose the one to publish.";

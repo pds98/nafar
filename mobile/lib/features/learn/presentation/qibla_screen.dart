@@ -12,6 +12,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../application/guide_look.dart';
 import '../application/learn_controllers.dart';
+import '../data/declination.dart';
 import '../data/qibla.dart';
 import 'guide_look_sheet.dart';
 
@@ -117,7 +118,9 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with TickerProviderSt
     final at = _here ?? (lat: city.lat, lng: city.lng);
     final qibla = qiblaBearing(at.lat, at.lng);
     final km = kaabaDistanceKm(at.lat, at.lng).round();
-    final heading = _manual ? _manualHeading : (_heading ?? 0);
+    final fromTrueNorth =
+        ref.read(phoneSensorsProvider).magneticNorth ? magneticDeclination(at.lat, at.lng) : 0.0;
+    final heading = _manual ? _manualHeading : (_heading ?? 0) + fromTrueNorth;
     final relative = norm180(qibla - heading);
     final aligned = !_askTap && (_manual || _heading != null) && relative.abs() <= 5;
     if (aligned && !_wasAligned) {

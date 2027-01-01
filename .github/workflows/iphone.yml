@@ -1,0 +1,30 @@
+name: iPhone app
+# Checks that the iPhone app still compiles, without signing it. Mac minutes count ten times on a
+# private repository: this runs when a change to the iPhone project reaches main, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["mobile/ios/**", ".github/workflows/iphone.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+      - run: flutter build ios --release --no-codesign
