@@ -91,6 +91,7 @@ from app.schemas import (
     RoomUpdateIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.blocks import hidden
 from app.services.live import disconnect
 from app.services.notify import notify
 
@@ -542,7 +543,8 @@ def list_posts(room_id: uuid.UUID, before: datetime | None = None, p: Principal 
         q = q.where(RoomPost.status != PostStatus.REMOVED)
     else:
         q = q.where(or_(RoomPost.status == PostStatus.VISIBLE,
-                        (RoomPost.status == PostStatus.HIDDEN) & (RoomPost.author_id == p.id)))
+                        (RoomPost.status == PostStatus.HIDDEN) & (RoomPost.author_id == p.id)),
+                    RoomPost.author_id.not_in(hidden(p.id)))
     if before is not None:
         q = q.where(RoomPost.created_at < before)
     posts = db.scalars(q.order_by(RoomPost.created_at.desc(), RoomPost.id).limit(PAGE)).all()
@@ -780,6 +782,7 @@ def lives_feed(p: Principal = Depends(current_principal), db: Session = Depends(
     mine = select(RoomMember.room_id).where(RoomMember.user_id == p.id)
     rows = db.execute(select(RoomLive, Room).join(Room, Room.id == RoomLive.room_id).where(
         RoomLive.status.in_((RoomLiveStatus.SCHEDULED, RoomLiveStatus.LIVE)),
+        RoomLive.host_id.not_in(hidden(p.id)),
         RoomLive.scheduled_at > utcnow() - LIVE_STALE_AFTER, Room.status == RoomStatus.ACTIVE,
         or_(Room.id.in_(mine), (Room.is_private.is_(False)) & (RoomLive.features_minor.is_(False))))
         .order_by(RoomLive.status != RoomLiveStatus.LIVE, RoomLive.scheduled_at).limit(100)).all()

@@ -181,6 +181,9 @@ class NotificationChannel(str, enum.Enum):
 # --------------------------------------------------------------------------- identity
 
 
+DELETED_EMAIL_DOMAIN = "@deleted.nafar.invalid"  # placeholder contact of an account its owner deleted
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (CheckConstraint("phone IS NOT NULL OR email IS NOT NULL", name="user_has_contact"),)
@@ -203,6 +206,22 @@ class User(Base):
     roles: Mapped[list["RoleAssignment"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", foreign_keys="RoleAssignment.user_id"
     )
+
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash is not None
+
+
+class UserBlock(Base):
+    """A member who no longer wants to see, or be seen by, another one. The other is never told."""
+
+    __tablename__ = "user_blocks"
+    __table_args__ = (CheckConstraint("blocker_id <> blocked_id", name="block_not_self"),)
+
+    blocker_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    blocked_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True,
+                                                  index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RoleAssignment(Base):

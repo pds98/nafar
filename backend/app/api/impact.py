@@ -482,9 +482,7 @@ def my_pledges(p: Principal = Depends(current_principal), db: Session = Depends(
     return [_pledge_out(db, pl, p) for pl in rows]
 
 
-@router.post("/pledges/{pledge_id}/cancel", response_model=PledgeOut)
-def cancel_pledge(pledge_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Withdraw a promise while the need is not closed. A funded need opens again."""
+def withdraw_pledge(db: Session, pledge_id: uuid.UUID, p: Principal) -> Pledge:
     pl = db.scalars(select(Pledge).where(Pledge.id == pledge_id)).first()
     if pl is None or pl.donor_user_id != p.id:
         raise not_found("pledge")
@@ -499,6 +497,13 @@ def cancel_pledge(pledge_id: uuid.UUID, p: Principal = Depends(current_principal
     if n.status == NeedStatus.FUNDED and n.pledged_xof < n.target_xof:
         n.status = NeedStatus.OPEN
     audit(db, p.id, "pledge.cancelled", "pledge", pl.id, need_id=n.id)
+    return pl
+
+
+@router.post("/pledges/{pledge_id}/cancel", response_model=PledgeOut)
+def cancel_pledge(pledge_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Withdraw a promise while the need is not closed. A funded need opens again."""
+    pl = withdraw_pledge(db, pledge_id, p)
     db.commit()
     db.refresh(pl)
     return _pledge_out(db, pl, p)

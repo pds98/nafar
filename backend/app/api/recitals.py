@@ -116,6 +116,7 @@ from app.schemas import (
     SurpriseIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.blocks import blocked_between, hidden
 from app.services.live import cut_viewer, disconnect, free_place, promote
 from app.services.notify import fanout, notify
 
@@ -165,7 +166,7 @@ def _guest(db: Session, r: Recital, user_id: uuid.UUID) -> bool:
 
 
 def _banned(db: Session, r: Recital, user_id: uuid.UUID) -> bool:
-    return db.get(RecitalBan, (r.id, user_id)) is not None
+    return db.get(RecitalBan, (r.id, user_id)) is not None or blocked_between(db, r.host_id, user_id)
 
 
 def _load(db: Session, recital_id: uuid.UUID, p: Principal, lock: bool = False) -> Recital:
@@ -316,7 +317,7 @@ def list_recitals(scope: str = Query(default="open", pattern="^(open|hosting|fol
         banned = select(RecitalBan.recital_id).where(RecitalBan.user_id == p.id)
         q = q.where(or_(Recital.audience != RecitalAudience.INVITE, Recital.id.in_(inside), Recital.id.in_(mods),
                         Recital.id.in_(guests), Recital.host_id == p.id, Recital.cohost_id == p.id),
-                    Recital.id.not_in(banned))
+                    Recital.id.not_in(banned), Recital.host_id.not_in(hidden(p.id)))
         if scope == "following":
             q = q.where(Recital.host_id.in_(select(Follow.creator_id).where(Follow.follower_id == p.id)))
     rows = db.scalars(q.order_by(Recital.status != RecitalStatus.LIVE, Recital.scheduled_at).limit(100)).all()
@@ -900,6 +901,8 @@ def chat(recital_id: uuid.UUID, after: datetime | None = None, p: Principal = De
     if not _inside(db, r, p):
         raise conflict("no_place", "Take a place first")
     q = select(RecitalMessage).where(RecitalMessage.recital_id == r.id, RecitalMessage.removed_by.is_(None))
+    if not _staff(db, r, p):  # who moderates sees everything
+        q = q.where(RecitalMessage.user_id.not_in(hidden(p.id)))
     if after:
         q = q.where(RecitalMessage.created_at > after)
     rows = list(reversed(db.scalars(q.order_by(RecitalMessage.created_at.desc()).limit(50)).all()))
