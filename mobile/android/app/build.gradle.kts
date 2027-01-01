@@ -44,6 +44,13 @@ android {
         }
     }
 
+    // WebRTC also brings its computer version (16 MB). Left in a phone-only build, a Chromebook would pick it
+    // and not find the app beside it.
+    val targets = (project.findProperty("target-platform") as String?)?.split(",")
+    if (targets != null && "android-x64" !in targets) {
+        packaging.jniLibs.excludes += "lib/x86_64/**"
+    }
+
     buildTypes {
         release {
             // Without key.properties: signed with this computer's debug key, for a quick try only.

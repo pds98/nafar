@@ -1,8 +1,10 @@
 import 'features/learn/application/solo_beads.dart';
 import 'features/learn/presentation/parcours.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -16,6 +18,8 @@ import 'features/quran_progress/data/progress_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Android 14 and older: draw behind the system bars, as newer phones and the iPhone do (else a black band).
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   // Load CLDR date symbols for fr / en / ar (Wolof falls back to fr).
   await initializeDateFormatting();
   final prefs = await SharedPreferences.getInstance();
