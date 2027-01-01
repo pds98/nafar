@@ -119,9 +119,12 @@ class DevicePhoneSensors implements PhoneSensors {
       var allowed = await Geolocator.checkPermission();
       if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
       if (allowed != LocationPermission.whileInUse && allowed != LocationPermission.always) return null;
-      // A few kilometres change nothing to the direction: a recent position is enough.
-      final p = await Geolocator.getLastKnownPosition() ??
-          await Geolocator.getCurrentPosition(
+      // A few kilometres change nothing to the direction: a position of the last ten minutes is enough.
+      final last = await Geolocator.getLastKnownPosition();
+      final recent = last != null && DateTime.now().difference(last.timestamp) < const Duration(minutes: 10);
+      final p = recent
+          ? last
+          : await Geolocator.getCurrentPosition(
               locationSettings:
                   const LocationSettings(accuracy: LocationAccuracy.low, timeLimit: Duration(seconds: 15)));
       return (lat: p.latitude, lng: p.longitude);

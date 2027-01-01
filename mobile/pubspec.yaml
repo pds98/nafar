@@ -1,7 +1,7 @@
 name: nafar
 description: NAFAR — plateforme gratuite d'événements de récitation (présentiel et à distance).
 publish_to: "none"
-version: 0.1.0+1
+version: 0.1.0+2
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
