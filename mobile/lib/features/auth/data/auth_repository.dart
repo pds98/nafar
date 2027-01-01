@@ -279,9 +279,13 @@ class AuthRepository {
         return jString(asJson(res.data), 'access_token');
       });
 
-  /// Immediate and final. `wrong_password` (403).
-  Future<void> deleteAccount(String password) =>
-      _call(() => _dio.post<Object?>('/me/delete', data: <String, dynamic>{'password': password}));
+  /// The code by SMS that confirms the deletion of an account without a password.
+  Future<OtpChallenge> requestDeleteCode() =>
+      _call(() async => OtpChallenge.fromJson(asJson((await _dio.post<Object?>('/me/delete/code')).data)));
+
+  /// Immediate and final. `wrong_password` (403), or `otp_invalid` (422) for the [code].
+  Future<void> deleteAccount({String? password, String? code}) => _call(() => _dio.post<Object?>('/me/delete',
+      data: <String, dynamic>{if (password != null) 'password': password, if (code != null) 'code': code}));
 
   Future<List<BlockedPerson>> blocked() => _call(() async {
         final res = await _dio.get<Object?>('/me/blocks');

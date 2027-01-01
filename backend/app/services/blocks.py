@@ -5,7 +5,7 @@ The person blocked is never told. Moderators keep seeing everything where they m
 
 import uuid
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import UserBlock
@@ -21,3 +21,8 @@ def blocked_between(db: Session, a: uuid.UUID, b: uuid.UUID) -> bool:
     return bool(db.scalar(select(exists().where(or_(
         (UserBlock.blocker_id == a) & (UserBlock.blocked_id == b),
         (UserBlock.blocker_id == b) & (UserBlock.blocked_id == a))))))
+
+
+def lock_pair(db: Session, a: uuid.UUID, b: uuid.UUID) -> None:
+    """Following and blocking the same person take turns: no follow slips in behind a block."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("pair:" + ":".join(sorted((str(a), str(b))))))))

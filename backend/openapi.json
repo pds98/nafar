@@ -506,6 +506,33 @@
     }
    }
   },
+  "/me/delete/code": {
+   "post": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Delete Code",
+    "description": "Sends the code that confirms the deletion of an account that signs in by SMS.",
+    "operationId": "delete_code_me_delete_code_post",
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtpRequestOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
   "/me/delete": {
    "post": {
     "tags": [
@@ -20918,6 +20945,12 @@
       "type": "string",
       "maxLength": 128,
       "title": "Password",
+      "default": ""
+     },
+     "code": {
+      "type": "string",
+      "maxLength": 6,
+      "title": "Code",
       "default": ""
      }
     },

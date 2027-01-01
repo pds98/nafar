@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/l10n/l10n.dart';
 import 'package:nafar/features/learn/presentation/assisted.dart';
 import 'package:nafar/features/learn/presentation/dhikr.dart';
 
@@ -41,6 +44,14 @@ void main() {
       expect(cues.where((c) => c.surah == 112).length, 8);
       expect(cues.where((c) => c.step == CueStep.tashahhud).length, count == 2 ? 1 : 2);
       expect(cues.last.image, 's9b');
+    }
+  });
+  test('Chaque geste a un nom dans chaque langue', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l = lookupAppLocalizations(locale);
+      for (final step in CueStep.values) {
+        expect(step.label(l), isNotEmpty, reason: '$locale $step'); // also an answer of the practice quiz
+      }
     }
   });
   test('Bornes Hafs', () {

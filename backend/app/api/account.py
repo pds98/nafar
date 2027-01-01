@@ -20,6 +20,7 @@ from app.api import circles, connect, impact, recitals, talents
 from app.api.deps import Principal, current_principal
 from app.api.gatherings import Gathering
 from app.audit import audit
+from app.config import get_settings
 from app.db import Base, get_db
 from app.errors import DomainError, conflict, not_found
 from app.models import (
@@ -60,10 +61,11 @@ from app.models import (
     UserBlock,
     utcnow,
 )
-from app.schemas import TokenOut, UserOut
+from app.schemas import OtpRequestOut, TokenOut, UserOut
 from app.security import create_access_token, hash_password, verify_password
 from app.services import clips as clip_media
-from app.services import password_reset, reservations
+from app.services import password_reset, phone_identity, reservations
+from app.services.blocks import lock_pair
 
 router = APIRouter(prefix="/me", tags=["account"])
 
@@ -138,6 +140,7 @@ def block(user_id: uuid.UUID, p: Principal = Depends(current_principal), db: Ses
     if db.get(User, user_id) is None:
         raise not_found("user")
     ratelimit.hit("block", str(p.id), limit=100, window_s=3600)
+    lock_pair(db, p.id, user_id)
     db.execute(insert(UserBlock).values(blocker_id=p.id, blocked_id=user_id, created_at=utcnow())
                .on_conflict_do_nothing())
     db.execute(delete(Follow).where(or_((Follow.follower_id == p.id) & (Follow.creator_id == user_id),
@@ -156,6 +159,37 @@ def unblock(user_id: uuid.UUID, p: Principal = Depends(current_principal), db: S
 # ------------------------------------------------------------------ deleting
 class DeleteIn(BaseModel):
     password: str = Field(default="", max_length=128)
+    code: str = Field(default="", max_length=6)  # an account without a password: the code received by SMS
+
+
+@router.post("/delete/code", response_model=OtpRequestOut, status_code=202)
+def delete_code(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Sends the code that confirms the deletion of an account that signs in by SMS."""
+    if p.user.password_hash is not None or not p.user.phone:
+        raise conflict("password_required", "This account is confirmed with its password")
+    ratelimit.hit("account_delete_code", str(p.id), limit=3, window_s=600)
+    otp, code = phone_identity.issue_code(db, p.user.phone, p.user.preferred_language)
+    db.commit()
+    s = get_settings()
+    echo = s.sms_simulated and s.env == "dev"
+    return OtpRequestOut(expires_at=otp.expires_at, simulated=s.sms_simulated, simulated_code=code if echo else None)
+
+
+def _confirm_deletion(db: Session, p: Principal, data: DeleteIn) -> None:
+    if p.user.password_hash is not None:
+        return _check_password(p, data.password)
+    ratelimit.hit("account_password", str(p.id), limit=10, window_s=900)
+    if not p.user.phone or phone_identity.check_code(db, p.user.phone, data.code) is None:
+        raise DomainError(422, "otp_invalid", "Invalid or expired code")
+
+
+def _check_not_last_admin(db: Session, p: Principal) -> None:
+    if not any(r.role == Role.PLATFORM_ADMIN for r in p.assignments):
+        return
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("last_admin"))))  # two admins leaving take turns
+    if not db.scalar(select(func.count()).select_from(RoleAssignment).join(User, User.id == RoleAssignment.user_id).where(
+            RoleAssignment.role == Role.PLATFORM_ADMIN, RoleAssignment.user_id != p.id, User.is_active)):
+        raise conflict("last_admin", "Name another platform admin first")
 
 
 # Rows kept, emptied of what identifies the person, because other people's records or a pending job
@@ -164,7 +198,8 @@ _KEPT = {"clips", "recitals", "room_lives", "daaras", "teacher_profiles", "pledg
 
 
 def _leave_lives(db: Session, p: Principal) -> None:
-    """Nobody stays on air, nor in a place, on a deleted account. Each step commits on its own."""
+    """Nobody stays on air, nor in a place, on a deleted account. Each step commits on its own, before the
+    rest: ending a live talks to the video server, and a live closed for nothing beats one left on air."""
     for rid in db.scalars(select(Recital.id).where(Recital.host_id == p.id, Recital.status.in_(recitals.OPEN))).all():
         recitals.end(rid, None, p, db)
     for rid in db.scalars(select(RecitalSeat.recital_id).join(Recital, Recital.id == RecitalSeat.recital_id).where(
@@ -282,13 +317,17 @@ def _stop_teaching_and_giving(db: Session, p: Principal) -> None:
 
 @router.post("/delete", status_code=204)
 def delete_account(data: DeleteIn, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    _check_password(p, data.password)
-    if any(r.role == Role.PLATFORM_ADMIN for r in p.assignments) and not db.scalar(
-            select(func.count()).select_from(RoleAssignment).join(User, User.id == RoleAssignment.user_id).where(
-                RoleAssignment.role == Role.PLATFORM_ADMIN, RoleAssignment.user_id != p.id, User.is_active)):
-        raise conflict("last_admin", "Name another platform admin first")
-
+    _confirm_deletion(db, p, data)
+    _check_not_last_admin(db, p)
     _leave_lives(db, p)
+    # From here on, one transaction. The row is held against every other write of this account (see `deps`).
+    _check_not_last_admin(db, p)
+    db.refresh(p.user, with_for_update=True)
+    if not p.user.is_active:
+        raise DomainError(401, "invalid_token", "Invalid or expired token")
+    if db.scalar(select(Recital.id).where(Recital.host_id == p.id, Recital.status.in_(recitals.OPEN)).limit(1)) or db.scalar(
+            select(RoomLive.id).where(RoomLive.host_id == p.id, RoomLive.status.in_(connect._OPEN_LIVE)).limit(1)):
+        raise conflict("try_again", "A live was just created on this account: try again")
     _give_up_places(db, p)
     _erase_auditions(db, p)
     _leave_rooms(db, p)

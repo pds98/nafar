@@ -42,7 +42,7 @@ enum CueStep {
   String label(AppLocalizations l) => switch (this) {
         opening => l.cueOpening,
         stand => l.cueStand,
-        recite => '',
+        recite => 'Al-Fatiha', // where a recitation starts; its verses have their own title
         bow => l.cueBow,
         rise => l.cueRise,
         prostrate1 => l.cueProstrate1,

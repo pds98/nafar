@@ -700,13 +700,15 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
 
 - **Compte** (`app/api/account.py`, `/me/settings/account`) : `PATCH /me` (nom, langue),
   `POST /me/password` (ferme les autres sessions, rend le nouveau jeton), `POST /me/delete` (mot de passe
-  redemandé ; immédiat et définitif).
+  redemandé, ou code par SMS `POST /me/delete/code` si le compte n'en a pas ; immédiat et définitif).
 - **Suppression** : ce qui identifie la personne ou vient d'elle part (nom, téléphone, e-mail, vidéos et
   fichiers, messages, commentaires, profil, candidatures, places). La ligne `users` reste, sans nom, car
   le journal d'audit et les fiches des autres y renvoient. Refus : dernier administrateur
-  (`last_admin`), personne encore dans la salle (`holder_inside`).
+  (`last_admin`), personne encore dans la salle (`holder_inside`). Toute requête qui écrit tient la
+  ligne `users` en `FOR KEY SHARE` (`deps.py`) et la suppression en `FOR UPDATE` : rien n'arrive après.
 - **Blocage** (`user_blocks`, migration 0028, `app/services/blocks.py`) : vaut dans les deux sens pour
-  les vidéos, commentaires, messages, la recherche et l'entrée dans un live. La personne bloquée n'est
+  les vidéos, commentaires, messages, la recherche et les lives, par un lien direct aussi (404). Le profil
+  reste visible, sans vidéos, pour pouvoir débloquer. Les modérateurs voient ce qu'ils modèrent. La personne bloquée n'est
   pas prévenue. Toute nouvelle liste de contenus de membres doit filtrer avec `blocks.hidden`.
 - **Signaler une vidéo** : menu « … » du fil (`POST /watch/clips/{id}/report`).
 - **Messages d'erreur** : l'appli n'affiche jamais le `message` du serveur (anglais, pour les

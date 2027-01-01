@@ -80,7 +80,7 @@ from app.security import parse_playback_token, playback_token
 from app.services import clips as clip_media
 from app.services import media
 from app.services.academy import check_step, surahs
-from app.services.blocks import blocked_between, hidden
+from app.services.blocks import blocked_between, hidden, lock_pair
 from app.services.notify import fanout
 
 router = APIRouter(prefix="/watch", tags=["watch"])
@@ -163,14 +163,17 @@ def _clip_out(db: Session, clip: Clip, p: Principal, request: Request) -> ClipOu
     return _clips_out(db, [clip], p, request)[0]
 
 
-def _load_clip(db: Session, clip_id: uuid.UUID, p: Principal, lock: bool = False) -> Clip:
-    """A clip not published yet exists only for its author and the reviewers."""
+def _load_clip(db: Session, clip_id: uuid.UUID, p: Principal, lock: bool = False, blocked_too: bool = False) -> Clip:
+    """A clip not published yet exists only for its author and the reviewers. Blocking hides it both ways,
+    except (`blocked_too`) to report it or to take back what one left on it."""
     q = select(Clip).where(Clip.id == clip_id)
     clip = db.scalars(q.with_for_update() if lock else q).first()
     if clip is None or (clip.status not in VISIBLE and clip.author_id != p.id and not _reviewer(p)):
         raise not_found("clip")
     if clip.status == ClipStatus.PRIVATE and clip.author_id != p.id:
         raise not_found("clip")  # private: its author only
+    if not (blocked_too or clip.author_id == p.id or _reviewer(p)) and blocked_between(db, p.id, clip.author_id):
+        raise not_found("clip")
     return clip
 
 
@@ -390,7 +393,7 @@ def my_clips(request: Request, p: Principal = Depends(current_principal), db: Se
 @router.get("/clips/saved", response_model=list[ClipOut])
 def saved_clips(request: Request, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     clips = db.scalars(select(Clip).join(ClipSave, ClipSave.clip_id == Clip.id).where(
-        ClipSave.user_id == p.id, Clip.status == ClipStatus.PUBLISHED).order_by(ClipSave.created_at.desc())
+        ClipSave.user_id == p.id, Clip.status == ClipStatus.PUBLISHED, Clip.author_id.not_in(hidden(p.id))).order_by(ClipSave.created_at.desc())
         .limit(100)).all()
     return _clips_out(db, list(clips), p, request)
 
@@ -438,7 +441,7 @@ def view_clip(clip_id: uuid.UUID, p: Principal = Depends(current_principal), db:
 
 
 def _toggle(db: Session, model, clip_id: uuid.UUID, p: Principal, on: bool) -> CountOut:
-    clip = _published(db, clip_id, p) if on else _load_clip(db, clip_id, p)
+    clip = _published(db, clip_id, p) if on else _load_clip(db, clip_id, p, blocked_too=True)
     if on:
         ratelimit.hit("clip_toggle", str(p.id), limit=300, window_s=60)
         if db.get(model, (clip.id, p.id)) is None:
@@ -492,8 +495,6 @@ def add_comment(clip_id: uuid.UUID, data: CommentIn, p: Principal = Depends(curr
                 db: Session = Depends(get_db)):
     prof = _profile(db, p)
     clip = _published(db, clip_id, p)
-    if blocked_between(db, p.id, clip.author_id):
-        raise forbidden("You cannot comment on this video")
     ratelimit.hit("clip_comment", str(p.id), limit=20, window_s=60)
     c = ClipComment(clip_id=clip.id, user_id=p.id, body=data.body.strip())
     db.add(c)
@@ -508,7 +509,7 @@ def delete_comment(comment_id: uuid.UUID, p: Principal = Depends(current_princip
     c = db.get(ClipComment, comment_id)
     if c is None or c.removed_by is not None:
         raise not_found("comment")
-    clip = _load_clip(db, c.clip_id, p)
+    clip = _load_clip(db, c.clip_id, p, blocked_too=True)
     if c.user_id != p.id and clip.author_id != p.id and not _reviewer(p):
         raise forbidden("Only the author of the comment or of the video can remove it")
     c.removed_by = p.id
@@ -524,7 +525,7 @@ def report_clip(clip_id: uuid.UUID, data: ClipReportIn, p: Principal = Depends(c
                 db: Session = Depends(get_db)) -> dict:
     """Report a video. The author never learns who reported."""
     _profile(db, p)
-    clip = _load_clip(db, clip_id, p, lock=True)
+    clip = _load_clip(db, clip_id, p, lock=True, blocked_too=True)
     if clip.author_id == p.id:
         raise conflict("own_clip", "You cannot report your own video")
     ratelimit.hit("clip_report", str(p.id), limit=20, window_s=3600)
@@ -654,9 +655,10 @@ def follow(user_id: uuid.UUID, p: Principal = Depends(current_principal), db: Se
         raise conflict("self_follow", "You cannot follow yourself")
     if db.get(ConnectProfile, user_id) is None:
         raise not_found("creator")
+    ratelimit.hit("follow", str(p.id), limit=120, window_s=3600)
+    lock_pair(db, p.id, user_id)
     if blocked_between(db, p.id, user_id):
         raise forbidden("You cannot follow this person")
-    ratelimit.hit("follow", str(p.id), limit=120, window_s=3600)
     if db.get(Follow, (p.id, user_id)) is None:
         db.add(Follow(follower_id=p.id, creator_id=user_id))
         try:

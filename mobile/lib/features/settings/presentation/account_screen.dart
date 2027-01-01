@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/user.dart';
 import '../../../core/router/routes.dart';
+import '../../../core/offline/offline_files.dart';
 import '../../../core/theme/tokens.dart';
 import '../../../core/widgets/error_view.dart';
 import '../../auth/application/auth_controller.dart';
@@ -266,14 +267,31 @@ class _DeleteDialog extends ConsumerStatefulWidget {
 }
 
 class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
-  final _password = TextEditingController();
+  final _proof = TextEditingController(); // the password, or the code received by SMS
+  OtpChallenge? _sent;
   Object? _error;
   bool _busy = false, _gone = false;
 
+  bool get _ready => widget.me.hasPassword ? _proof.text.isNotEmpty : _sent != null && _proof.text.trim().length == 6;
+
   @override
   void dispose() {
-    _password.dispose();
+    _proof.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendCode() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final sent = await ref.read(authRepositoryProvider).requestDeleteCode();
+      if (mounted) setState(() => _sent = sent);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _delete() async {
@@ -282,8 +300,14 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
       _error = null;
     });
     try {
-      await ref.read(authRepositoryProvider).deleteAccount(_password.text);
-      await forgetAccountOnPhone(widget.me.id);
+      final files = ref.read(offlineFilesProvider);
+      await ref.read(authRepositoryProvider).deleteAccount(
+          password: widget.me.hasPassword ? _proof.text : null, code: widget.me.hasPassword ? null : _proof.text.trim());
+      try {
+        await forgetAccountOnPhone(widget.me.id, files);
+      } on Object {
+        // the account is gone whatever this phone could not clean
+      }
       if (mounted) setState(() => _gone = true);
     } on Object catch (e) {
       if (mounted) {
@@ -327,10 +351,29 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
           Text(l10n.accountDeleteAsk),
           TextField(
             key: const Key('delete-password'),
-            controller: _password,
+            controller: _proof,
             obscureText: true,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(labelText: l10n.passwordLabel),
+          ),
+        ] else ...<Widget>[
+          const SizedBox(height: NafarSpacing.lg),
+          if (_sent != null) ...<Widget>[
+            Text(l10n.otpSentTo(widget.me.phone ?? '')),
+            if (_sent?.simulatedCode case final code?) Text(l10n.otpSimulatedCode(code)),
+            TextField(
+              key: const Key('delete-code'),
+              controller: _proof,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(labelText: l10n.otpCodeLabel),
+            ),
+          ],
+          TextButton(
+            key: const Key('delete-send-code'),
+            onPressed: _busy ? null : _sendCode,
+            child: Text(_sent == null ? l10n.sendCodeButton : l10n.resendCode),
           ),
         ],
         if (_error != null) _ErrorLine(_error!),
@@ -340,7 +383,7 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
         FilledButton(
           key: const Key('delete-confirm'),
           style: FilledButton.styleFrom(backgroundColor: NafarColors.danger, foregroundColor: Colors.white),
-          onPressed: _busy || (widget.me.hasPassword && _password.text.isEmpty) ? null : _delete,
+          onPressed: _busy || !_ready ? null : _delete,
           child: Text(l10n.accountDeleteGo),
         ),
       ],
@@ -348,8 +391,10 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
   }
 }
 
-/// What this phone kept for one account (reading, beads, coach, preferences): see `main.dart`.
-Future<void> forgetAccountOnPhone(String userId) async {
+/// What this phone kept for one account (downloads, reading, beads, coach, preferences): see `main.dart`.
+/// [files] is the account's own view of the saved files.
+Future<void> forgetAccountOnPhone(String userId, OfflineFiles files) async {
+  await files.removeAll('');
   final prefs = await SharedPreferences.getInstance();
   final owner = base64Url.encode(utf8.encode(userId));
   for (final key in prefs.getKeys().where((k) => k.contains(owner)).toList()) {

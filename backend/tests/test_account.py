@@ -1,5 +1,7 @@
 """My account: name, password, blocking someone, deleting the account."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from time import sleep
 
 from sqlalchemy import select
 
@@ -48,6 +50,7 @@ def test_name_language_and_password(client):
     a = make_user(name="Awa")
     r = client.patch("/me", headers=a.h, json={"full_name": "  Awa   Fall ", "preferred_language": "wo"})
     assert r.status_code == 200 and r.json()["full_name"] == "Awa Fall" and r.json()["has_password"]
+    assert r.json()["preferred_language"] == client.get("/me", headers=a.h).json()["preferred_language"] == "wo"
     assert client.patch("/me", headers=a.h, json={"full_name": "   "}).status_code == 422
     bad = client.post("/me/password", headers=a.h, json={"current_password": "x", "new_password": "nouveau-mot"})
     assert bad.status_code == 403 and bad.json()["detail"]["code"] == "wrong_password"
@@ -55,6 +58,10 @@ def test_name_language_and_password(client):
     assert ok.status_code == 200
     assert client.get("/me", headers=a.h).status_code == 401  # other sessions are over
     assert client.get("/me", headers={"Authorization": f"Bearer {ok.json()['access_token']}"}).status_code == 200
+    with SessionLocal() as db:
+        email = db.get(User, a.id).email
+    for pw, status in (("password123", 401), ("nouveau-mot", 200)):
+        assert client.post("/auth/login", json={"identifier": email, "password": pw}).status_code == status
 
 
 def test_block_hides_both_ways(client):
@@ -65,6 +72,13 @@ def test_block_hides_both_ways(client):
     assert client.post(f"/watch/creators/{b.id}/follow", headers=a.h).json()["following"]
     c = client.post(f"/watch/clips/{clip}/comments", headers=a.h, json={"body": "Macha Allah"})
     assert c.status_code == 201
+    assert client.post(f"/watch/clips/{clip}/save", headers=a.h).status_code == 200
+    room = client.post("/connect/rooms", headers=b.h, json={"kind": "community", "name": "Salon", "language": "fr",
+                                                            "is_private": False}).json()["id"]
+    live = client.post(f"/connect/rooms/{room}/lives", headers=b.h, json={
+        "title": "Ce soir", "scheduled_at": (utcnow() + timedelta(hours=1)).isoformat()}).json()["id"]
+    assert client.post(f"/connect/lives/{live}/start", headers=b.h).status_code == 200
+    assert client.get(f"/connect/lives/{live}", headers=a.h).status_code == 200
     assert client.put(f"/me/blocks/{a.id}", headers=a.h).status_code == 409
     for _ in range(2):  # twice is harmless
         assert client.put(f"/me/blocks/{b.id}", headers=a.h).status_code == 204
@@ -73,9 +87,18 @@ def test_block_hides_both_ways(client):
         assert client.get("/search/people", headers=who.h, params={"q": "ad" if who is a else "aw"}).json() == []
         assert client.post(f"/watch/creators/{other.id}/follow", headers=who.h).status_code == 403
     assert client.get("/watch/feed", headers=a.h).json() == []
+    assert client.get(f"/watch/clips/{clip}", headers=a.h).status_code == 404  # not by its link either
+    assert client.get("/watch/clips/saved", headers=a.h).json() == client.get("/watch/following", headers=a.h).json() == []
+    assert client.post(f"/watch/clips/{clip}/report", headers=a.h, json={"reason": "other"}).status_code == 201
+    assert client.delete(f"/watch/clips/{clip}/save", headers=a.h).status_code == 200  # what one left can be taken back
+    for lives, code in ((client.get(f"/connect/rooms/{room}/lives", headers=a.h), 200),
+                        (client.get(f"/connect/lives/{live}", headers=a.h), 404)):
+        assert lives.status_code == code and (code == 404 or lives.json() == [])
+    assert not client.get(f"/connect/rooms/{room}", headers=a.h).json()["live_now"]
+    assert client.get(f"/connect/rooms/{room}", headers=b.h).json()["live_now"]
     assert client.get("/search", headers=a.h, params={"q": "mulk"}).json()["clips"] == []
     assert client.get(f"/watch/clips/{clip}/comments", headers=b.h).json() == []
-    assert client.post(f"/watch/clips/{clip}/comments", headers=a.h, json={"body": "encore"}).status_code == 403
+    assert client.post(f"/watch/clips/{clip}/comments", headers=a.h, json={"body": "encore"}).status_code == 404
     seen = client.get(f"/watch/creators/{b.id}", headers=a.h).json()
     assert seen["blocked"] and not seen["following"]
     assert not client.get(f"/watch/creators/{a.id}", headers=b.h).json()["blocked"]  # never told
@@ -184,3 +207,32 @@ def test_deleting_between_the_closing_and_the_draw(client):
     assert client.post("/me/delete", headers=a.h, json={"password": "password123"}).status_code == 204
     assert client.post(f"/allocation-runs/{run}/draw", headers=w.organizer2.h,
                        json={"public_entropy": "x" * 12}).status_code == 200
+
+
+def test_an_account_without_a_password_is_deleted_with_a_code(client):
+    phone = "+221770001122"
+    code = client.post("/auth/otp/request", json={"phone": phone}).json()["simulated_code"]
+    token = client.post("/auth/otp/verify", json={"phone": phone, "code": code, "full_name": "Awa Fictive"}).json()
+    h = {"Authorization": f"Bearer {token['access_token']}"}
+    assert client.post("/me/delete", headers=h, json={}).json()["detail"]["code"] == "otp_invalid"
+    r = client.post("/me/delete/code", headers=h)
+    assert r.status_code == 202, r.text
+    assert client.post("/me/delete", headers=h, json={"code": r.json()["simulated_code"]}).status_code == 204
+    assert client.get("/me", headers=h).status_code == 401
+    assert client.post("/me/delete/code", headers=make_user().h).status_code == 409  # has a password
+
+
+def test_two_admins_leaving_at_once_and_a_write_behind_a_deletion(client):
+    a, b, u = make_user(Role.PLATFORM_ADMIN), make_user(Role.PLATFORM_ADMIN), make_user()
+    with ThreadPoolExecutor(2) as pool:
+        done = sorted(pool.map(lambda x: client.post("/me/delete", headers=x.h, json={"password": "password123"})
+                               .status_code, (a, b)))
+        assert done == [204, 409]
+        with SessionLocal() as db:  # a deletion under way
+            row = db.get(User, u.id, with_for_update=True)
+            late = pool.submit(client.patch, "/me", headers=u.h, json={"full_name": "Trop tard"})
+            sleep(0.4)
+            assert not late.done()
+            row.is_active = False
+            db.commit()
+        assert late.result(timeout=10).status_code == 401

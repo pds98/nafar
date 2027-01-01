@@ -7,6 +7,7 @@ import 'package:nafar/core/api/api_exception.dart';
 import 'package:nafar/core/l10n/l10n.dart';
 import 'package:nafar/core/l10n/locale_controller.dart';
 import 'package:nafar/core/models/academy.dart';
+import 'package:nafar/core/offline/offline_files.dart';
 import 'package:nafar/core/widgets/error_view.dart';
 import 'package:nafar/features/settings/presentation/account_screen.dart';
 import 'package:nafar/features/settings/presentation/block.dart';
@@ -43,6 +44,11 @@ Dio _server(List<_Call> calls, {bool hasPassword = true}) => Dio()
       ('GET', '/me/blocks') => ok(<dynamic>[
           <String, dynamic>{'user_id': 'u9', 'display_name': 'Modou'},
         ]),
+      ('POST', '/me/delete/code') => ok(<String, dynamic>{
+          'expires_at': '2030-01-01T00:00:00Z',
+          'simulated': true,
+          'simulated_code': '123456',
+        }, 202),
       ('POST', '/me/password') => ok(<String, dynamic>{'access_token': 'new-token'}),
       _ => ok(null, 204),
     });
@@ -81,8 +87,13 @@ void main() {
     final calls = <_Call>[];
     final store = InMemorySecureStore();
     await store.writeToken('t');
-    await tester.pumpWidget(testApp(const AccountScreen(),
-        store: store, overrides: <Override>[dioProvider.overrideWithValue(_server(calls))]));
+    final files = MemoryOfflineFiles();
+    await files.saveText('manifest:downloads', '{}');
+    await files.saveUrl('verse', 'https://x.test/1.mp3');
+    await tester.pumpWidget(testApp(const AccountScreen(), store: store, overrides: <Override>[
+      dioProvider.overrideWithValue(_server(calls)),
+      offlineFilesProvider.overrideWithValue(files),
+    ]));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('account-delete')));
     await tester.pumpAndSettle();
@@ -99,19 +110,30 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('delete-confirm')));
     await tester.pumpAndSettle();
+    expect(files.bytes, 0);
     await tester.tap(find.byKey(const Key('account-gone')));
     await tester.pumpAndSettle();
     expect(await store.readToken(), isNull);
   });
 
-  testWidgets('an SMS account has no password to change', (tester) async {
+  testWidgets('an SMS account has no password to change, and is deleted with a code', (tester) async {
+    final calls = <_Call>[];
     await tester.pumpWidget(testApp(const AccountScreen(),
-        overrides: <Override>[dioProvider.overrideWithValue(_server(<_Call>[], hasPassword: false))]));
+        overrides: <Override>[dioProvider.overrideWithValue(_server(calls, hasPassword: false))]));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account-password')), findsNothing);
     await tester.tap(find.byKey(const Key('account-delete')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('delete-password')), findsNothing);
+    await tester.tap(find.byKey(const Key('delete-confirm'))); // no code yet
+    await tester.tap(find.byKey(const Key('delete-send-code')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('delete-code')), '123456');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.path == '/me/delete').single.data, <String, dynamic>{'code': '123456'});
+    expect(find.byKey(const Key('account-gone')), findsOneWidget);
   });
 
   testWidgets('block after a confirmation, and unblock from the list', (tester) async {

@@ -26,6 +26,9 @@ abstract class OfflineFiles {
   Future<String?> readText(String key);
   Future<void> remove(Iterable<String> keys);
 
+  /// Everything whose key starts with [prefix].
+  Future<void> removeAll(String prefix);
+
   /// Bytes used by everything saved.
   int get bytes;
 }
@@ -68,6 +71,10 @@ class MemoryOfflineFiles implements OfflineFiles {
       texts.remove(k);
     }
   }
+
+  @override
+  Future<void> removeAll(String prefix) =>
+      remove(<String>{...files.keys, ...texts.keys}.where((k) => k.startsWith(prefix)).toList());
 
   @override
   int get bytes => files.values.fold(0, (a, b) => a + b) + texts.values.fold(0, (a, b) => a + b.length);
