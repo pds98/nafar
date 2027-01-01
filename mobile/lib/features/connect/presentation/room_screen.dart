@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/formatters.dart';
+import '../../../core/api/api_exception.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/connect.dart';
 import '../../../core/theme/tokens.dart';
+import '../../settings/presentation/block.dart';
 import '../application/connect_controller.dart';
 import '../../../core/router/routes.dart';
 import '../../watch/presentation/share_invite.dart';
@@ -75,7 +77,7 @@ class RoomScreen extends ConsumerWidget {
           ? const Center(child: CircularProgressIndicator())
           : room == null
               ? Center(
-                  child: ConnectErrorText(s.error ?? Exception('not found')))
+                  child: ConnectErrorText(s.error ?? const ApiException(message: '', statusCode: 404)))
               : RefreshIndicator(
                   onRefresh: ctrl.load,
                   child: ListView(
@@ -338,6 +340,8 @@ class _PostCard extends ConsumerWidget {
                   switch (v) {
                     case 'report':
                       await _report(context, ctrl, 'post', p.id);
+                    case 'block':
+                      if (await confirmBlock(context, ref, p.authorId, p.authorName)) await ctrl.load();
                     case 'delete':
                       await ctrl.deletePost(p.id);
                     case 'remove':
@@ -348,6 +352,9 @@ class _PostCard extends ConsumerWidget {
                   if (!p.mine)
                     PopupMenuItem<String>(
                         value: 'report', child: Text(l10n.connectReport)),
+                  if (!p.mine && p.authorId.isNotEmpty)
+                    PopupMenuItem<String>(
+                        value: 'block', child: Text(l10n.blockAction)),
                   if (p.mine)
                     PopupMenuItem<String>(
                         value: 'delete', child: Text(l10n.connectDelete)),

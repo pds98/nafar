@@ -280,6 +280,50 @@
       "HTTPBearer": []
      }
     ]
+   },
+   "patch": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Update Profile",
+    "operationId": "update_profile_me_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProfileIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
    }
   },
   "/config/public": {
@@ -303,6 +347,229 @@
       }
      }
     }
+   }
+  },
+  "/me/password": {
+   "post": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Change Password",
+    "description": "Every other session is ended; the answer carries the new one for this phone.",
+    "operationId": "change_password_me_password_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TokenOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/me/blocks": {
+   "get": {
+    "tags": [
+     "account"
+    ],
+    "summary": "My Blocks",
+    "operationId": "my_blocks_me_blocks_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/BlockedOut"
+         },
+         "type": "array",
+         "title": "Response My Blocks Me Blocks Get"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/me/blocks/{user_id}": {
+   "put": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Block",
+    "operationId": "block_me_blocks__user_id__put",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Unblock",
+    "operationId": "unblock_me_blocks__user_id__delete",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "user_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "User Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/me/delete/code": {
+   "post": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Delete Code",
+    "description": "Sends the code that confirms the deletion of an account that signs in by SMS.",
+    "operationId": "delete_code_me_delete_code_post",
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OtpRequestOut"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
+   }
+  },
+  "/me/delete": {
+   "post": {
+    "tags": [
+     "account"
+    ],
+    "summary": "Delete Account",
+    "operationId": "delete_account_me_delete_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ]
    }
   },
   "/venues": {
@@ -17975,6 +18242,25 @@
     ],
     "title": "BanOut"
    },
+   "BlockedOut": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "User Id"
+     },
+     "display_name": {
+      "type": "string",
+      "title": "Display Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_id",
+     "display_name"
+    ],
+    "title": "BlockedOut"
+   },
    "CandidateIdentityOut": {
     "properties": {
      "candidate_id": {
@@ -20075,6 +20361,11 @@
      "is_me": {
       "type": "boolean",
       "title": "Is Me"
+     },
+     "blocked": {
+      "type": "boolean",
+      "title": "Blocked",
+      "default": false
      }
     },
     "type": "object",
@@ -20647,6 +20938,24 @@
      "note"
     ],
     "title": "DecisionIn"
+   },
+   "DeleteIn": {
+    "properties": {
+     "password": {
+      "type": "string",
+      "maxLength": 128,
+      "title": "Password",
+      "default": ""
+     },
+     "code": {
+      "type": "string",
+      "maxLength": 6,
+      "title": "Code",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "DeleteIn"
    },
    "DoorIn": {
     "properties": {
@@ -23622,6 +23931,27 @@
     ],
     "title": "PageVerseOut"
    },
+   "PasswordIn": {
+    "properties": {
+     "current_password": {
+      "type": "string",
+      "maxLength": 128,
+      "title": "Current Password"
+     },
+     "new_password": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 8,
+      "title": "New Password"
+     }
+    },
+    "type": "object",
+    "required": [
+     "current_password",
+     "new_password"
+    ],
+    "title": "PasswordIn"
+   },
    "PersonOut": {
     "properties": {
      "user_id": {
@@ -24091,6 +24421,42 @@
     ],
     "title": "PrayerStep"
    },
+   "ProfileIn": {
+    "properties": {
+     "full_name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Full Name"
+     },
+     "preferred_language": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "fr",
+         "en",
+         "ar",
+         "wo"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preferred Language"
+     }
+    },
+    "type": "object",
+    "title": "ProfileIn"
+   },
    "PublicConfigOut": {
     "properties": {
      "captcha_required": {
@@ -24114,6 +24480,17 @@
       },
       "type": "object",
       "title": "Simulated"
+     },
+     "contact_email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Contact Email"
      }
     },
     "type": "object",
@@ -27890,6 +28267,11 @@
      "preferred_language": {
       "type": "string",
       "title": "Preferred Language"
+     },
+     "has_password": {
+      "type": "boolean",
+      "title": "Has Password",
+      "default": false
      },
      "roles": {
       "items": {

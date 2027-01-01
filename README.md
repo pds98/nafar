@@ -12,9 +12,9 @@ validation par les ayants droit.*
 
 | Dossier | Contenu | État |
 |---|---|---|
-| `backend/` | API FastAPI (monolithe modulaire), PostgreSQL/PostGIS, Redis, Alembic | 45 tests verts, dont tests de concurrence |
+| `backend/` | API FastAPI (monolithe modulaire), PostgreSQL/PostGIS, Redis, Alembic | Tests : `pytest` (base `nafar_test`), dont la concurrence |
 | `admin/` | Console d'administration Next.js 15 (organisateurs, lieux, tirage, occupation) | `tsc` + `next build` OK |
-| `mobile/` | Application Flutter (Riverpod, GoRouter), FR/EN/AR/WO, RTL | Écrite sans SDK Flutter : à valider par `flutter analyze` / CI |
+| `mobile/` | Application Flutter (Riverpod, GoRouter), FR/EN/AR/WO, RTL | `flutter analyze` et `flutter test`, aussi en CI |
 | `docs/` | Architecture, décisions, plan temps réel HYPERLIVE | |
 
 ## Démarrage local

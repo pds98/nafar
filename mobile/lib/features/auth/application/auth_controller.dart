@@ -54,6 +54,11 @@ class AuthController extends AsyncNotifier<bool> {
     await login(request.identifier, request.password);
   }
 
+  Future<void> changePassword(String current, String next) async {
+    final token = await ref.read(authRepositoryProvider).changePassword(current, next);
+    await ref.read(secureStoreProvider).storeSession(token);
+  }
+
   Future<void> logout() async {
     final store = ref.read(secureStoreProvider);
     await store.deleteToken();

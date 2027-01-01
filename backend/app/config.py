@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""  # "NAFAR <contact@example.org>"; defaults to smtp_user
     smtp_timeout_s: float = 8.0
+    # Shown to members in the app (help, privacy requests). Empty: no address is shown.
+    contact_email: str = ""
     # Bot check before a sign-in SMS (Cloudflare Turnstile). Empty secret = no check (dev only).
     turnstile_secret: str = ""
     turnstile_site_key: str = ""  # public, served to the apps by /config/public

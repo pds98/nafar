@@ -10,6 +10,8 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../settings/presentation/block.dart';
 import '../../onboarding/night_sky.dart';
 import '../../../core/widgets/simulated_badge.dart';
 import '../../notifications/presentation/remind_button.dart';
@@ -211,6 +213,7 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
 
   List<Widget> _body(BuildContext context, RecitalViewState s, RecitalController ctrl, Recital r) {
     final l10n = context.l10n;
+    final myId = ref.watch(myIdProvider).valueOrNull;
     if (!r.open) {
       return <Widget>[
         Text(l10n.recitalEnded, style: const TextStyle(color: NafarColors.onStageMuted)),
@@ -305,7 +308,13 @@ class _RecitalScreenState extends ConsumerState<RecitalScreen> {
           for (final m in s.chat?.messages ?? const <ChatMessage>[])
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: LiveChatLine(m, onDelete: m.canDelete ? () => ctrl.deleteChat(m.id) : null),
+              child: LiveChatLine(m,
+                  onDelete: m.canDelete ? () => ctrl.deleteChat(m.id) : null,
+                  onPerson: myId == null || m.userId == myId
+                      ? null
+                      : () async {
+                          if (await confirmBlock(context, ref, m.userId, m.displayName)) await ctrl.refresh();
+                        }),
             ),
           const SizedBox(height: NafarSpacing.sm),
           if (paused)
@@ -679,7 +688,7 @@ class _Stage extends StatelessWidget {
                 ),
             ]),
           ),
-          if (r.simulated && r.onAir) const Align(alignment: Alignment.bottomLeft, child: SimulatedBadge()),
+          if (r.simulated && r.onAir) const Align(alignment: Alignment.bottomLeft, child: SimulatedBadge(onDark: true)),
         ],
       ]),
     );

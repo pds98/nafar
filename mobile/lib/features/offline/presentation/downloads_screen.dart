@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/academy.dart';
 import '../../../core/models/mushaf.dart';
+import '../../../core/l10n/locale_controller.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/open_page.dart';
 import '../../../core/router/routes.dart';
@@ -17,10 +18,11 @@ import '../../mushaf/application/book_controllers.dart';
 import '../../watch/presentation/feed_screen.dart' show clipPlayerFactoryProvider;
 import '../application/downloads_controller.dart';
 
-String formatBytes(int b) {
-  if (b < 1024 * 1024) return '${(b / 1024).ceil()} Ko';
-  if (b < 1024 * 1024 * 1024) return '${(b / (1024 * 1024)).toStringAsFixed(1)} Mo';
-  return '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} Go';
+String formatBytes(BuildContext context, int b) {
+  final octet = intlLocaleFor(Localizations.localeOf(context)) == 'fr' ? 'o' : 'B';
+  if (b < 1024 * 1024) return '${(b / 1024).ceil()} K$octet';
+  if (b < 1024 * 1024 * 1024) return '${(b / (1024 * 1024)).toStringAsFixed(1)} M$octet';
+  return '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} G$octet';
 }
 
 /// What is kept on this phone to listen and watch without network.
@@ -46,7 +48,7 @@ class DownloadsScreen extends ConsumerWidget {
             Text(l10n.offlineWebNote, style: const TextStyle(color: NafarColors.textMuted)),
           ],
           const SizedBox(height: NafarSpacing.sm),
-          Text(l10n.offlineUsed(formatBytes(s.bytes)), key: const Key('offline-used'), style: theme.textTheme.bodySmall),
+          Text(l10n.offlineUsed(formatBytes(context, s.bytes)), key: const Key('offline-used'), style: theme.textTheme.bodySmall),
           const SizedBox(height: NafarSpacing.lg),
           Text(l10n.offlineSurahs, style: theme.textTheme.titleMedium),
           if (surahs.isEmpty)
@@ -64,7 +66,7 @@ class DownloadsScreen extends ConsumerWidget {
                 child: Text('${d.surah}', style: const TextStyle(color: NafarColors.primary)),
               ),
               title: Text('${d.name} · ${d.riwaya == 'warsh' ? 'Warsh' : 'Hafs'}'),
-              subtitle: Text('${d.reciterName} · ${formatBytes(d.bytes)}'),
+              subtitle: Text('${d.reciterName} · ${formatBytes(context, d.bytes)}'),
               trailing: IconButton(
                 key: Key('offline-delete-${d.id}'),
                 tooltip: l10n.offlineDelete,
@@ -88,7 +90,7 @@ class DownloadsScreen extends ConsumerWidget {
               leading: Icon(c.audioOnly ? Icons.graphic_eq : Icons.play_circle_outline, size: 36,
                   color: NafarColors.primary),
               title: Text(c.title),
-              subtitle: Text('${c.author} · ${formatBytes(c.bytes)}'),
+              subtitle: Text('${c.author} · ${formatBytes(context, c.bytes)}'),
               trailing: IconButton(
                 key: Key('offline-delete-clip-${c.id}'),
                 tooltip: l10n.offlineDelete,

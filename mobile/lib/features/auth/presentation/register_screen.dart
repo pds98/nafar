@@ -183,6 +183,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       onPressed: () => context.go(Routes.login),
                       child: Text(l10n.haveAccount),
                     ),
+                    TextButton(
+                      onPressed: () => context.push(Routes.privacy),
+                      child: Text(l10n.privacyRead, textAlign: TextAlign.center),
+                    ),
                   ],
                 ),
               ),

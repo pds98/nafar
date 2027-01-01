@@ -17,6 +17,7 @@ from app.audit import audit
 from app.db import get_db
 from app.errors import conflict, forbidden, not_found
 from app.models import (
+    DELETED_EMAIL_DOMAIN,
     AuditLog,
     Clip,
     ClipStatus,
@@ -85,7 +86,8 @@ class OverviewOut(BaseModel):
 
 
 def _real():
-    return or_(User.email.is_(None), ~User.email.like(f"%{DEMO_EMAIL_DOMAIN}"))
+    return or_(User.email.is_(None), ~or_(User.email.like(f"%{DEMO_EMAIL_DOMAIN}"),
+                                          User.email.like(f"%{DELETED_EMAIL_DOMAIN}")))
 
 
 def _count(db: Session, model, *where) -> int:
@@ -151,7 +153,7 @@ def _target_user(db: Session, p: Principal, user_id: uuid.UUID) -> User:
     if user_id == p.id:
         raise forbidden("You cannot do this to your own account")
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or (user.email or "").endswith(DELETED_EMAIL_DOMAIN):
         raise not_found("user")
     return user
 

@@ -117,6 +117,7 @@ class PublicConfigOut(BaseModel):
     captcha_required: bool
     captcha_site_key: str | None
     simulated: dict[str, bool]
+    contact_email: str | None = None  # where members write to the team
 
 
 class OtpRequestOut(BaseModel):
@@ -146,6 +147,7 @@ class UserOut(ORM):
     phone_verified_at: datetime | None = None
     email: str | None
     preferred_language: str
+    has_password: bool = False  # false: signs in with a code only
     roles: list[RoleOut]
 
 
@@ -1561,6 +1563,7 @@ class CreatorOut(BaseModel):
     clips: int
     following: bool
     is_me: bool
+    blocked: bool = False  # by me
 
 
 class TalentOut(BaseModel):

@@ -100,5 +100,8 @@ class IoOfflineFiles implements OfflineFiles {
   }
 
   @override
+  Future<void> removeAll(String prefix) => remove(_index.keys.where((k) => k.startsWith(prefix)).toList());
+
+  @override
   int get bytes => _index.values.fold(0, (a, b) => a + b.size);
 }

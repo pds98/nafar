@@ -63,7 +63,7 @@ class _LiveBodyState extends ConsumerState<_LiveBody> {
           if (ref.watch(streamingSimulatedProvider))
             const Padding(
               padding: EdgeInsetsDirectional.only(end: NafarSpacing.lg),
-              child: Center(child: SimulatedBadge()),
+              child: Center(child: SimulatedBadge(onDark: true)),
             ),
         ],
       ),

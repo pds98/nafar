@@ -200,6 +200,7 @@ def public_config():
     """What the apps need before signing in (no secret here)."""
     s = get_settings()
     return PublicConfigOut(captcha_required=captcha.enabled(), captcha_site_key=s.turnstile_site_key or None,
+                           contact_email=s.contact_email or None,
                            simulated={"sms": s.sms_simulated, "streaming": s.streaming_simulated,
                                       "payments": s.payments_simulated})
 

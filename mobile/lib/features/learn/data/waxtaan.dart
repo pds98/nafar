@@ -22,12 +22,21 @@ const waxtaanSpeakers = <WaxtaanSpeaker>[
   WaxtaanSpeaker('Oustaz Hady Niass', 'Oustaz Hady Niass', subtitle: 'Wolof · Français'),
 ];
 
-/// Themes: a search across all speakers.
-const waxtaanThemes = <(String, String)>[
-  ('Julli · La prière', 'waxtaan julli wolof'),
-  ('Jàpp · Les ablutions', 'jàpp wolof oustaz'),
-  ('Koor · Ramadan', 'waxtaan koor ramadan wolof'),
-  ('Tafsir wolof', 'tafsir wolof'),
-  ('Séy · Le mariage', 'waxtaan séy wolof oustaz'),
-  ('Aj · Le Hajj', 'waxtaan aj makka wolof'),
+/// Themes: a search across all speakers. The Wolof name first, then the reader's language.
+typedef WaxtaanTheme = ({String wo, String fr, String en, String ar, String query});
+
+const waxtaanThemes = <WaxtaanTheme>[
+  (wo: 'Julli', fr: 'La prière', en: 'Prayer', ar: 'الصلاة', query: 'waxtaan julli wolof'),
+  (wo: 'Jàpp', fr: 'Les ablutions', en: 'Ablutions', ar: 'الوضوء', query: 'jàpp wolof oustaz'),
+  (wo: 'Koor', fr: 'Ramadan', en: 'Ramadan', ar: 'رمضان', query: 'waxtaan koor ramadan wolof'),
+  (wo: 'Tafsir', fr: 'Le sens du Coran', en: 'Meaning of the Quran', ar: 'التفسير', query: 'tafsir wolof'),
+  (wo: 'Séy', fr: 'Le mariage', en: 'Marriage', ar: 'الزواج', query: 'waxtaan séy wolof oustaz'),
+  (wo: 'Aj', fr: 'Le Hajj', en: 'Hajj', ar: 'الحج', query: 'waxtaan aj makka wolof'),
 ];
+
+String waxtaanThemeLabel(WaxtaanTheme t, String lang) => switch (lang) {
+      'wo' => t.wo,
+      'en' => '${t.wo} · ${t.en}',
+      'ar' => t.ar,
+      _ => '${t.wo} · ${t.fr}',
+    };

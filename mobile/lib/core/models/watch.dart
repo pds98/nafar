@@ -234,6 +234,7 @@ class Creator {
     required this.clips,
     required this.following,
     required this.isMe,
+    this.blocked = false,
   });
 
   factory Creator.fromJson(Json j) => Creator(
@@ -247,6 +248,7 @@ class Creator {
         clips: jInt(j, 'clips'),
         following: j['following'] == true,
         isMe: j['is_me'] == true,
+        blocked: j['blocked'] == true,
       );
 
   final String userId;
@@ -259,6 +261,9 @@ class Creator {
   final int clips;
   final bool following;
   final bool isMe;
+
+  /// I blocked this person.
+  final bool blocked;
 
   /// Two letters for the round avatar (no photo: faces are never needed).
   String get initials {

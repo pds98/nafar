@@ -101,6 +101,13 @@ Future<void> _requestCodeFor(WidgetTester tester, String number) async {
 }
 
 void main() {
+  // The first launch follows the phone's language: these texts are in French.
+  setUp(() {
+    final phone = TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+    phone.localesTestValue = const <Locale>[Locale('fr')];
+    addTearDown(phone.clearLocalesTestValue);
+  });
+
   testWidgets('country picker: Canada +1 number is sent as E.164', (
     tester,
   ) async {

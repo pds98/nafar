@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -25,8 +27,12 @@ class SettingsScreen extends ConsumerWidget {
         children: <Widget>[
           if (me != null)
             ListTile(
+              key: const Key('settings-account'),
               leading: const Icon(Icons.person_outline),
               title: Text(me.fullName),
+              subtitle: Text(l10n.accountSubtitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(Routes.account),
             ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
@@ -49,8 +55,14 @@ class SettingsScreen extends ConsumerWidget {
                 color: NafarColors.primary,
               ),
               title: Text(nafarLocaleNames[l.languageCode] ?? l.languageCode),
-              onTap: () =>
-                  ref.read(localeControllerProvider.notifier).setLocale(l),
+              onTap: () {
+                unawaited(ref.read(localeControllerProvider.notifier).setLocale(l));
+                // The server writes to me in this language too. Offline, the app still changes.
+                unawaited(ref
+                    .read(authRepositoryProvider)
+                    .updateMe(language: l.languageCode)
+                    .catchError((Object _) {}));
+              },
             ),
           const Divider(),
           ListTile(
@@ -66,6 +78,13 @@ class SettingsScreen extends ConsumerWidget {
             title: Text(l10n.notifSettingsTitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.notificationSettings),
+          ),
+          ListTile(
+            key: const Key('settings-privacy'),
+            leading: const Icon(Icons.shield_outlined),
+            title: Text(l10n.privacyTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.privacy),
           ),
           const Divider(),
           ListTile(

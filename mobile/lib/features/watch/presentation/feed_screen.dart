@@ -16,6 +16,10 @@ import '../../offline/presentation/downloads_screen.dart' show ClipDownloadButto
 import '../application/watch_controllers.dart';
 import '../../notifications/data/notifications_repository.dart';
 import '../data/watch_repository.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../connect/presentation/connect_widgets.dart' show pickReportReason;
+import '../../settings/presentation/block.dart';
+import 'quick_profile.dart';
 import '../../home/presentation/home_shell.dart' show showCreateSheet;
 import 'share_invite.dart';
 import 'verse_panel.dart';
@@ -95,6 +99,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ]),
                   ),
                 ),
+                const SizedBox(width: NafarSpacing.sm),
                 _TopIcon(
                   key: const Key('feed-search'),
                   icon: Icons.search,
@@ -611,6 +616,7 @@ class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver
     final c = widget.clip;
     final ctrl = ref.read((widget.source ?? feedControllerProvider).notifier);
     final soundOn = ref.watch(feedSoundOnProvider);
+    final me = ref.watch(myIdProvider).valueOrNull;
     final p = _player;
     final ready = p != null && p.value.isInitialized && !c.audioOnly;
     return GestureDetector(
@@ -721,13 +727,11 @@ class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver
                 ),
               ),
               if (c.authorVerified) ...<Widget>[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration:
-                      BoxDecoration(color: NafarBrand.gold, borderRadius: BorderRadius.circular(NafarRadius.chip)),
-                  child: Text(l10n.watchVerified,
-                      style: const TextStyle(color: NafarBrand.navy, fontSize: 11, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 6),
+                // An icon, not the words: the name needs the room.
+                Tooltip(
+                  message: l10n.watchVerified,
+                  child: const Icon(Icons.verified, size: 18, color: NafarBrand.gold),
                 ),
               ],
               const SizedBox(width: 10),
@@ -744,6 +748,23 @@ class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver
                 child: Text(c.followingAuthor ? l10n.watchFollowing : l10n.watchFollow,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
               ),
+              if (me != null && me != c.authorId)
+                PopupMenuButton<String>(
+                  key: const Key('clip-more'),
+                  tooltip: l10n.moreActions,
+                  icon: const Icon(Icons.more_horiz, color: NafarBrand.ivory),
+                  onSelected: (v) async {
+                    if (v == 'report') {
+                      await reportClip(context, ref, c.id);
+                    } else if (await confirmBlock(context, ref, c.authorId, c.authorName)) {
+                      await ctrl.load();
+                    }
+                  },
+                  itemBuilder: (_) => <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(value: 'report', child: Text(l10n.connectReport)),
+                    PopupMenuItem<String>(value: 'block', child: Text(l10n.blockAction)),
+                  ],
+                ),
             ]),
             const SizedBox(height: 8),
             Text(c.title,
@@ -778,6 +799,29 @@ class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver
         ),
       ]),
     );
+  }
+}
+
+/// Reports a video to the moderators. Their author never learns who did.
+Future<void> reportClip(BuildContext context, WidgetRef ref, String id) async {
+  final repo = ref.read(watchRepositoryProvider);
+  final reason = await pickReportReason(context);
+  if (reason == null) return;
+  try {
+    try {
+      await repo.report(id, reason);
+    } on Object catch (e) {
+      // A report carries a name: give it on the spot, then it goes.
+      if (!needsProfile(e) || !context.mounted || !await showQuickProfile(context)) rethrow;
+      await repo.report(id, reason);
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.connectReportSent)));
+    }
+  } on Object catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(watchError(context, e))));
+    }
   }
 }
 
@@ -903,6 +947,7 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final items = _items;
+    final me = ref.watch(myIdProvider).valueOrNull;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SizedBox(
@@ -923,14 +968,25 @@ class _CommentsSheetState extends ConsumerState<_CommentsSheet> {
                             leading: InitialsAvatar(c.displayName, size: 36, ring: false),
                             title: Text(c.displayName, style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: Text(c.body),
-                            trailing: c.canDelete
-                                ? IconButton(
-                                    tooltip: l10n.watchDelete,
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed: () async {
+                            trailing: c.canDelete || (me != null && c.userId != me)
+                                ? PopupMenuButton<String>(
+                                    key: Key('comment-menu-${c.id}'),
+                                    tooltip: l10n.moreActions,
+                                    onSelected: (v) async {
+                                      if (v == 'block') {
+                                        if (await confirmBlock(context, ref, c.userId, c.displayName)) await _load();
+                                        return;
+                                      }
                                       await ref.read(watchRepositoryProvider).deleteComment(c.id);
                                       await _load();
-                                    })
+                                    },
+                                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                                      if (c.canDelete)
+                                        PopupMenuItem<String>(value: 'delete', child: Text(l10n.watchDelete)),
+                                      if (me != null && c.userId != me)
+                                        PopupMenuItem<String>(value: 'block', child: Text(l10n.blockAction)),
+                                    ],
+                                  )
                                 : null,
                           ),
                       ]),
