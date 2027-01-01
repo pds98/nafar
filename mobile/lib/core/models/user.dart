@@ -30,6 +30,7 @@ class Me {
     this.phoneVerifiedAt,
     this.email,
     this.preferredLanguage = 'fr',
+    this.hasPassword = true,
   });
 
   factory Me.fromJson(Json j) => Me(
@@ -39,6 +40,7 @@ class Me {
         phoneVerifiedAt: jDate(j, 'phone_verified_at'),
         email: jStringOrNull(j, 'email'),
         preferredLanguage: jString(j, 'preferred_language', 'fr'),
+        hasPassword: j['has_password'] != false,
         roles: jList(j, 'roles').map(RoleAssignment.fromJson).toList(),
       );
 
@@ -50,6 +52,9 @@ class Me {
   final DateTime? phoneVerifiedAt;
   final String? email;
   final String preferredLanguage;
+
+  /// False for someone who only ever signed in with an SMS code.
+  final bool hasPassword;
   final List<RoleAssignment> roles;
 
   bool get isPhoneVerified => phone != null && phoneVerifiedAt != null;

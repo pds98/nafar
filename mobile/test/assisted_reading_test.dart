@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nafar/core/l10n/l10n.dart';
 import 'package:nafar/features/learn/presentation/assisted.dart';
 import 'package:nafar/features/learn/presentation/dhikr.dart';
 
@@ -29,6 +30,8 @@ void main() {
     expect(some[1], <String, int>{'c': 5, 'd': 5});
     expect(some[2].values, everyElement(1));
     expect(some[2].length, 3); // never an empty share
+    // The number of people erased while typing: nothing to share yet, and no crash.
+    expect(dhikrSplit(const <DhikrItem>[DhikrItem('x', 100)], const <String>[]).single, isEmpty);
   });
   test('Les cinq prières et leurs postures', () {
     expect(cycles.values.toList(), <int>[2,4,4,3,4]);
@@ -37,8 +40,16 @@ void main() {
       expect(cues.where((c) => c.image == 's5').length, count * 2);
       expect(cues.where((c) => c.surah == 1).length, count * 7);
       expect(cues.where((c) => c.surah == 112).length, 8);
-      expect(cues.where((c) => c.title == 'Tashahhud').length, count == 2 ? 1 : 2);
+      expect(cues.where((c) => c.step == CueStep.tashahhud).length, count == 2 ? 1 : 2);
       expect(cues.last.image, 's9b');
+    }
+  });
+  test('Chaque geste a un nom dans chaque langue', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l = lookupAppLocalizations(locale);
+      for (final step in CueStep.values) {
+        expect(step.label(l), isNotEmpty, reason: '$locale $step'); // also an answer of the practice quiz
+      }
     }
   });
   test('Bornes Hafs', () {

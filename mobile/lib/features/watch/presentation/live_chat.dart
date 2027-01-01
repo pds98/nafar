@@ -28,9 +28,12 @@ Color chatColorFor(String name) {
 /// One comment of a live: a soft bubble, the initial in the person's colour, their name in
 /// colour, the text in ivory. Readable over any picture.
 class LiveChatLine extends StatelessWidget {
-  const LiveChatLine(this.message, {super.key, this.onDelete});
+  const LiveChatLine(this.message, {super.key, this.onDelete, this.onPerson});
 
   final ChatMessage message;
+
+  /// Long press on someone else's message: block them.
+  final VoidCallback? onPerson;
   final VoidCallback? onDelete;
 
   @override
@@ -55,7 +58,9 @@ class LiveChatLine extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Flexible(
-          child: Container(
+          child: GestureDetector(
+            onLongPress: onPerson,
+            child: Container(
             padding: const EdgeInsets.fromLTRB(11, 6, 11, 7),
             decoration: BoxDecoration(
               color: const Color(0x66081A24),
@@ -90,6 +95,7 @@ class LiveChatLine extends StatelessWidget {
               const SizedBox(height: 1),
               Text(m.body, style: const TextStyle(color: NafarBrand.ivory, height: 1.3)),
             ]),
+          ),
           ),
         ),
         if (onDelete != null)

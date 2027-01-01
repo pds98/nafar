@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/l10n/l10n.dart';
 import '../../../core/models/mushaf.dart';
 import '../../../core/router/routes.dart';
 import '../../quran_progress/application/progress_controller.dart';
@@ -81,30 +82,31 @@ class Parcours extends ConsumerWidget {
   const Parcours({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final c = ref.watch(coachProvider);
     final p = ref.watch(progressProvider);
     final ctrl = ref.read(progressProvider.notifier);
     final now = DateTime.now();
     final queue = c.due(now, ctrl.dueToday);
     final tasks = [
-      ('Lecture · ${c.minutes ~/ 2} min', Routes.quranBookAt(p.lastPage ?? 1)),
-      ('Révision · ${c.minutes * 3 ~/ 10} min', Routes.memorize),
-      ('Dhikr · ${c.minutes - c.minutes ~/ 2 - c.minutes * 3 ~/ 10} min', ''),
+      (l10n.pathRead(c.minutes ~/ 2), Routes.quranBookAt(p.lastPage ?? 1)),
+      (l10n.pathReview(c.minutes * 3 ~/ 10), Routes.memorize),
+      (l10n.pathDhikr(c.minutes - c.minutes ~/ 2 - c.minutes * 3 ~/ 10), ''),
     ];
     final completed = c.today(now);
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon parcours')),
+      appBar: AppBar(title: Text(l10n.pathTitle)),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(
             padding: const EdgeInsets.all(18),
             children: [
-              Text('Mon rythme aujourd’hui', style: Theme.of(context).textTheme.headlineSmall),
+              Text(l10n.pathToday, style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 12),
               SegmentedButton<int>(
                 segments: [
-                  for (final m in [5, 10, 20]) ButtonSegment<int>(value: m, label: Text('$m min')),
+                  for (final m in [5, 10, 20]) ButtonSegment<int>(value: m, label: Text(l10n.pathMinutes(m))),
                 ],
                 selected: {c.minutes},
                 onSelectionChanged: (s) {
@@ -135,14 +137,12 @@ class Parcours extends ConsumerWidget {
                   },
                 ),
               const Divider(),
-              Text('Coach coranique · Hafs', style: Theme.of(context).textTheme.titleLarge),
-              const Text(
-                'Les versets signalés le plus souvent passent en premier. Après une récitation, ajoute les difficultés depuis le bilan.',
-              ),
+              Text(l10n.pathCoach, style: Theme.of(context).textTheme.titleLarge),
+              Text(l10n.pathCoachHint),
               if (queue.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Text('Aucune révision en retard.'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(l10n.pathNothingDue),
                 ),
               for (final k in queue.take(c.minutes ~/ 2))
                 Card(
@@ -151,8 +151,8 @@ class Parcours extends ConsumerWidget {
                     child: Column(
                       children: [
                         ListTile(
-                          title: Text('Sourate ${k.split(":").first} · verset ${k.split(":").last}'),
-                          subtitle: Text('${c.items[k]?.errors ?? 0} difficulté(s) signalée(s)'),
+                          title: Text(l10n.pathVerse(k.split(':').first, k.split(':').last)),
+                          subtitle: Text(l10n.pathHard(c.items[k]?.errors ?? 0)),
                           trailing: const Icon(Icons.play_circle_outline),
                           onTap: () {
                             final v = QuranProgress.refOf(k);
@@ -163,7 +163,7 @@ class Parcours extends ConsumerWidget {
                           children: [
                             TextButton(
                               onPressed: () => c.flag([k], DateTime.now()),
-                              child: const Text('Encore difficile'),
+                              child: Text(l10n.pathStillHard),
                             ),
                             FilledButton(
                               onPressed: () {
@@ -171,7 +171,7 @@ class Parcours extends ConsumerWidget {
                                 final v = QuranProgress.refOf(k);
                                 if (p.entry(v) != null) ctrl.reviewed(v, remembered: true);
                               },
-                              child: const Text('Mémorisé'),
+                              child: Text(l10n.pathKnown),
                             ),
                           ],
                         ),
@@ -181,14 +181,14 @@ class Parcours extends ConsumerWidget {
                 ),
               if (c.items.isNotEmpty)
                 ExpansionTile(
-                  title: const Text('Historique et prochaines révisions'),
+                  title: Text(l10n.pathHistory),
                   children: [
                     for (final e in c.items.entries)
                       ListTile(
-                        title: Text('${e.key} · ${e.value.errors} difficulté(s)'),
+                        title: Text('${l10n.pathVerse(e.key.split(':').first, e.key.split(':').last)} · ${l10n.pathHard(e.value.errors)}'),
                         subtitle: Text(dayOf(DateTime.fromMillisecondsSinceEpoch(e.value.due))),
                         trailing: IconButton(
-                          tooltip: 'Retirer du coach',
+                          tooltip: l10n.pathRemove,
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             c.items.remove(e.key);
@@ -200,14 +200,14 @@ class Parcours extends ConsumerWidget {
                 ),
               ListTile(
                 leading: const Icon(Icons.download_for_offline_outlined),
-                title: const Text('Mes téléchargements'),
-                subtitle: const Text('Préparer les lectures et écoutes hors connexion'),
+                title: Text(l10n.pathDownloads),
+                subtitle: Text(l10n.pathDownloadsHint),
                 onTap: () => context.push(Routes.offline),
               ),
               Text(
                 c.disk == null
-                    ? 'Invité · suivi temporaire pour cette session.'
-                    : 'Progression locale sur cet appareil, réservée à ton compte.',
+                    ? l10n.pathGuest
+                    : l10n.pathLocal,
               ),
             ],
           ),

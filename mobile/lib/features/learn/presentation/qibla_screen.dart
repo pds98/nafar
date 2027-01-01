@@ -176,6 +176,8 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> with TickerProviderSt
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 250),
                 style: TextStyle(
+                  fontFamily: NafarTypography.fontFamily,
+                  fontFamilyFallback: NafarTypography.fontFamilyFallback,
                   color: aligned ? NafarBrand.goldLight : NafarColors.onStage,
                   fontWeight: FontWeight.w800,
                   fontSize: aligned ? 24 : 20,

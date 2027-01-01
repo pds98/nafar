@@ -106,6 +106,8 @@ class AccountFiles implements OfflineFiles {
   Future<String?> readText(String key) => _files.readText(_key(key));
   @override
   Future<void> remove(Iterable<String> keys) => _files.remove(keys.map(_key));
+  @override
+  Future<void> removeAll(String prefix) => _files.removeAll(_key(prefix));
   // Device-wide storage use. Per-profile totals come from DownloadsState.
   @override
   int get bytes => _files.bytes;

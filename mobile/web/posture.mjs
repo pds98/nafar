@@ -1,7 +1,8 @@
 import {guide} from './geometry.mjs';
+import {t} from './posture-i18n.mjs';
 const $=id=>document.getElementById(id), v=$('feed'), status=$('status');
 let session=0,model,frame,last=0,prior='',stable=0;
-function stop(message='Caméra éteinte'){
+function stop(message=t('off')){
   session++;
   cancelAnimationFrame(frame);
   v.srcObject?.getTracks().forEach(track=>track.stop());
@@ -22,7 +23,7 @@ $('start').onclick=async()=>{
   const id=++session;
   $('start').disabled=true;
   $('stop').disabled=false;
-  status.textContent='Préparation du modèle…';
+  status.textContent=t('preparing');
   try{
     const {FilesetResolver,PoseLandmarker}=await import('./pose/vision_bundle.mjs');
     const files=await FilesetResolver.forVisionTasks('/pose/wasm');
@@ -31,22 +32,22 @@ $('start').onclick=async()=>{
     if(id!==session){detector.close();return;}
     model=detector;
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false});
-    if(session!==id){stream.getTracks().forEach(t=>t.stop());return;}
+    if(session!==id){stream.getTracks().forEach(track=>track.stop());return;}
     v.srcObject=stream;
     await v.play();
-    function update(t){
+    function update(now){
       if(id!==session)return;
       try{
-        if(t-last>160 && v.readyState>=2){
-          last=t;
-          const data=model.detectForVideo(v,t);
-          const text=guide(data.landmarks[0],$('mode').value,v.videoWidth,v.videoHeight);
+        if(now-last>160 && v.readyState>=2){
+          last=now;
+          const data=model.detectForVideo(v,now);
+          const text=t(guide(data.landmarks[0],$('mode').value,v.videoWidth,v.videoHeight));
           stable=prior===text?stable+1:1;prior=text;
           if(stable===3)status.textContent=text;
         }
         frame=requestAnimationFrame(update);
-      }catch{stop('Analyse interrompue. Réessaie.');}
+      }catch{stop(t('interrupted'));}
     }
-    if(session===id){status.textContent='Recherche de la silhouette…';frame=requestAnimationFrame(update);}
-  }catch(e){if(id===session)stop(e.name==='NotAllowedError'?'Autorisation refusée.':'Caméra ou modèle indisponible. Vérifie ton navigateur et la connexion.');}
+    if(session===id){status.textContent=t('searching');frame=requestAnimationFrame(update);}
+  }catch(e){if(id===session)stop(e.name==='NotAllowedError'?t('refused'):t('unavailable'));}
 };

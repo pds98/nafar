@@ -10,6 +10,8 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../settings/presentation/block.dart';
 import '../application/on_air.dart';
 import '../application/watch_controllers.dart';
 import '../data/page_audio.dart';
@@ -286,6 +288,7 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
     final hostSeen = remote != null && (r?.hostCamera ?? true) && remote.getVideoTracks().isNotEmpty;
     final MediaStream? main = hostHere ? (air.camera ? pub.preview : null) : (hostSeen ? remote : null);
     final messages = s.chat?.messages ?? const <ChatMessage>[];
+    final myId = ref.watch(myIdProvider).valueOrNull;
     final paused = s.chat?.paused ?? false;
     final onStage = s.onStage;
     final iAmOnStage = r?.mySpeakStatus == SpeakStatus.onStage;
@@ -513,7 +516,12 @@ class _LiveStageScreenState extends ConsumerState<LiveStageScreen> {
                       shrinkWrap: true,
                       children: <Widget>[
                         for (final m in messages.reversed.take(30))
-                          Align(alignment: AlignmentDirectional.centerStart, child: LiveChatLine(m)),
+                          Align(alignment: AlignmentDirectional.centerStart, child: LiveChatLine(m,
+                                  onPerson: myId == null || m.userId == myId
+                                      ? null
+                                      : () async {
+                                          if (await confirmBlock(context, ref, m.userId, m.displayName)) await _ctrl.refresh();
+                                        })),
                       ],
                     ),
                   ),

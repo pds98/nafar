@@ -46,6 +46,8 @@ class DhikrItem {
 /// add up to the total, differ by one at most, and nobody gets an empty share.
 List<Map<String, int>> dhikrSplit(List<DhikrItem> plan, Iterable<String> members) {
   final load = <String, int>{for (final m in members) m: 0};
+  // The number of people was just erased, before typing another.
+  if (load.isEmpty) return <Map<String, int>>[for (final _ in plan) const <String, int>{}];
   return <Map<String, int>>[
     for (final (row, item) in plan.indexed)
       () {
@@ -82,7 +84,7 @@ class _Division extends StatelessWidget {
   final int total, n;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => n < 1 ? const SizedBox.shrink() : Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(color: NafarBrand.sage, borderRadius: BorderRadius.circular(14)),
     child: Wrap(

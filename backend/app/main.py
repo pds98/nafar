@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     academy,
+    account,
     admin_console,
     admin_lives,
     allocation,
@@ -50,7 +51,7 @@ app.add_middleware(
     # (tus) cannot tell how far it went, and ends in an error.
     expose_headers=["Location", "Tus-Resumable", "Upload-Length", "Upload-Offset"],
 )
-for r in (auth, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
+for r in (auth, account, venues, events, applications, allocation, operations, live, dashboard, talents, jury, academy,
           gatherings, circles, connect, impact, watch, recitals, quran, recite, night, notifications, tours,
           media_gate, assistant, search, admin_console,
           admin_lives):

@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import dataclass
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, selectinload
 
@@ -32,7 +32,7 @@ class Principal:
 
 
 def current_principal_optional(
-    creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)
+    request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer), db: Session = Depends(get_db)
 ) -> Principal | None:
     if creds is None:
         return None
@@ -40,7 +40,11 @@ def current_principal_optional(
     if decoded is None:
         raise DomainError(401, "invalid_token", "Invalid or expired token")
     user_id, version = decoded
-    user = db.query(User).options(selectinload(User.roles)).filter(User.id == user_id).first()
+    q = db.query(User).options(selectinload(User.roles)).filter(User.id == user_id)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        # Deleting the account waits for a write under way, and a write that comes behind it is refused.
+        q = q.with_for_update(read=True, key_share=True, of=User)
+    user = q.first()
     if user is None or not user.is_active or user.token_version != version:
         raise DomainError(401, "invalid_token", "Invalid or expired token")
     return Principal(user=user, assignments=list(user.roles))

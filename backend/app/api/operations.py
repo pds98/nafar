@@ -4,7 +4,7 @@ import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.errors import DomainError, conflict, forbidden, not_found
 from app.models import (
+    DELETED_EMAIL_DOMAIN,
     Application,
     ApplicationMode,
     ApplicationStatus,
@@ -197,13 +198,14 @@ def list_users(q: str = "", include_demo: bool = False, limit: int = Query(100, 
                db: Session = Depends(get_db)):
     """Everyone who signed up, newest first (platform admin only). Each read is written to the audit log."""
     p.require(P.USER_MANAGE)
-    real = or_(User.email.is_(None), ~User.email.like(f"%{DEMO_EMAIL_DOMAIN}"))
+    kept = or_(User.email.is_(None), ~User.email.like(f"%{DELETED_EMAIL_DOMAIN}"))  # not deleted by its owner
+    real = and_(kept, or_(User.email.is_(None), ~User.email.like(f"%{DEMO_EMAIL_DOMAIN}")))
     now = utcnow()
 
     def count(*where) -> int:
         return db.scalar(select(func.count()).select_from(User).where(real, *where)) or 0
 
-    base = select(User) if include_demo else select(User).where(real)
+    base = select(User).where(kept) if include_demo else select(User).where(real)
     term = q.strip()
     if term:
         like = f"%{term.replace('%', '').replace('_', '')}%"

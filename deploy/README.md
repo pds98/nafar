@@ -81,13 +81,16 @@ La liste des inscrits est dans la console admin, page **Inscrits** (`/users`, r�
 ## 2 bis. Mot de passe oublié
 
 L'appli envoie un code à 6 chiffres par e-mail (ou par SMS pour un compte avec téléphone, une fois Twilio
-branché). Brancher Gmail, sur le serveur (le mot de passe tapé ne s'affiche pas) :
+branché). Brancher Gmail, sur le serveur (le mot de passe tapé ne s'affiche pas). Coller le bloc entier,
+accolades comprises : sans elles, la ligne suivante serait prise pour la réponse à la question :
 
 ```sh
+{
 cd /opt/nafar/deploy/staging
 read -rp "Adresse Gmail : " U; read -rsp "Mot de passe d'application : " P; echo
 printf '\nNAFAR_SMTP_HOST=smtp.gmail.com\nNAFAR_SMTP_PORT=587\nNAFAR_SMTP_USER=%s\nNAFAR_SMTP_PASSWORD=%s\n' "$U" "$(echo "$P" | tr -d ' ')" >> .env
 docker compose up -d api worker
+}
 ```
 
 En cas d'échec d'envoi, `docker compose logs worker | grep -i e-mail` donne la raison.
@@ -95,6 +98,12 @@ En cas d'échec d'envoi, `docker compose logs worker | grep -i e-mail` donne la 
 Sans e-mail ni SMS : console admin → **Inscrits** → la personne → « Code de récupération ». Le code
 (24 heures, une seule fois) se donne à cette personne seulement ; dans l'appli : « Mot de passe oublié ? »
 → « J'ai déjà un code ».
+
+## 2 ter. Page « Confidentialité et règles »
+
+`https://app.<domaine>/#/privacy` s'ouvre sans compte : c'est l'adresse à donner à Google Play et à l'App
+Store. Mettre `NAFAR_CONTACT_EMAIL=` dans `.env` (puis `docker compose up -d api`) pour y afficher une
+adresse de contact publique ; vide, aucune adresse n'est montrée.
 
 ## 3. Vérifications après déploiement
 

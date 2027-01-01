@@ -49,7 +49,7 @@ class ImpactScreen extends ConsumerWidget {
                         Text(l10n.impactIntro,
                             style: const TextStyle(color: NafarBrand.sage)),
                         const SizedBox(height: NafarSpacing.md),
-                        SimulatedBadge(label: l10n.impactSimulated),
+                        SimulatedBadge(label: l10n.impactSimulated, onDark: true),
                         if (s.summary != null) ...<Widget>[
                           const SizedBox(height: NafarSpacing.lg),
                           _Summary(summary: s.summary!),

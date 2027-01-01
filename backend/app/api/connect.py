@@ -91,6 +91,7 @@ from app.schemas import (
     RoomUpdateIn,
 )
 from app.security import parse_playback_renewal, parse_playback_token, playback_token
+from app.services.blocks import blocked_between, hidden
 from app.services.live import disconnect
 from app.services.notify import notify
 
@@ -191,8 +192,10 @@ def _rooms_out(db: Session, rooms: list[Room], p: Principal) -> list[RoomOut]:
     counts = _member_counts(db, ids)
     roles = dict(db.execute(select(RoomMember.room_id, RoomMember.role).where(
         RoomMember.room_id.in_(ids), RoomMember.user_id == p.id)).all()) if ids else {}
-    live = set(db.scalars(select(RoomLive.room_id).where(RoomLive.room_id.in_(ids),
-                                                         RoomLive.status == RoomLiveStatus.LIVE)).all()) if ids else set()
+    unseen = set(db.scalars(hidden(p.id)).all()) if ids else set()
+    live = {rid for rid, host in db.execute(select(RoomLive.room_id, RoomLive.host_id).where(
+        RoomLive.room_id.in_(ids), RoomLive.status == RoomLiveStatus.LIVE)).all()
+        if host not in unseen or roles.get(rid) in MODS} if ids else set()
     out = []
     for r in rooms:
         role = roles.get(r.id)
@@ -542,7 +545,8 @@ def list_posts(room_id: uuid.UUID, before: datetime | None = None, p: Principal 
         q = q.where(RoomPost.status != PostStatus.REMOVED)
     else:
         q = q.where(or_(RoomPost.status == PostStatus.VISIBLE,
-                        (RoomPost.status == PostStatus.HIDDEN) & (RoomPost.author_id == p.id)))
+                        (RoomPost.status == PostStatus.HIDDEN) & (RoomPost.author_id == p.id)),
+                    RoomPost.author_id.not_in(hidden(p.id)))
     if before is not None:
         q = q.where(RoomPost.created_at < before)
     posts = db.scalars(q.order_by(RoomPost.created_at.desc(), RoomPost.id).limit(PAGE)).all()
@@ -678,7 +682,9 @@ def _live_visible(live: RoomLive, room: Room, role: MemberRole | None, p: Princi
         RoomLiveStatus.SCHEDULED, RoomLiveStatus.LIVE, RoomLiveStatus.ENDED)
 
 
-def _load_live(db: Session, live_id: uuid.UUID, p: Principal, lock: bool = False) -> tuple[RoomLive, Room, MemberRole | None]:
+def _load_live(db: Session, live_id: uuid.UUID, p: Principal, lock: bool = False,
+               blocked_too: bool = False) -> tuple[RoomLive, Room, MemberRole | None]:
+    """Blocking hides a live both ways, except from who moderates it, or (`blocked_too`) to report it."""
     q = select(RoomLive).where(RoomLive.id == live_id)
     live = db.scalars(q.with_for_update() if lock else q).first()
     if live is None:
@@ -688,6 +694,9 @@ def _load_live(db: Session, live_id: uuid.UUID, p: Principal, lock: bool = False
     if not _live_visible(live, room, role, p):
         raise not_found("room_live")
     if live.status == RoomLiveStatus.PENDING_REVIEW and live.host_id != p.id and not _platform_mod(p, room):
+        raise not_found("room_live")
+    if not (blocked_too or live.host_id == p.id or role in MODS or _platform_mod(p, room)) and blocked_between(
+            db, p.id, live.host_id):
         raise not_found("room_live")
     return live, room, role
 
@@ -769,7 +778,8 @@ def room_lives(room_id: uuid.UUID, p: Principal = Depends(current_principal), db
     lives = db.scalars(select(RoomLive).where(
         RoomLive.room_id == room.id, RoomLive.status.in_(_OPEN_LIVE),
         RoomLive.scheduled_at > utcnow() - LIVE_STALE_AFTER).order_by(RoomLive.scheduled_at)).all()
-    rows = [(lv, room) for lv in lives if _live_visible(lv, room, role, p) and (
+    unseen = set() if role in MODS or _platform_mod(p, room) else set(db.scalars(hidden(p.id)).all())
+    rows = [(lv, room) for lv in lives if lv.host_id not in unseen and _live_visible(lv, room, role, p) and (
         lv.status != RoomLiveStatus.PENDING_REVIEW or lv.host_id == p.id or _platform_mod(p, room))]
     return _lives_out(db, rows, p)
 
@@ -780,6 +790,7 @@ def lives_feed(p: Principal = Depends(current_principal), db: Session = Depends(
     mine = select(RoomMember.room_id).where(RoomMember.user_id == p.id)
     rows = db.execute(select(RoomLive, Room).join(Room, Room.id == RoomLive.room_id).where(
         RoomLive.status.in_((RoomLiveStatus.SCHEDULED, RoomLiveStatus.LIVE)),
+        RoomLive.host_id.not_in(hidden(p.id)),
         RoomLive.scheduled_at > utcnow() - LIVE_STALE_AFTER, Room.status == RoomStatus.ACTIVE,
         or_(Room.id.in_(mine), (Room.is_private.is_(False)) & (RoomLive.features_minor.is_(False))))
         .order_by(RoomLive.status != RoomLiveStatus.LIVE, RoomLive.scheduled_at).limit(100)).all()
@@ -979,7 +990,7 @@ def _report_room(db: Session, data: ReportIn, p: Principal) -> tuple[Room, str]:
         post, room, _ = _load_post(db, data.target_id, p)
         return room, post.body[:280]
     if data.target_type == ReportTarget.LIVE:
-        live, room, _ = _load_live(db, data.target_id, p)
+        live, room, _ = _load_live(db, data.target_id, p, blocked_too=True)
         return room, live.title
     if data.target_type == ReportTarget.ROOM:
         room, _ = _visible_room(db, data.target_id, p)

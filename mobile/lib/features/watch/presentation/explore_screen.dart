@@ -261,6 +261,14 @@ class ClipsPlayer extends ConsumerStatefulWidget {
   ConsumerState<ClipsPlayer> createState() => _ClipsPlayerState();
 }
 
+class _Gone extends StatelessWidget {
+  const _Gone();
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(context.l10n.errorNotFound, style: const TextStyle(color: NafarBrand.ivory));
+}
+
 class _ClipsPlayerState extends ConsumerState<ClipsPlayer> {
   late final PageController _pages = PageController(initialPage: widget.initial);
   late int _current = widget.initial;
@@ -280,13 +288,22 @@ class _ClipsPlayerState extends ConsumerState<ClipsPlayer> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: NafarBrand.ivory,
+        leading: Navigator.of(context).canPop() ? null : const HomeButton(),
         title: widget.title == null ? null : Text(widget.title!),
       ),
       body: s.clips.isEmpty
           ? Center(
               child: s.loading
                   ? const CircularProgressIndicator(color: NafarBrand.gold)
-                  : (s.error != null ? WatchErrorText(s.error!, onDark: true) : const SizedBox()))
+                  : Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                      if (s.error != null) WatchErrorText(s.error!, onDark: true) else const _Gone(),
+                      TextButton(
+                        key: const Key('clip-gone-home'),
+                        style: TextButton.styleFrom(foregroundColor: NafarBrand.gold),
+                        onPressed: () => context.go(Routes.home),
+                        child: Text(context.l10n.pageMissingHome),
+                      ),
+                    ]))
           : PageView.builder(
               controller: _pages,
               scrollDirection: Axis.vertical,

@@ -6,7 +6,10 @@ import '../theme/tokens.dart';
 /// Visible marker for features that are simulated in this MVP
 /// (streaming, SMS, payments...).
 class SimulatedBadge extends StatelessWidget {
-  const SimulatedBadge({super.key, this.label});
+  const SimulatedBadge({super.key, this.label, this.onDark = false});
+
+  /// Light text over a picture or a dark card, where the grey could not be read.
+  final bool onDark;
 
   final String? label;
 
@@ -20,14 +23,14 @@ class SimulatedBadge extends StatelessWidget {
           vertical: 2,
         ),
         decoration: BoxDecoration(
-          color: NafarColors.simulatedBg,
+          color: onDark ? const Color(0x99081A24) : NafarColors.simulatedBg,
           borderRadius: BorderRadius.circular(NafarRadius.pill),
-          border: Border.all(color: NafarColors.simulated),
+          border: Border.all(color: onDark ? NafarColors.onStageMuted : NafarColors.simulated),
         ),
         child: Text(
           label ?? context.l10n.simulatedBadge,
-          style: const TextStyle(
-            color: NafarColors.simulated,
+          style: TextStyle(
+            color: onDark ? NafarColors.onStage : NafarColors.simulated,
             fontSize: NafarTypography.sizeXs,
             fontWeight: FontWeight.w700,
           ),

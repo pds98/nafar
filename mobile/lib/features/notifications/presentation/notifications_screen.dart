@@ -10,6 +10,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/tokens.dart';
 import '../../connect/data/connect_repository.dart';
 import '../../group_prayer/prayer_screens.dart' show groupPrayerName, prayerMoment;
+import '../../watch/presentation/watch_widgets.dart' show HomeButton;
 import '../data/notifications_repository.dart';
 
 /// The text of a notification, in the reader's language.
@@ -105,6 +106,7 @@ class NotificationsScreen extends ConsumerWidget {
     final page = async.valueOrNull ?? NotificationPage.empty;
     return Scaffold(
       appBar: AppBar(
+        leading: Navigator.of(context).canPop() ? null : const HomeButton(),
         title: Text(l10n.notificationsTitle),
         actions: <Widget>[
           IconButton(

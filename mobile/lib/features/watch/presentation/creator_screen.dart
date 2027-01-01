@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/models/watch.dart';
 import '../../../core/theme/tokens.dart';
+import '../../../core/widgets/error_view.dart';
+import '../../auth/data/auth_repository.dart';
+import '../../settings/presentation/block.dart';
 import '../../home/presentation/home_shell.dart' show filmThenPost;
 import '../application/watch_controllers.dart';
 import '../data/watch_repository.dart';
@@ -67,6 +70,18 @@ class CreatorScreen extends ConsumerWidget {
               tooltip: l10n.shareAction,
               icon: const Icon(Icons.ios_share),
               onPressed: () => shareCreator(context, creator.requireValue),
+            ),
+          if (creator.valueOrNull case final c? when !c.isMe && !c.blocked)
+            PopupMenuButton<String>(
+              key: const Key('creator-menu'),
+              tooltip: l10n.moreActions,
+              onSelected: (_) async {
+                if (await confirmBlock(context, ref, userId, c.displayName)) reload();
+              },
+              itemBuilder: (_) => <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                    key: const Key('creator-block'), value: 'block', child: Text(l10n.blockAction)),
+              ],
             ),
         ],
       ),
@@ -138,6 +153,21 @@ class CreatorScreen extends ConsumerWidget {
                     icon: const Icon(Icons.edit_outlined),
                     label: Text(l10n.creatorEditBio),
                     onPressed: () => _editBio(context, ref, c),
+                  ),
+                ] else if (c.blocked) ...<Widget>[
+                  Text(l10n.blockedState, style: const TextStyle(color: NafarColors.textMuted)),
+                  const SizedBox(height: NafarSpacing.sm),
+                  OutlinedButton(
+                    key: const Key('creator-unblock'),
+                    onPressed: () async {
+                      try {
+                        await ref.read(authRepositoryProvider).block(userId, on: false);
+                        reload();
+                      } on Object catch (e) {
+                        if (context.mounted) showErrorSnack(context, e);
+                      }
+                    },
+                    child: Text(l10n.blockUndo),
                   ),
                 ] else
                   SizedBox(

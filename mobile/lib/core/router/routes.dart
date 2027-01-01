@@ -42,6 +42,11 @@ abstract final class Routes {
 
   /// The bell (notifications in the app) and what to hear about.
   static const notifications = '/notifications';
+  static const account = '/me/settings/account';
+  static const blocked = '/me/settings/account/blocked';
+
+  /// What is kept and the rules. Also read without an account.
+  static const privacy = '/privacy';
   static const notificationSettings = '/me/settings/notifications';
 
   /// Événements (Grand Théâtre, Arena… with free reservation and live gauge).

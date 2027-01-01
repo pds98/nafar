@@ -36,6 +36,7 @@ from app.models import (
 from app.schemas import PersonOut, SearchOut
 from app.services import search as s
 from app.services.academy import surahs
+from app.services.blocks import hidden
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -78,7 +79,8 @@ def search(request: Request, q: str = Query(min_length=1, max_length=120), p: Pr
     if len(compact) >= 4:
         word_match = or_(word_match, func.replace(name, " ", "").contains(compact))
     rows = db.execute(select(ConnectProfile.user_id, ConnectProfile.display_name).where(
-        ConnectProfile.status == ConnectStatus.ACTIVE, public, word_match).limit(CANDIDATES)).all()
+        ConnectProfile.status == ConnectStatus.ACTIVE, public, word_match,
+        ConnectProfile.user_id.not_in(hidden(p.id))).limit(CANDIDATES)).all()
     scored = []
     for uid, display in rows:
         n = s.normalize(display)
@@ -100,7 +102,8 @@ def search(request: Request, q: str = Query(min_length=1, max_length=120), p: Pr
         cond.append(Clip.author_id.in_(creator_ids))
     found = db.execute(select(Clip, ConnectProfile.display_name)
                        .join(ConnectProfile, ConnectProfile.user_id == Clip.author_id)
-                       .where(Clip.status == ClipStatus.PUBLISHED, Clip.private.is_(False), or_(*cond))
+                       .where(Clip.status == ClipStatus.PUBLISHED, Clip.private.is_(False), or_(*cond),
+                              Clip.author_id.not_in(hidden(p.id)))
                        .order_by(Clip.published_at.desc()).limit(CANDIDATES)).all()
     ranked = []
     for clip, author in found:
@@ -117,7 +120,7 @@ def search(request: Request, q: str = Query(min_length=1, max_length=120), p: Pr
     host = s.sql_text(Recital.title, Recital.description, ConnectProfile.display_name)
     rec = db.execute(select(Recital, ConnectProfile.display_name)
                      .join(ConnectProfile, ConnectProfile.user_id == Recital.host_id)
-                     .where(Recital.status.in_(OPEN), Recital.audience != RecitalAudience.INVITE,
+                     .where(Recital.host_id.not_in(hidden(p.id)), Recital.status.in_(OPEN), Recital.audience != RecitalAudience.INVITE,
                             or_(Recital.status == RecitalStatus.LIVE, Recital.scheduled_at > utcnow() - STALE_AFTER),
                             Recital.id.not_in(select(RecitalBan.recital_id).where(RecitalBan.user_id == p.id)),
                             or_(*(s.sql_has(host, t) for t in terms)))
@@ -145,5 +148,6 @@ def people(q: str = Query(min_length=2, max_length=80), p: Principal = Depends(c
     name = s.sql_text(ConnectProfile.display_name)
     rows = db.execute(select(ConnectProfile.user_id, ConnectProfile.display_name, ConnectProfile.region).where(
         ConnectProfile.status == ConnectStatus.ACTIVE, ConnectProfile.user_id != p.id,
+        ConnectProfile.user_id.not_in(hidden(p.id)),
         *(s.sql_has(name, t) for t in terms)).order_by(func.lower(ConnectProfile.display_name)).limit(20)).all()
     return [PersonOut(user_id=uid, display_name=n, region=reg or "") for uid, n, reg in rows]

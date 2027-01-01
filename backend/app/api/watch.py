@@ -52,6 +52,7 @@ from app.models import (
     Follow,
     NotificationKind,
     Riwaya,
+    UserBlock,
     utcnow,
 )
 from app.providers.storage import storage
@@ -79,6 +80,7 @@ from app.security import parse_playback_token, playback_token
 from app.services import clips as clip_media
 from app.services import media
 from app.services.academy import check_step, surahs
+from app.services.blocks import blocked_between, hidden, lock_pair
 from app.services.notify import fanout
 
 router = APIRouter(prefix="/watch", tags=["watch"])
@@ -161,14 +163,17 @@ def _clip_out(db: Session, clip: Clip, p: Principal, request: Request) -> ClipOu
     return _clips_out(db, [clip], p, request)[0]
 
 
-def _load_clip(db: Session, clip_id: uuid.UUID, p: Principal, lock: bool = False) -> Clip:
-    """A clip not published yet exists only for its author and the reviewers."""
+def _load_clip(db: Session, clip_id: uuid.UUID, p: Principal, lock: bool = False, blocked_too: bool = False) -> Clip:
+    """A clip not published yet exists only for its author and the reviewers. Blocking hides it both ways,
+    except (`blocked_too`) to report it or to take back what one left on it."""
     q = select(Clip).where(Clip.id == clip_id)
     clip = db.scalars(q.with_for_update() if lock else q).first()
     if clip is None or (clip.status not in VISIBLE and clip.author_id != p.id and not _reviewer(p)):
         raise not_found("clip")
     if clip.status == ClipStatus.PRIVATE and clip.author_id != p.id:
         raise not_found("clip")  # private: its author only
+    if not (blocked_too or clip.author_id == p.id or _reviewer(p)) and blocked_between(db, p.id, clip.author_id):
+        raise not_found("clip")
     return clip
 
 
@@ -361,7 +366,7 @@ def feed(request: Request, scope: str = Query(default="all", pattern="^(all|foll
          young: bool = False, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Published videos, newest first (never by popularity). `before` pages backwards.
     `young` = recitations by children (sound only), to discover young talents."""
-    q = select(Clip).where(Clip.status == ClipStatus.PUBLISHED)
+    q = select(Clip).where(Clip.status == ClipStatus.PUBLISHED, Clip.author_id.not_in(hidden(p.id)))
     if young:
         q = q.where(Clip.features_minor.is_(True))
     if scope == "following":
@@ -388,7 +393,7 @@ def my_clips(request: Request, p: Principal = Depends(current_principal), db: Se
 @router.get("/clips/saved", response_model=list[ClipOut])
 def saved_clips(request: Request, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     clips = db.scalars(select(Clip).join(ClipSave, ClipSave.clip_id == Clip.id).where(
-        ClipSave.user_id == p.id, Clip.status == ClipStatus.PUBLISHED).order_by(ClipSave.created_at.desc())
+        ClipSave.user_id == p.id, Clip.status == ClipStatus.PUBLISHED, Clip.author_id.not_in(hidden(p.id))).order_by(ClipSave.created_at.desc())
         .limit(100)).all()
     return _clips_out(db, list(clips), p, request)
 
@@ -436,7 +441,7 @@ def view_clip(clip_id: uuid.UUID, p: Principal = Depends(current_principal), db:
 
 
 def _toggle(db: Session, model, clip_id: uuid.UUID, p: Principal, on: bool) -> CountOut:
-    clip = _published(db, clip_id, p) if on else _load_clip(db, clip_id, p)
+    clip = _published(db, clip_id, p) if on else _load_clip(db, clip_id, p, blocked_too=True)
     if on:
         ratelimit.hit("clip_toggle", str(p.id), limit=300, window_s=60)
         if db.get(model, (clip.id, p.id)) is None:
@@ -476,7 +481,8 @@ def unsave_clip(clip_id: uuid.UUID, p: Principal = Depends(current_principal), d
 @router.get("/clips/{clip_id}/comments", response_model=list[CommentOut])
 def list_comments(clip_id: uuid.UUID, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     clip = _load_clip(db, clip_id, p)
-    rows = db.scalars(select(ClipComment).where(ClipComment.clip_id == clip.id, ClipComment.removed_by.is_(None))
+    rows = db.scalars(select(ClipComment).where(ClipComment.clip_id == clip.id, ClipComment.removed_by.is_(None),
+                                                 ClipComment.user_id.not_in(hidden(p.id)))
                       .order_by(ClipComment.created_at).limit(200)).all()
     names = _names(db, {c.user_id for c in rows})
     mod = clip.author_id == p.id or _reviewer(p)
@@ -503,7 +509,7 @@ def delete_comment(comment_id: uuid.UUID, p: Principal = Depends(current_princip
     c = db.get(ClipComment, comment_id)
     if c is None or c.removed_by is not None:
         raise not_found("comment")
-    clip = _load_clip(db, c.clip_id, p)
+    clip = _load_clip(db, c.clip_id, p, blocked_too=True)
     if c.user_id != p.id and clip.author_id != p.id and not _reviewer(p):
         raise forbidden("Only the author of the comment or of the video can remove it")
     c.removed_by = p.id
@@ -519,7 +525,7 @@ def report_clip(clip_id: uuid.UUID, data: ClipReportIn, p: Principal = Depends(c
                 db: Session = Depends(get_db)) -> dict:
     """Report a video. The author never learns who reported."""
     _profile(db, p)
-    clip = _load_clip(db, clip_id, p, lock=True)
+    clip = _load_clip(db, clip_id, p, lock=True, blocked_too=True)
     if clip.author_id == p.id:
         raise conflict("own_clip", "You cannot report your own video")
     ratelimit.hit("clip_report", str(p.id), limit=20, window_s=3600)
@@ -595,7 +601,8 @@ def _creator_out(db: Session, user_id: uuid.UUID, p: Principal) -> CreatorOut:
     return CreatorOut(user_id=user_id, display_name=prof.display_name, region=prof.region,
                       bio=cp.bio if cp else "", verified=bool(cp and cp.verified_at),
                       discovered_note=cp.discovered_note if cp else "", followers=followers, clips=n_clips,
-                      following=following, is_me=user_id == p.id)
+                      following=following, is_me=user_id == p.id,
+                      blocked=db.get(UserBlock, (p.id, user_id)) is not None)
 
 
 @router.get("/creators/{user_id}", response_model=CreatorOut)
@@ -606,7 +613,8 @@ def get_creator(user_id: uuid.UUID, p: Principal = Depends(current_principal), d
 @router.get("/creators/{user_id}/clips", response_model=list[ClipOut])
 def creator_clips(user_id: uuid.UUID, request: Request, before: datetime | None = None,
                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    q = select(Clip).where(Clip.author_id == user_id, Clip.status == ClipStatus.PUBLISHED)
+    q = select(Clip).where(Clip.author_id == user_id, Clip.status == ClipStatus.PUBLISHED,
+                           Clip.author_id.not_in(hidden(p.id)))
     if before:
         q = q.where(Clip.published_at < before)
     return _clips_out(db, list(db.scalars(q.order_by(Clip.published_at.desc()).limit(60)).all()), p, request)
@@ -648,6 +656,9 @@ def follow(user_id: uuid.UUID, p: Principal = Depends(current_principal), db: Se
     if db.get(ConnectProfile, user_id) is None:
         raise not_found("creator")
     ratelimit.hit("follow", str(p.id), limit=120, window_s=3600)
+    lock_pair(db, p.id, user_id)
+    if blocked_between(db, p.id, user_id):
+        raise forbidden("You cannot follow this person")
     if db.get(Follow, (p.id, user_id)) is None:
         db.add(Follow(follower_id=p.id, creator_id=user_id))
         try:
@@ -672,9 +683,10 @@ def following(p: Principal = Depends(current_principal), db: Session = Depends(g
 
 
 # ------------------------------------------------------------------ team selections
-def _collection_clips(db: Session, collection_id: uuid.UUID, limit: int | None = None) -> list[Clip]:
+def _collection_clips(db: Session, collection_id: uuid.UUID, p: Principal, limit: int | None = None) -> list[Clip]:
     q = (select(Clip).join(ClipCollectionItem, ClipCollectionItem.clip_id == Clip.id)
-         .where(ClipCollectionItem.collection_id == collection_id, Clip.status == ClipStatus.PUBLISHED)
+         .where(ClipCollectionItem.collection_id == collection_id, Clip.status == ClipStatus.PUBLISHED,
+                Clip.author_id.not_in(hidden(p.id)))
          .order_by(ClipCollectionItem.position, Clip.published_at.desc()))
     return list(db.scalars(q.limit(limit) if limit else q).all())
 
@@ -683,7 +695,7 @@ def _collection_out(db: Session, c: ClipCollection, p: Principal, request: Reque
     total = db.scalar(select(func.count()).select_from(ClipCollectionItem).join(Clip, Clip.id == ClipCollectionItem.clip_id)
                       .where(ClipCollectionItem.collection_id == c.id, Clip.status == ClipStatus.PUBLISHED)) or 0
     return CollectionOut(id=c.id, title=c.title, description=c.description, position=c.position, active=c.active,
-                         clips=total, preview=_clips_out(db, _collection_clips(db, c.id, 6), p, request))
+                         clips=total, preview=_clips_out(db, _collection_clips(db, c.id, p, 6), p, request))
 
 
 @router.get("/collections", response_model=list[CollectionOut])
@@ -704,7 +716,7 @@ def collection_clips(collection_id: uuid.UUID, request: Request, p: Principal = 
     c = db.get(ClipCollection, collection_id)
     if c is None or (not c.active and not _reviewer(p)):
         raise not_found("collection")
-    return _clips_out(db, _collection_clips(db, c.id), p, request)
+    return _clips_out(db, _collection_clips(db, c.id, p), p, request)
 
 
 def _set_items(db: Session, c: ClipCollection, clip_ids: list[uuid.UUID]) -> None:
@@ -768,7 +780,7 @@ def talents_page(request: Request, before: datetime | None = None, p: Principal 
                  db: Session = Depends(get_db)):
     """People who put videos in Talents, the latest video first (never by popularity).
     `before` pages backwards."""
-    in_page = (Clip.status == ClipStatus.PUBLISHED, Clip.in_talents.is_(True))
+    in_page = (Clip.status == ClipStatus.PUBLISHED, Clip.in_talents.is_(True), Clip.author_id.not_in(hidden(p.id)))
     latest = func.max(Clip.published_at)
     q = (select(Clip.author_id, latest).join(ConnectProfile, ConnectProfile.user_id == Clip.author_id)
          .where(*in_page).group_by(Clip.author_id))
@@ -793,6 +805,7 @@ def talents_page(request: Request, before: datetime | None = None, p: Principal 
 def list_creators(verified: bool = True, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Verified talents, by name (never by followers: no ranking)."""
     q = select(CreatorProfile.user_id).join(ConnectProfile, ConnectProfile.user_id == CreatorProfile.user_id)
+    q = q.where(CreatorProfile.user_id.not_in(hidden(p.id)))
     if verified:
         q = q.where(CreatorProfile.verified_at.is_not(None))
     ids = db.scalars(q.order_by(func.lower(ConnectProfile.display_name)).limit(100)).all()
