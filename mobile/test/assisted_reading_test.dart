@@ -29,6 +29,8 @@ void main() {
     expect(some[1], <String, int>{'c': 5, 'd': 5});
     expect(some[2].values, everyElement(1));
     expect(some[2].length, 3); // never an empty share
+    // The number of people erased while typing: nothing to share yet, and no crash.
+    expect(dhikrSplit(const <DhikrItem>[DhikrItem('x', 100)], const <String>[]).single, isEmpty);
   });
   test('Les cinq prières et leurs postures', () {
     expect(cycles.values.toList(), <int>[2,4,4,3,4]);

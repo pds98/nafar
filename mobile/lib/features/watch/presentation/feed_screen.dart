@@ -727,13 +727,11 @@ class _ClipPageState extends ConsumerState<ClipPage> with WidgetsBindingObserver
                 ),
               ),
               if (c.authorVerified) ...<Widget>[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration:
-                      BoxDecoration(color: NafarBrand.gold, borderRadius: BorderRadius.circular(NafarRadius.chip)),
-                  child: Text(l10n.watchVerified,
-                      style: const TextStyle(color: NafarBrand.navy, fontSize: 11, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 6),
+                // An icon, not the words: the name needs the room.
+                Tooltip(
+                  message: l10n.watchVerified,
+                  child: const Icon(Icons.verified, size: 18, color: NafarBrand.gold),
                 ),
               ],
               const SizedBox(width: 10),

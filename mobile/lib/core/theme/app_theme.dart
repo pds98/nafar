@@ -167,6 +167,13 @@ abstract final class AppTheme {
           minimumSize: const Size(NafarTouch.minTarget, NafarTouch.minTarget),
         ),
       ),
+      // Off must be seen as a switch, not as an empty pale pill.
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? p.onAccent : (isLight ? NafarBrand.emerald : p.ink)),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? Colors.transparent : (isLight ? NafarBrand.emerald : p.muted)),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: p.accent,
         foregroundColor: p.onAccent,

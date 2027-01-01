@@ -144,8 +144,10 @@ class _NameDialogState extends ConsumerState<_NameDialog> {
         autofillHints: const <String>[AutofillHints.name],
         onSubmitted: (_) => _save(),
         decoration: InputDecoration(
+          labelText: l10n.fullNameLabel,
+          counterText: '',
           helperText: l10n.accountNameHint,
-          helperMaxLines: 3,
+          helperMaxLines: 5,
           errorText: _error == null ? null : errorMessage(context, _error!),
           errorMaxLines: 3,
         ),

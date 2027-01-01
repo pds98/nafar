@@ -608,8 +608,10 @@ class _AssistedState extends ConsumerState<Assisted> {
                     practice ? l10n.guidedWhich : l10n.guidedTouch,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 4,
                     children: <Widget>[
                       for (final e in cycles.entries)
                         ChoiceChip(
@@ -657,7 +659,9 @@ class _AssistedState extends ConsumerState<Assisted> {
                       subtitle: Text(l10n.guidedWarmupHint),
                       onChanged: (v) => setState(() => warmup = v),
                     ),
+                  const SizedBox(height: 12),
                   Text(topic.intro),
+                  const SizedBox(height: 8),
                   Text(l10n.guidedIntention(cycleLabel(context, name))),
                   if (mode != GuideMode.text)
                     OutlinedButton(
@@ -666,7 +670,9 @@ class _AssistedState extends ConsumerState<Assisted> {
                     ),
                   const SizedBox(height: 12),
                   Text(l10n.guidedNote),
+                  const SizedBox(height: 8),
                   Text(l10n.guidedSources),
+                  const SizedBox(height: 12),
                   if (warning != null) Text(warning!),
                   if (loading)
                     const LinearProgressIndicator()

@@ -695,3 +695,21 @@ Né de Dakar Arena (13 décembre 2026) : personne ne doit faire la route vers un
   comptent pas.
 - **Gagnant** : choisi par la modération, pas calculé. Son nom s'affiche en grand chez toutes les
   personnes dans le live (`ContestMoments`), puis reste dans le bandeau.
+
+## 26. Mon compte, blocage, confidentialité
+
+- **Compte** (`app/api/account.py`, `/me/settings/account`) : `PATCH /me` (nom, langue),
+  `POST /me/password` (ferme les autres sessions, rend le nouveau jeton), `POST /me/delete` (mot de passe
+  redemandé ; immédiat et définitif).
+- **Suppression** : ce qui identifie la personne ou vient d'elle part (nom, téléphone, e-mail, vidéos et
+  fichiers, messages, commentaires, profil, candidatures, places). La ligne `users` reste, sans nom, car
+  le journal d'audit et les fiches des autres y renvoient. Refus : dernier administrateur
+  (`last_admin`), personne encore dans la salle (`holder_inside`).
+- **Blocage** (`user_blocks`, migration 0028, `app/services/blocks.py`) : vaut dans les deux sens pour
+  les vidéos, commentaires, messages, la recherche et l'entrée dans un live. La personne bloquée n'est
+  pas prévenue. Toute nouvelle liste de contenus de membres doit filtrer avec `blocks.hidden`.
+- **Signaler une vidéo** : menu « … » du fil (`POST /watch/clips/{id}/report`).
+- **Messages d'erreur** : l'appli n'affiche jamais le `message` du serveur (anglais, pour les
+  développeurs) ; un `code` inconnu donne un texte général dans la langue de l'appli (`error_view.dart`).
+- **Langue** : celle du téléphone au premier lancement (français si elle n'est pas proposée), puis celle
+  choisie, aussi envoyée au serveur pour ses messages.
